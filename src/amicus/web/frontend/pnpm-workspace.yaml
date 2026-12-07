@@ -1,0 +1,5 @@
+minimumReleaseAge: 10080
+allowBuilds:
+  '@biomejs/biome': true
+  esbuild: true
+  msw: false
