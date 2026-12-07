@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Amicus is an AI-enabled tracker for health expenses: what each visit or expense
+Amicus is an AI-enabled tracker for health expenses: what each medical expense
 was, how it was paid (card, cash, HSA, FSA or insurance), and reimbursements as
 separate linked records.
 
@@ -117,6 +117,8 @@ tests/              # unit/, integration/, e2e/
 fixtures/synthetic/ # Synthetic seed data and generated sample documents
 ```
 
+- Name fields, labels and prompts with the industry terms in `docs/glossary.md`
+  (CMS uniform glossary, EOBs, IRS Publications 969 and 502).
 - Layering: routers -> controllers -> services -> repositories.
 - DTOs are Pydantic models for API I/O, always separate from DB models.
 - Use `@pytest.mark.external` for tests that hit external services.

@@ -13,22 +13,22 @@ def code(call) -> str:
 
 
 def test_reimbursement_may_reach_but_not_pass_what_was_paid():
-    check_reimbursement("card", you_paid=25500, reimbursed=14000, amount=11500)
+    check_reimbursement("card", amount_paid=25500, reimbursed=14000, amount=11500)
     assert (
         code(lambda: check_reimbursement("card", 25500, 14000, 11501))
         == "reimbursement_exceeds_paid"
     )
 
 
-@pytest.mark.parametrize("paid_with", ["hsa", "fsa"])
-def test_no_reimbursement_when_paid_from_the_account(paid_with):
-    assert code(lambda: check_reimbursement(paid_with, 7500, 0, 1)) == (
+@pytest.mark.parametrize("payment_method", ["hsa", "fsa"])
+def test_no_reimbursement_when_paid_from_the_account(payment_method):
+    assert code(lambda: check_reimbursement(payment_method, 7500, 0, 1)) == (
         "paid_from_account"
     )
 
 
 def test_visit_edit_cannot_drop_below_reimbursed():
-    check_visit_amounts("card", you_paid=14000, reimbursed=14000)
+    check_visit_amounts("card", amount_paid=14000, reimbursed=14000)
     assert code(lambda: check_visit_amounts("card", 13999, 14000)) == (
         "reimbursement_exceeds_paid"
     )

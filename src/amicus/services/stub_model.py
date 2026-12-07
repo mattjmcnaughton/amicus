@@ -14,9 +14,9 @@ from amicus.services.extraction_schema import (
     ExtractedAccumulator,
     ExtractedCostShare,
     ExtractedDeadline,
+    ExtractedExpense,
     ExtractedPlan,
     ExtractedReimbursement,
-    ExtractedVisit,
     Extraction,
 )
 
@@ -101,27 +101,27 @@ def _ev(page: int, quote: str, confidence: float = 0.95) -> Evidence:
     return Evidence(page=page, quote=quote.strip()[:500], confidence=confidence)
 
 
-def _visit(r: _Reader, kind: str) -> ExtractedVisit:
-    v = ExtractedVisit()
+def _visit(r: _Reader, kind: str) -> ExtractedExpense:
+    v = ExtractedExpense()
     ev = v.evidence
     if hit := r.find(r"Date of service: (\d{4}-\d\d-\d\d)"):
         v.date = date.fromisoformat(hit[2].group(1))
         ev["date"] = _ev(hit[0], hit[1])
     if hit := r.find(r"^(?:Patient|Member): (\w+)"):
-        v.person = hit[2].group(1)
-        ev["person"] = _ev(hit[0], hit[1])
+        v.patient = hit[2].group(1)
+        ev["patient"] = _ev(hit[0], hit[1])
     if kind == "eob":
         if hit := r.find(r"^Provider: (.+?)(?: \((?:in|out of) network\))?$"):
             v.provider = hit[2].group(1)
-            v.network = "out" if "out of network" in hit[1] else "in"
-            ev["provider"] = ev["network"] = _ev(hit[0], hit[1])
+            v.network_status = "out" if "out of network" in hit[1] else "in"
+            ev["provider"] = ev["network_status"] = _ev(hit[0], hit[1])
     else:
         page, first = r.lines[0]
         v.provider = first.replace(" Associates", "")
         ev["provider"] = _ev(page, first, 0.8)
         if hit := r.find(r"^Insurance(?::| paid)"):
-            v.network = "in"
-            ev["network"] = _ev(hit[0], hit[1], 0.6)
+            v.network_status = "in"
+            ev["network_status"] = _ev(hit[0], hit[1], 0.6)
 
     def money(field: str, label: str, offset: int = 1) -> None:
         cell = r.after(label, offset)
@@ -133,11 +133,11 @@ def _visit(r: _Reader, kind: str) -> ExtractedVisit:
         row = next((line for _p, line in r.lines if "minutes" in line), None)
         if row:
             for field, offset in (
-                ("billed", 1),
-                ("allowed", 2),
+                ("billed_amount", 1),
+                ("allowed_amount", 2),
                 ("deductible_applied", 3),
-                ("insurance_paid", 4),
-                ("you_paid", 5),
+                ("plan_paid", 4),
+                ("patient_responsibility", 5),
             ):
                 money(field, row, offset)
         v.type, v.category = "Therapy", "mental_health_outpatient"
@@ -149,19 +149,23 @@ def _visit(r: _Reader, kind: str) -> ExtractedVisit:
                 )
                 ev["reimbursement"] = _ev(hit[0], hit[1])
     else:
-        money("billed", "Total charges")
-        money("billed", "Retail price")
-        money("allowed", "Insurance allowed amount")
-        money("insurance_paid", "Insurance paid")
+        money("billed_amount", "Total charges")
+        money("billed_amount", "Retail price")
+        money("allowed_amount", "Insurance allowed amount")
+        money("plan_paid", "Insurance paid")
         money("deductible_applied", "Applied to deductible")
-        money("you_paid", "Patient responsibility")
-        money("you_paid", "Copay")
+        money("patient_responsibility", "Patient responsibility")
+        money("patient_responsibility", "Copay")
         if hit := r.find(r"(Visa|Mastercard|card)\b"):
-            v.paid_with = "card"
-            ev["paid_with"] = _ev(hit[0], hit[1])
+            v.payment_method = "card"
+            ev["payment_method"] = _ev(hit[0], hit[1])
         elif hit := r.find(r"Paid with cash"):
-            v.paid_with = "cash"
-            ev["paid_with"] = _ev(hit[0], hit[1])
+            v.payment_method = "cash"
+            ev["payment_method"] = _ev(hit[0], hit[1])
+        # A paid bill or receipt: what was paid is the patient responsibility.
+        if v.payment_method and v.patient_responsibility is not None:
+            v.amount_paid = v.patient_responsibility
+            ev["amount_paid"] = ev["payment_method"]
         if r.find(r"Pharmacy|\bRx\b"):
             v.type, v.category = "Prescription", "rx_generic"
         elif r.find(r"Dermatology|biopsy"):
@@ -171,12 +175,12 @@ def _visit(r: _Reader, kind: str) -> ExtractedVisit:
 
 def _cost(text: str) -> dict:
     if text.strip() == "Not covered":
-        return {"not_covered": True}
+        return {"excluded": True}
     if text.strip() == "No charge":
         return {"coinsurance_pct": 0, "deductible_applies": False}
     out: dict = {"deductible_applies": "deductible does not apply" not in text}
     if "copay" in text:
-        out["copay"] = cents(text)
+        out["copayment"] = cents(text)
     if m := re.search(r"(\d+)% coinsurance", text):
         out["coinsurance_pct"] = int(m.group(1))
     return out
@@ -196,30 +200,32 @@ def _plan(r: _Reader) -> ExtractedPlan:
             ev["name"] = _ev(name[0], name[1])
     if hit := r.find(r"Coverage Period: (\d\d)/(\d\d)/(\d{4}) - (\d\d)/(\d\d)/(\d{4})"):
         m = hit[2]
-        p.year_start = date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
-        p.year_end = date(int(m.group(6)), int(m.group(4)), int(m.group(5)))
-        ev["year_start"] = ev["year_end"] = _ev(hit[0], hit[1])
+        p.coverage_period_start = date(
+            int(m.group(3)), int(m.group(1)), int(m.group(2))
+        )
+        p.coverage_period_end = date(int(m.group(6)), int(m.group(4)), int(m.group(5)))
+        ev["coverage_period_start"] = ev["coverage_period_end"] = _ev(hit[0], hit[1])
     if hit := r.find(r"Plan Type: (\w+)"):
         p.plan_type = hit[2].group(1).lower()  # type: ignore[assignment]
         ev["plan_type"] = _ev(hit[0], hit[1])
     if hit := r.find(r"Coverage for: (Family|Individual|Self)"):
-        p.coverage_tier = "family" if hit[2].group(1) == "Family" else "self"
+        p.coverage_tier = "family" if hit[2].group(1) == "Family" else "self_only"
         ev["coverage_tier"] = _ev(hit[0], hit[1])
     if hit := r.find(r"Group number: (\S+)"):
         p.group_number = hit[2].group(1)
         ev["group_number"] = _ev(hit[0], hit[1])
     if hit := r.find(r"Covered people: (.+)$"):
-        p.covered_people = [n.split()[0] for n in hit[2].group(1).split(", ")]
-        ev["covered_people"] = _ev(hit[0], hit[1])
+        p.covered_members = [n.split()[0] for n in hit[2].group(1).split(", ")]
+        ev["covered_members"] = _ev(hit[0], hit[1])
     if hit := r.find(r"HSA-eligible .*: (Yes|No)"):
-        p.hsa_eligible = hit[2].group(1) == "Yes"
-        ev["hsa_eligible"] = _ev(hit[0], hit[1])
+        p.hdhp = hit[2].group(1) == "Yes"
+        ev["hdhp"] = _ev(hit[0], hit[1])
     family_rule = None
     if hit := r.find(r"Family deductible: (embedded|aggregate)"):
         family_rule = hit[2].group(1)
     for question, kind in (
         ("What is the overall deductible?", "deductible"),
-        ("What is the out-of-pocket limit for this plan?", "oop_max"),
+        ("What is the out-of-pocket limit for this plan?", "oop_limit"),
     ):
         for offset in (1, 2, 3):
             cell = r.after(question, offset)
@@ -250,14 +256,14 @@ def _plan(r: _Reader) -> ExtractedPlan:
         if not cells[0] or not cells[1]:
             continue
         limits = cells[2][1] if cells[2] else ""
-        prior_auth = True if "Preauthorization required" in limits else None
+        preauthorization = True if "Preauthorization required" in limits else None
         for tier, cell in (("in", cells[0]), ("out", cells[1])):
-            quote = f"{label}: {cell[1]}" + (f" ({limits})" if prior_auth else "")
+            quote = f"{label}: {cell[1]}" + (f" ({limits})" if preauthorization else "")
             p.cost_shares.append(
                 ExtractedCostShare(
                     tier=tier,  # type: ignore[arg-type]
                     category=category,  # ty: ignore[invalid-argument-type]
-                    prior_auth=prior_auth,
+                    preauthorization=preauthorization,
                     evidence={"cost": _ev(cell[0], quote)},
                     **_cost(cell[1]),
                 )
@@ -269,7 +275,7 @@ def _plan(r: _Reader) -> ExtractedPlan:
         p.balance_billing_note = hit[1]
         ev["balance_billing_note"] = _ev(hit[0], hit[1])
     for pattern, kind in (
-        (r"Claim filing limit: (\d+) days", "claim_filing"),
+        (r"Claim filing limit: (\d+) days", "claim_filing_limit"),
         (r"Internal appeal: (\d+) days", "internal_appeal"),
         (r"External review: (\d+) days", "external_review"),
     ):
@@ -300,9 +306,9 @@ def extract(data: bytes, content_type: str) -> Extraction:
     hit = r.find(r"^Document type: (.+)$") if pages else None
     kind = TYPES.get(hit[2].group(1), "other") if hit else "other"
     if kind in ("bill", "receipt", "eob"):
-        visit = _visit(r, kind)
+        expense = _visit(r, kind)
         return Extraction(
-            document_type=kind, summary=_visit_summary(kind, visit), visit=visit
+            document_type=kind, summary=_visit_summary(kind, expense), expense=expense
         )  # type: ignore[arg-type]
     if kind in ("sbc", "eoc"):
         plan = _plan(r)
@@ -319,22 +325,23 @@ def _money(c: int | None) -> str:
     return "an unknown amount" if c is None else f"${c / 100:,.2f}"
 
 
-def _visit_summary(kind: str, v: ExtractedVisit) -> str:
+def _visit_summary(kind: str, v: ExtractedExpense) -> str:
     when = v.date.strftime("%b %d") if v.date else "an unknown date"
     if kind == "eob":
         text = (
-            f"This is an Explanation of Benefits, not a bill. For {v.person}'s "
-            f"visit to {v.provider} on {when}, the plan allowed {_money(v.allowed)} "
-            f"of the {_money(v.billed)} charged and paid "
-            f"{_money(v.insurance_paid)}. Your share is {_money(v.you_paid)}."
+            f"This is an Explanation of Benefits, not a bill. For {v.patient}'s "
+            f"visit to {v.provider} on {when}, the allowed amount was "
+            f"{_money(v.allowed_amount)} of the {_money(v.billed_amount)} billed and "
+            f"the plan paid {_money(v.plan_paid)}. Your patient responsibility "
+            f"is {_money(v.patient_responsibility)}."
         )
         if v.reimbursement:
             text += f" The plan sent {_money(v.reimbursement.amount)} to the member."
         return text
     return (
         f"This is a {'receipt' if kind == 'receipt' else 'bill'} from {v.provider} for "
-        f"{v.person}'s visit on {when}. You paid {_money(v.you_paid)}"
-        + (f" by {v.paid_with}." if v.paid_with else ".")
+        f"{v.patient}'s expense on {when}. Amount paid: {_money(v.amount_paid)}"
+        + (f" by {v.payment_method}." if v.payment_method else ".")
     )
 
 

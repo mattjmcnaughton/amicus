@@ -22,21 +22,30 @@ const HINTS = [
 ];
 
 const LABELS: Record<string, string> = {
-  date: "Date",
-  person: "Person",
+  date: "Date of service",
+  patient: "Patient",
   provider: "Provider",
-  type: "Type",
+  type: "Service",
   category: "Category",
-  network: "Network",
-  billed: "Billed",
-  allowed: "Allowed",
-  insurance_paid: "Insurance paid",
-  deductible_applied: "Toward deductible",
-  you_paid: "You paid",
-  paid_with: "Paid with",
+  network_status: "Network",
+  coverage: "Coverage",
+  billed_amount: "Billed amount",
+  allowed_amount: "Allowed amount",
+  plan_paid: "Plan paid",
+  deductible_applied: "Applied to deductible",
+  patient_responsibility: "Patient responsibility",
+  amount_paid: "Amount paid",
+  payment_method: "Payment method",
 };
-const MONEY = new Set(["billed", "allowed", "insurance_paid", "deductible_applied", "you_paid"]);
-const TEXT = ["date", "person", "provider", "type", "paid_with"];
+const MONEY = new Set([
+  "billed_amount",
+  "allowed_amount",
+  "plan_paid",
+  "deductible_applied",
+  "patient_responsibility",
+  "amount_paid",
+]);
+const TEXT = ["date", "patient", "provider", "type", "payment_method"];
 
 function show(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "unknown";
@@ -116,9 +125,9 @@ function ProposalCard({
     <div className={`prop${state}`}>
       <h3>
         {pending &&
-          (proposal.kind === "visit_update"
-            ? "Proposed changes to a logged visit · check before saving"
-            : "Proposed new visit · check before saving")}
+          (proposal.kind === "expense_update"
+            ? "Proposed changes to a logged expense · check before saving"
+            : "Proposed new expense · check before saving")}
         {proposal.status === "confirmed" && "Saved to the Log ✓"}
         {proposal.status === "discarded" && "Discarded · nothing was saved"}
       </h3>

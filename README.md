@@ -1,6 +1,6 @@
 # Amicus
 
-An AI-enabled tracker for health expenses: what each visit or expense was, how
+An AI-enabled tracker for health expenses: what each medical expense was, how
 it was paid (card, cash, HSA, FSA or insurance), and the reimbursements linked
 to it.
 

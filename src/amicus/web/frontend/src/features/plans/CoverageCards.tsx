@@ -1,7 +1,7 @@
 import type { Coverage } from "../chat/types";
 import { money } from "../domain";
 
-const KIND = { deductible: "Deductible", oop_max: "Out-of-pocket max" } as const;
+const KIND = { deductible: "Deductible", oop_limit: "Out-of-pocket limit" } as const;
 
 function Bar({ applied, limit }: { applied: number; limit: number | null }) {
   const pct = limit ? Math.min(100, (applied / limit) * 100) : 0;
@@ -23,7 +23,8 @@ export function CoverageCards({ coverage }: { coverage: Coverage[] }) {
               {c.payer} {c.name}
             </b>
             <span className="lbl">
-              {c.year_start} to {c.year_end} · from confirmed visits in the Log
+              {c.coverage_period_start} to {c.coverage_period_end} · from confirmed expenses in the
+              Log
             </span>
           </div>
           <div className="coverage-grid">
@@ -36,11 +37,11 @@ export function CoverageCards({ coverage }: { coverage: Coverage[] }) {
                     {p.family === null ? "unknown" : money(p.family)}
                     {p.family_rule && ` (${p.family_rule})`}
                   </div>
-                  {c.covered_people.map((name) => {
+                  {c.covered_members.map((name) => {
                     const me = p.people[name];
                     if (!me) return null;
                     return (
-                      <div key={name} className="person">
+                      <div key={name} className="patient">
                         <span className="who">{name}</span>
                         <Bar applied={me.applied} limit={p.individual} />
                         <span className="num">

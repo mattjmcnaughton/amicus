@@ -1,4 +1,4 @@
-"""Visits, reimbursements and Entity members."""
+"""Expenses, reimbursements and Entity members."""
 
 import uuid
 
@@ -10,7 +10,7 @@ from amicus.services import ledger
 
 router = APIRouter(prefix="/api", tags=["ledger"])
 ENTITY = "/entities/{entity_id}"
-VISIT = ENTITY + "/visits/{visit_id}"
+EXPENSE = ENTITY + "/expenses/{expense_id}"
 
 
 @router.get("/session")
@@ -18,60 +18,60 @@ async def get_session_info(session: Session, user: CurrentUser) -> dtos.SessionO
     return await ledger.session_for(session, user)
 
 
-@router.get(ENTITY + "/visits")
+@router.get(ENTITY + "/expenses")
 async def list_visits(
     entity_id: uuid.UUID, session: Session, user: CurrentUser
-) -> list[dtos.VisitOut]:
+) -> list[dtos.ExpenseOut]:
     return await ledger.list_visits(session, user, entity_id)
 
 
-@router.post(ENTITY + "/visits", status_code=201)
+@router.post(ENTITY + "/expenses", status_code=201)
 async def create_visit(
-    entity_id: uuid.UUID, body: dtos.VisitIn, session: Session, user: CurrentUser
-) -> dtos.VisitOut:
+    entity_id: uuid.UUID, body: dtos.ExpenseIn, session: Session, user: CurrentUser
+) -> dtos.ExpenseOut:
     return await ledger.create_visit(session, user, entity_id, body)
 
 
-@router.put(VISIT)
+@router.put(EXPENSE)
 async def update_visit(
     entity_id: uuid.UUID,
-    visit_id: uuid.UUID,
-    body: dtos.VisitIn,
+    expense_id: uuid.UUID,
+    body: dtos.ExpenseIn,
     session: Session,
     user: CurrentUser,
-) -> dtos.VisitOut:
-    return await ledger.update_visit(session, user, entity_id, visit_id, body)
+) -> dtos.ExpenseOut:
+    return await ledger.update_visit(session, user, entity_id, expense_id, body)
 
 
-@router.delete(VISIT, status_code=204)
+@router.delete(EXPENSE, status_code=204)
 async def delete_visit(
-    entity_id: uuid.UUID, visit_id: uuid.UUID, session: Session, user: CurrentUser
+    entity_id: uuid.UUID, expense_id: uuid.UUID, session: Session, user: CurrentUser
 ) -> Response:
-    await ledger.delete_visit(session, user, entity_id, visit_id)
+    await ledger.delete_visit(session, user, entity_id, expense_id)
     return Response(status_code=204)
 
 
-@router.post(VISIT + "/reimbursements", status_code=201)
+@router.post(EXPENSE + "/reimbursements", status_code=201)
 async def add_reimbursement(
     entity_id: uuid.UUID,
-    visit_id: uuid.UUID,
+    expense_id: uuid.UUID,
     body: dtos.ReimbursementIn,
     session: Session,
     user: CurrentUser,
-) -> dtos.VisitOut:
-    return await ledger.add_reimbursement(session, user, entity_id, visit_id, body)
+) -> dtos.ExpenseOut:
+    return await ledger.add_reimbursement(session, user, entity_id, expense_id, body)
 
 
-@router.delete(VISIT + "/reimbursements/{reimbursement_id}")
+@router.delete(EXPENSE + "/reimbursements/{reimbursement_id}")
 async def delete_reimbursement(
     entity_id: uuid.UUID,
-    visit_id: uuid.UUID,
+    expense_id: uuid.UUID,
     reimbursement_id: uuid.UUID,
     session: Session,
     user: CurrentUser,
-) -> dtos.VisitOut:
+) -> dtos.ExpenseOut:
     return await ledger.delete_reimbursement(
-        session, user, entity_id, visit_id, reimbursement_id
+        session, user, entity_id, expense_id, reimbursement_id
     )
 
 

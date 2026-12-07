@@ -4,14 +4,14 @@ from amicus.seed import seed_id
 
 from .conftest import CASEY, HOUSEHOLD, JORDAN, OUTSIDER
 
-VISITS = f"/api/entities/{HOUSEHOLD}/visits"
+EXPENSES = f"/api/entities/{HOUSEHOLD}/expenses"
 FERNWOOD = seed_id("v03")  # paid $255.00, $140.00 already reimbursed
 URGENT_CARE = seed_id("v04")  # paid from the HSA
 
 
-def reimburse(client, visit_id, amount, source="hsa"):
+def reimburse(client, expense_id, amount, source="hsa"):
     return client.post(
-        f"{VISITS}/{visit_id}/reimbursements",
+        f"{EXPENSES}/{expense_id}/reimbursements",
         json={"date": "2026-12-01", "source": source, "amount": amount},
     )
 
@@ -23,10 +23,10 @@ def test_session_and_seeded_log(client):
         ("Example Household", "owner"),
         ("Jordan's own", "owner"),
     }
-    visits = client.get(VISITS).json()
-    assert len(visits) == 10
-    harborline = next(v for v in visits if v["provider"] == "Harborline Counseling")
-    assert harborline["insurance_paid"] is None  # not known yet, never zero
+    expenses = client.get(EXPENSES).json()
+    assert len(expenses) == 10
+    harborline = next(v for v in expenses if v["provider"] == "Harborline Counseling")
+    assert harborline["plan_paid"] is None  # not known yet, never zero
 
 
 def test_reimbursements_are_capped_at_what_was_paid(client):
@@ -47,69 +47,69 @@ def test_no_reimbursement_for_a_visit_paid_from_the_hsa(client):
 
 
 def test_editing_a_visit_keeps_reimbursements_valid(client):
-    visit = next(v for v in client.get(VISITS).json() if v["id"] == str(FERNWOOD))
+    expense = next(v for v in client.get(EXPENSES).json() if v["id"] == str(FERNWOOD))
     body = {
-        k: visit[k] for k in visit if k not in ("id", "documents", "reimbursements")
+        k: expense[k] for k in expense if k not in ("id", "documents", "reimbursements")
     }
-    lowered = client.put(f"{VISITS}/{FERNWOOD}", json={**body, "you_paid": 13999})
+    lowered = client.put(f"{EXPENSES}/{FERNWOOD}", json={**body, "amount_paid": 13999})
     assert lowered.status_code == 422
     assert client.put(
-        f"{VISITS}/{FERNWOOD}", json={**body, "you_paid": 14000}
+        f"{EXPENSES}/{FERNWOOD}", json={**body, "amount_paid": 14000}
     ).is_success
 
 
 def test_add_and_delete_a_visit(client):
     created = client.post(
-        VISITS,
+        EXPENSES,
         json={
             "date": "2026-12-02",
-            "person": "Robin",
+            "patient": "Robin",
             "provider": "Example Parkway Clinic",
             "type": "Primary care",
-            "network": "out",
-            "billed": 12000,
-            "insurance_paid": None,
-            "you_paid": 12000,
-            "paid_with": "card",
+            "network_status": "out",
+            "billed_amount": 12000,
+            "plan_paid": None,
+            "amount_paid": 12000,
+            "payment_method": "card",
         },
     )
     assert created.status_code == 201
-    assert created.json()["insurance_paid"] is None
-    assert len(client.get(VISITS).json()) == 11
-    assert client.delete(f"{VISITS}/{created.json()['id']}").status_code == 204
-    assert len(client.get(VISITS).json()) == 10
+    assert created.json()["plan_paid"] is None
+    assert len(client.get(EXPENSES).json()) == 11
+    assert client.delete(f"{EXPENSES}/{created.json()['id']}").status_code == 204
+    assert len(client.get(EXPENSES).json()) == 10
 
 
 def test_members_share_the_log_and_others_cannot_reach_it(client):
     client.act_as(CASEY)
-    assert len(client.get(VISITS).json()) == 10
+    assert len(client.get(EXPENSES).json()) == 10
     refused = client.post(
         f"/api/entities/{HOUSEHOLD}/members", json={"email": OUTSIDER}
     )
     assert refused.status_code == 403
 
     client.act_as(OUTSIDER)
-    assert client.get(VISITS).status_code == 404
+    assert client.get(EXPENSES).status_code == 404
     assert reimburse(client, FERNWOOD, 100).status_code == 404
-    assert client.delete(f"{VISITS}/{FERNWOOD}").status_code == 404
+    assert client.delete(f"{EXPENSES}/{FERNWOOD}").status_code == 404
     own = client.get("/api/session").json()["entities"]
     assert [e["name"] for e in own] == ["Lee's own"]
-    # A visit ID from another Entity is not found through the outsider's own Entity.
+    # An expense ID from another Entity is not found through the outsider's own Entity.
     lee = own[0]["id"]
     assert reimburse(client, FERNWOOD, 100).status_code == 404
-    assert client.delete(f"/api/entities/{lee}/visits/{FERNWOOD}").status_code == 404
+    assert client.delete(f"/api/entities/{lee}/expenses/{FERNWOOD}").status_code == 404
 
     client.act_as(JORDAN)
     added = client.post(f"/api/entities/{HOUSEHOLD}/members", json={"email": OUTSIDER})
     assert [m["email"] for m in added.json()] == [JORDAN, CASEY, OUTSIDER]
     client.act_as(OUTSIDER)
-    assert len(client.get(VISITS).json()) == 10
+    assert len(client.get(EXPENSES).json()) == 10
 
     # A member may leave; then the Entity is out of reach again.
     me = next(m for m in added.json() if m["email"] == OUTSIDER)["user_id"]
     left = client.delete(f"/api/entities/{HOUSEHOLD}/members/{me}")
     assert left.status_code == 204
-    assert client.get(VISITS).status_code == 404
+    assert client.get(EXPENSES).status_code == 404
 
 
 def test_signed_out_requests_are_refused(client):

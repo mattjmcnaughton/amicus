@@ -12,17 +12,17 @@ interface Props {
 }
 
 const TIER = (t: string) => (t === "in" ? "In-network" : t === "out" ? "Out-of-network" : t);
-const KIND = { deductible: "Deductible", oop_max: "Out-of-pocket max" } as const;
+const KIND = { deductible: "Deductible", oop_limit: "Out-of-pocket limit" } as const;
 const DEADLINE: Record<string, string> = {
-  claim_filing: "File a claim within",
+  claim_filing_limit: "File a claim within",
   internal_appeal: "Appeal a denial within",
   external_review: "Ask for external review within",
 };
 
 function cost(c: Plan["cost_shares"][number]) {
-  if (c.not_covered) return "Not covered";
+  if (c.excluded) return "Not covered";
   const parts = [];
-  if (c.copay !== null) parts.push(`${money(c.copay)} copay`);
+  if (c.copayment !== null) parts.push(`${money(c.copayment)} copayment`);
   if (c.coinsurance_pct !== null) parts.push(`${c.coinsurance_pct}% coinsurance`);
   if (!parts.length) return "unknown";
   if (c.deductible_applies === false) parts.push("deductible does not apply");
@@ -42,10 +42,12 @@ export function PlanReview({ plan, people, actions }: Props) {
     }
   };
   const edit = (e: PlanEdit) => run(() => actions.edit(plan.id, e));
-  const year = (field: "year_start" | "year_end") => (
+  const year = (field: "coverage_period_start" | "coverage_period_end") => (
     <input
       type="date"
-      aria-label={field === "year_start" ? "Plan year starts" : "Plan year ends"}
+      aria-label={
+        field === "coverage_period_start" ? "Coverage period starts" : "Coverage period ends"
+      }
       defaultValue={plan[field] ?? ""}
       disabled={!proposed}
       onBlur={(e) =>
@@ -67,40 +69,40 @@ export function PlanReview({ plan, people, actions }: Props) {
         <div>Plan type</div>
         <div>
           {plan.plan_type.toUpperCase()}
-          {plan.hsa_eligible && " · HSA-eligible"} <Source p={plan.provenance.plan_type} />
+          {plan.hdhp && " · HSA-qualified HDHP"} <Source p={plan.provenance.plan_type} />
         </div>
-        <div>Plan year</div>
+        <div>Coverage period</div>
         <div className="toolbar">
-          {year("year_start")} to {year("year_end")}
+          {year("coverage_period_start")} to {year("coverage_period_end")}
         </div>
-        <div>Covers</div>
+        <div>Covered members</div>
         <div className="toolbar">
           {people.map((p) => (
             <label key={p} className="toolbar" style={{ gap: 4 }}>
               <input
                 type="checkbox"
                 disabled={!proposed}
-                checked={plan.covered_people.includes(p)}
+                checked={plan.covered_members.includes(p)}
                 onChange={(e) =>
                   edit({
                     target: "plan",
-                    field: "covered_people",
+                    field: "covered_members",
                     value: e.target.checked
-                      ? [...plan.covered_people, p]
-                      : plan.covered_people.filter((x) => x !== p),
+                      ? [...plan.covered_members, p]
+                      : plan.covered_members.filter((x) => x !== p),
                   })
                 }
               />
               {p}
             </label>
           ))}
-          <Source p={plan.provenance.covered_people} />
+          <Source p={plan.provenance.covered_members} />
         </div>
         <div>Group number</div>
         <div>
           {plan.group_number ?? "unknown"} <Source p={plan.provenance.group_number} />
         </div>
-        <div>Out-of-network allowed</div>
+        <div>Out-of-network allowed amount</div>
         <div>
           {plan.oon_basis === "medicare_pct" && plan.oon_basis_pct
             ? `${plan.oon_basis_pct}% of Medicare`
@@ -166,7 +168,7 @@ export function PlanReview({ plan, people, actions }: Props) {
               return c ? (
                 <td className="wrap" title={Object.values(c.provenance)[0]?.quote}>
                   {cost(c)}
-                  {c.prior_auth && (
+                  {c.preauthorization && (
                     <>
                       {" "}
                       <Chip tone="wait">preauthorization</Chip>

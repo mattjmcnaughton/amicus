@@ -11,9 +11,9 @@ export interface Provenance {
 
 export interface Proposal {
   id: string;
-  kind: "visit_new" | "visit_update" | "plan";
+  kind: "expense_new" | "expense_update" | "plan";
   status: "proposed" | "confirmed" | "discarded";
-  visit_id: string | null;
+  expense_id: string | null;
   plan_id: string | null;
   document_id: string | null;
   payload: Record<string, unknown>;
@@ -54,11 +54,11 @@ export interface Plan {
   payer: string;
   name: string;
   plan_type: string;
-  hsa_eligible: boolean | null;
+  hdhp: boolean | null;
   coverage_tier: string | null;
-  year_start: string | null;
-  year_end: string | null;
-  covered_people: string[];
+  coverage_period_start: string | null;
+  coverage_period_end: string | null;
+  covered_members: string[];
   group_number: string | null;
   oon_basis: string;
   oon_basis_pct: number | null;
@@ -66,7 +66,7 @@ export interface Plan {
   tiers: { key: string; label: string }[];
   accumulators: Row<{
     tier: string;
-    kind: "deductible" | "oop_max";
+    kind: "deductible" | "oop_limit";
     scope: "individual" | "family";
     amount: number | null;
     family_rule: "embedded" | "aggregate" | null;
@@ -74,11 +74,11 @@ export interface Plan {
   cost_shares: Row<{
     tier: string;
     category: string;
-    copay: number | null;
+    copayment: number | null;
     coinsurance_pct: number | null;
     deductible_applies: boolean | null;
-    prior_auth: boolean | null;
-    not_covered: boolean;
+    preauthorization: boolean | null;
+    excluded: boolean;
     note: string;
   }>[];
   deadlines: Row<{ kind: string; window_days: number | null; note: string }>[];
@@ -109,12 +109,12 @@ export interface Coverage {
   plan_id: string;
   name: string;
   payer: string;
-  year_start: string | null;
-  year_end: string | null;
-  covered_people: string[];
+  coverage_period_start: string | null;
+  coverage_period_end: string | null;
+  covered_members: string[];
   progress: {
     tier: string;
-    kind: "deductible" | "oop_max";
+    kind: "deductible" | "oop_limit";
     individual: number | null;
     family: number | null;
     family_rule: string | null;

@@ -93,7 +93,7 @@ export function Settings({
             </div>
           )}
           {error && <p className="err">{error}</p>}
-          <h2 style={{ marginTop: 16 }}>People on visits</h2>
+          <h2 style={{ marginTop: 16 }}>Patients</h2>
           <p className="muted">{people.join(" · ")}</p>
           <h2 style={{ marginTop: 16 }}>Coverage</h2>
           {plans.length === 0 ? (
@@ -106,7 +106,7 @@ export function Settings({
               {plans.map((p) => (
                 <li key={p.id}>
                   <span>
-                    {p.payer} {p.name} · {p.covered_people.join(", ") || "no one yet"}
+                    {p.payer} {p.name} · {p.covered_members.join(", ") || "no one yet"}
                   </span>
                   <Chip tone={p.status === "confirmed" ? "ok" : "wait"}>{p.status}</Chip>
                 </li>

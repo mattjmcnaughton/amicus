@@ -5,11 +5,13 @@ import type { Coverage } from "../chat/types";
 import { CoverageCards } from "../plans/CoverageCards";
 import {
   type Filter,
-  type Network,
-  type PaidWith,
+  type CoverageKind,
+  type NetworkStatus,
+  type PaymentMethod,
   type ReimbursementSource,
-  type Visit,
-  type VisitInput,
+  type Expense,
+  type ExpenseInput,
+  SOURCE_LABELS,
   matches,
   money,
   parseMoney,
@@ -21,7 +23,7 @@ import {
 } from "../domain";
 
 interface Props {
-  visits: Visit[];
+  expenses: Expense[];
   people: string[];
   actions: Actions;
   filter?: Filter;
@@ -54,7 +56,7 @@ function useSubmit() {
 }
 
 export function Log({
-  visits,
+  expenses,
   people,
   actions,
   filter: f0 = "all",
@@ -66,17 +68,17 @@ export function Log({
   const [person, setPerson] = useState("all");
   const [sel, setSel] = useState<string | undefined>(selectedId);
   const [adding, setAdding] = useState(false);
-  const t = totals(visits);
-  const shown = visits.filter(
-    (v) => matches(v, filter) && (person === "all" || v.person === person),
+  const t = totals(expenses);
+  const shown = expenses.filter(
+    (v) => matches(v, filter) && (person === "all" || v.patient === person),
   );
-  const selected = visits.find((v) => v.id === sel);
-  const plural = (n: number) => `${n} visit${n === 1 ? "" : "s"}`;
+  const selected = expenses.find((v) => v.id === sel);
+  const plural = (n: number) => `${n} expense${n === 1 ? "" : "s"}`;
 
   const cards: { f: Filter; label: string; value: string; note: string }[] = [
     {
       f: "all",
-      label: "You paid",
+      label: "Amount paid",
       value: money(t.paid),
       note: `${plural(t.count("all"))} · ${money(t.reimbursed)} reimbursed`,
     },
@@ -112,19 +114,19 @@ export function Log({
           </button>
         )}
         <button type="button" className="btn" onClick={() => setAdding(true)}>
-          + Add visit
+          + Add expense
         </button>
       </div>
       <p className="sub">
-        Every visit and health expense, including self-paid ones. Reimbursements are linked records
-        under each visit.
+        Every medical expense, including self-paid ones. Reimbursements (HSA distributions, FSA and
+        insurance reimbursements) are linked records under each expense.
       </p>
       {adding && (
-        <VisitForm
-          title="Add a visit"
+        <ExpenseForm
+          title="Add an expense"
           people={people}
           onCancel={() => setAdding(false)}
-          onSave={(v) => actions.addVisit(v)}
+          onSave={(v) => actions.addExpense(v)}
           onSaved={() => setAdding(false)}
         />
       )}
@@ -144,8 +146,8 @@ export function Log({
         ))}
       </div>
       <div className="toolbar" style={{ marginBottom: 10 }}>
-        <select aria-label="Person" value={person} onChange={(e) => setPerson(e.target.value)}>
-          <option value="all">All people</option>
+        <select aria-label="Patient" value={person} onChange={(e) => setPerson(e.target.value)}>
+          <option value="all">All patients</option>
           {people.map((p) => (
             <option key={p}>{p}</option>
           ))}
@@ -155,15 +157,15 @@ export function Log({
         <table>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Person</th>
+              <th>Date of service</th>
+              <th>Patient</th>
               <th>Provider</th>
-              <th>Type</th>
+              <th>Service</th>
               <th>Network</th>
-              <th className="num">Billed</th>
-              <th className="num">Insurance paid</th>
-              <th className="num">You paid</th>
-              <th>Paid with</th>
+              <th className="num">Billed amount</th>
+              <th className="num">Plan paid</th>
+              <th className="num">Amount paid</th>
+              <th>Payment method</th>
               <th className="num">Reimbursed</th>
               <th>Docs</th>
               <th>Status</th>
@@ -171,7 +173,7 @@ export function Log({
           </thead>
           <tbody>
             {shown.map((v) => {
-              const reimbursable = v.paidWith !== "HSA" && v.paidWith !== "FSA";
+              const reimbursable = v.paymentMethod !== "HSA" && v.paymentMethod !== "FSA";
               const toggle = () => setSel(sel === v.id ? undefined : v.id);
               return (
                 <tr
@@ -187,20 +189,20 @@ export function Log({
                   }}
                 >
                   <td>{shortDate(v.date)}</td>
-                  <td>{v.person}</td>
+                  <td>{v.patient}</td>
                   <td className="wrap">{v.provider}</td>
                   <td className="wrap">{v.type}</td>
-                  <td>{v.network}</td>
-                  <td className="num">{money(v.billed)}</td>
-                  <td className={`num${v.insurancePaid === null ? " muted" : ""}`}>
-                    {v.insurancePaid === null
-                      ? v.network === "Self-pay"
+                  <td>{v.coverage === "Covered" ? (v.networkStatus ?? "—") : v.coverage}</td>
+                  <td className="num">{money(v.billedAmount)}</td>
+                  <td className={`num${v.planPaid === null ? " muted" : ""}`}>
+                    {v.planPaid === null
+                      ? v.coverage !== "Covered"
                         ? "—"
                         : "Not known yet"
-                      : money(v.insurancePaid)}
+                      : money(v.planPaid)}
                   </td>
-                  <td className="num">{money(v.youPaid)}</td>
-                  <td>{v.paidWith}</td>
+                  <td className="num">{money(v.amountPaid)}</td>
+                  <td>{v.paymentMethod}</td>
                   <td className="num">
                     {reimbursable ? (reimbursed(v) ? money(reimbursed(v)) : "—") : "n/a"}
                   </td>
@@ -216,7 +218,7 @@ export function Log({
             {shown.length === 0 && (
               <tr>
                 <td colSpan={12} className="muted">
-                  {visits.length ? "No visits match this filter." : "No visits yet. Add one."}
+                  {expenses.length ? "No expenses match this filter." : "No expenses yet. Add one."}
                 </td>
               </tr>
             )}
@@ -224,9 +226,9 @@ export function Log({
         </table>
       </div>
       {selected && (
-        <VisitDetail
+        <ExpenseDetail
           key={selected.id}
-          visit={selected}
+          expense={selected}
           people={people}
           actions={actions}
           onDeleted={() => setSel(undefined)}
@@ -236,11 +238,12 @@ export function Log({
   );
 }
 
-const NETWORKS: Network[] = ["In", "Out", "Self-pay", "Not covered"];
-const PAID_WITH: PaidWith[] = ["Card", "Cash", "HSA", "FSA", "Insurance"];
+const NETWORKS: NetworkStatus[] = ["In-network", "Out-of-network"];
+const COVERAGES: CoverageKind[] = ["Covered", "Self-pay", "Excluded"];
+const PAYMENT_METHODS: PaymentMethod[] = ["Card", "Cash", "HSA", "FSA", "Insurance"];
 const cents = (v: number | null) => (v === null ? "" : (v / 100).toFixed(2));
 
-function VisitForm({
+function ExpenseForm({
   title,
   people,
   initial,
@@ -250,36 +253,37 @@ function VisitForm({
 }: {
   title: string;
   people: string[];
-  initial?: VisitInput;
-  onSave: (v: VisitInput) => Promise<void>;
+  initial?: ExpenseInput;
+  onSave: (v: ExpenseInput) => Promise<void>;
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const [f, setF] = useState({
     date: initial?.date ?? today(),
-    person: initial?.person ?? people[0] ?? "",
+    patient: initial?.patient ?? people[0] ?? "",
     provider: initial?.provider ?? "",
     type: initial?.type ?? "",
-    network: initial?.network ?? ("In" as Network),
-    billed: cents(initial?.billed ?? null),
-    insurancePaid: cents(initial?.insurancePaid ?? null),
-    youPaid: cents(initial?.youPaid ?? null),
-    paidWith: initial?.paidWith ?? ("Card" as PaidWith),
+    networkStatus: initial?.networkStatus ?? ("In-network" as NetworkStatus),
+    coverage: initial?.coverage ?? ("Covered" as CoverageKind),
+    billedAmount: cents(initial?.billedAmount ?? null),
+    planPaid: cents(initial?.planPaid ?? null),
+    amountPaid: cents(initial?.amountPaid ?? null),
+    paymentMethod: initial?.paymentMethod ?? ("Card" as PaymentMethod),
     note: initial?.note ?? "",
   });
   const { error, busy, run } = useSubmit();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF({ ...f, [k]: e.target.value });
   const amount = (s: string) => (s.trim() === "" ? Number.NaN : parseMoney(s));
-  const billed = amount(f.billed);
-  const youPaid = amount(f.youPaid);
-  const insurancePaid = f.insurancePaid.trim() === "" ? null : amount(f.insurancePaid);
+  const billedAmount = amount(f.billedAmount);
+  const amountPaid = amount(f.amountPaid);
+  const planPaid = f.planPaid.trim() === "" ? null : amount(f.planPaid);
   const invalid =
-    !f.date || !f.person || !f.provider.trim() || !f.type.trim()
-      ? "Fill in the date, person, provider and type."
-      : [billed, youPaid].some((n) => Number.isNaN(n) || n < 0) ||
-          (insurancePaid !== null && (Number.isNaN(insurancePaid) || insurancePaid < 0))
-        ? "Enter amounts as dollars, such as 105.00. Leave insurance paid blank if not known."
+    !f.date || !f.patient || !f.provider.trim() || !f.type.trim()
+      ? "Fill in the date of service, patient, provider and service."
+      : [billedAmount, amountPaid].some((n) => Number.isNaN(n) || n < 0) ||
+          (planPaid !== null && (Number.isNaN(planPaid) || planPaid < 0))
+        ? "Enter amounts as dollars, such as 105.00. Leave plan paid blank if not known."
         : "";
 
   return (
@@ -287,12 +291,12 @@ function VisitForm({
       <h2>{title}</h2>
       <div className="form">
         <label>
-          Date
+          Date of service
           <input type="date" value={f.date} onChange={set("date")} />
         </label>
         <label>
-          Person
-          <select value={f.person} onChange={set("person")}>
+          Patient
+          <select value={f.patient} onChange={set("patient")}>
             {people.map((p) => (
               <option key={p}>{p}</option>
             ))}
@@ -303,38 +307,50 @@ function VisitForm({
           <input value={f.provider} onChange={set("provider")} />
         </label>
         <label>
-          Type
+          Service
           <input value={f.type} placeholder="Specialist, Dental…" onChange={set("type")} />
         </label>
         <label>
+          Coverage
+          <select value={f.coverage} onChange={set("coverage")}>
+            {COVERAGES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
           Network
-          <select value={f.network} onChange={set("network")}>
+          <select
+            value={f.networkStatus}
+            disabled={f.coverage !== "Covered"}
+            onChange={set("networkStatus")}
+          >
             {NETWORKS.map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
         </label>
         <label>
-          Billed
-          <input inputMode="decimal" value={f.billed} onChange={set("billed")} />
+          Billed amount
+          <input inputMode="decimal" value={f.billedAmount} onChange={set("billedAmount")} />
         </label>
         <label>
-          Insurance paid
+          Plan paid
           <input
             inputMode="decimal"
             placeholder="Not known yet"
-            value={f.insurancePaid}
-            onChange={set("insurancePaid")}
+            value={f.planPaid}
+            onChange={set("planPaid")}
           />
         </label>
         <label>
-          You paid
-          <input inputMode="decimal" value={f.youPaid} onChange={set("youPaid")} />
+          Amount paid
+          <input inputMode="decimal" value={f.amountPaid} onChange={set("amountPaid")} />
         </label>
         <label>
-          Paid with
-          <select value={f.paidWith} onChange={set("paidWith")}>
-            {PAID_WITH.map((p) => (
+          Payment method
+          <select value={f.paymentMethod} onChange={set("paymentMethod")}>
+            {PAYMENT_METHODS.map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
@@ -358,34 +374,35 @@ function VisitForm({
               () =>
                 onSave({
                   date: f.date,
-                  person: f.person,
+                  patient: f.patient,
                   provider: f.provider.trim(),
                   type: f.type.trim(),
-                  network: f.network,
-                  billed,
-                  insurancePaid,
-                  youPaid,
-                  paidWith: f.paidWith,
+                  networkStatus: f.coverage === "Covered" ? f.networkStatus : null,
+                  coverage: f.coverage,
+                  billedAmount,
+                  planPaid,
+                  amountPaid,
+                  paymentMethod: f.paymentMethod,
                   note: f.note,
                 }),
               onSaved,
             )
           }
         >
-          Save visit
+          Save expense
         </button>
       </div>
     </div>
   );
 }
 
-function VisitDetail({
-  visit: v,
+function ExpenseDetail({
+  expense: v,
   people,
   actions,
   onDeleted,
 }: {
-  visit: Visit;
+  expense: Expense;
   people: string[];
   actions: Actions;
   onDeleted: () => void;
@@ -411,11 +428,11 @@ function VisitDetail({
   if (editing) {
     return (
       <div style={{ marginTop: 14 }}>
-        <VisitForm
+        <ExpenseForm
           title={`Edit ${v.provider} · ${shortDate(v.date)}`}
           people={people}
           initial={v}
-          onSave={(input) => actions.updateVisit(v.id, input)}
+          onSave={(input) => actions.updateExpense(v.id, input)}
           onSaved={() => setEditing(false)}
           onCancel={() => setEditing(false)}
         />
@@ -427,7 +444,7 @@ function VisitDetail({
     <div className="card" style={{ marginTop: 14 }}>
       <div className="toolbar">
         <h2 className="grow">
-          {v.provider} · {shortDate(v.date)} · {v.person}
+          {v.provider} · {shortDate(v.date)} · {v.patient}
         </h2>
         <button type="button" className="btn ghost" onClick={() => setEditing(true)}>
           Edit
@@ -437,7 +454,7 @@ function VisitDetail({
             type="button"
             className="btn"
             disabled={del.busy}
-            onClick={() => del.run(() => actions.deleteVisit(v.id), onDeleted)}
+            onClick={() => del.run(() => actions.deleteExpense(v.id), onDeleted)}
           >
             Confirm delete
           </button>
@@ -464,14 +481,20 @@ function VisitDetail({
               <Chip tone="miss">none yet</Chip>
             )}
           </div>
-          <div>Billed / ins. paid</div>
+          <div>Billed / allowed amount</div>
           <div>
-            {money(v.billed)} /{" "}
-            {v.insurancePaid === null ? "not known yet" : money(v.insurancePaid)}
+            {money(v.billedAmount)} /{" "}
+            {v.allowedAmount == null ? "not known yet" : money(v.allowedAmount)}
           </div>
-          <div>You paid</div>
+          <div>Plan paid</div>
+          <div>{v.planPaid === null ? "not known yet" : money(v.planPaid)}</div>
+          <div>Patient responsibility</div>
           <div>
-            {money(v.youPaid)} by {v.paidWith.toLowerCase()}
+            {v.patientResponsibility == null ? "not known yet" : money(v.patientResponsibility)}
+          </div>
+          <div>Amount paid</div>
+          <div>
+            {money(v.amountPaid)} by {v.paymentMethod.toLowerCase()}
           </div>
           {v.note && (
             <>
@@ -482,9 +505,9 @@ function VisitDetail({
         </div>
         <div>
           <h2>Reimbursements</h2>
-          {v.paidWith === "HSA" || v.paidWith === "FSA" ? (
+          {v.paymentMethod === "HSA" || v.paymentMethod === "FSA" ? (
             <p className="muted">
-              Paid directly from the {v.paidWith}, so there's nothing to reimburse.
+              Paid directly from the {v.paymentMethod}, so there's nothing to reimburse.
             </p>
           ) : (
             <>
@@ -492,8 +515,7 @@ function VisitDetail({
                 {v.reimbursements.map((r) => (
                   <li key={r.id}>
                     <span>
-                      {shortDate(r.date)} · {r.source}{" "}
-                      {r.source === "Insurance" ? "payment" : "withdrawal"}
+                      {shortDate(r.date)} · {SOURCE_LABELS[r.source]}
                       {r.pending ? " (pending)" : ""}
                     </span>
                     <span>{money(r.amount)}</span>
@@ -527,9 +549,11 @@ function VisitDetail({
                         value={source}
                         onChange={(e) => setSource(e.target.value as ReimbursementSource)}
                       >
-                        <option>HSA</option>
-                        <option>FSA</option>
-                        <option>Insurance</option>
+                        {(["HSA", "FSA", "Insurance"] as const).map((s) => (
+                          <option key={s} value={s}>
+                            {SOURCE_LABELS[s]}
+                          </option>
+                        ))}
                       </select>
                     </label>
                     <label>

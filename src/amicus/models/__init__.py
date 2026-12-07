@@ -18,8 +18,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-PAID_WITH = ("card", "cash", "hsa", "fsa", "insurance")
-NETWORKS = ("in", "out", "self_pay", "not_covered")
+PAYMENT_METHODS = ("card", "cash", "hsa", "fsa", "insurance")
+NETWORK_STATUSES = ("in", "out")
+# Covered by the plan, paid entirely by the patient, or an excluded service.
+COVERAGES = ("covered", "self_pay", "excluded")
 DOCUMENT_TYPES = ("bill", "receipt", "eob", "sbc", "eoc", "other")
 REIMBURSEMENT_SOURCES = ("hsa", "fsa", "insurance")
 # Service categories follow the rows of the standard Summary of Benefits and Coverage.
@@ -44,8 +46,8 @@ SERVICE_CATEGORIES = (
 )
 PLAN_TYPES = ("hmo", "ppo", "epo", "pos", "other")
 TIERS = ("in", "out", "preferred")
-OON_BASES = ("medicare_pct", "usual_customary", "plan_allowed", "none", "unknown")
-DEADLINE_KINDS = ("claim_filing", "internal_appeal", "external_review")
+OON_BASES = ("medicare_pct", "ucr", "plan_allowed", "none", "unknown")
+DEADLINE_KINDS = ("claim_filing_limit", "internal_appeal", "external_review")
 
 # Provenance, per extracted field: {field: {document_id, page, quote, confidence,
 # status}} with status one of proposed, confirmed, edited.
@@ -76,7 +78,7 @@ class Entity(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    # The people visits are for. Names on the Entity, not logins.
+    # The people expenses are for. Names on the Entity, not logins.
     people: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
 
 
@@ -91,17 +93,25 @@ class EntityMember(Base):
     )
 
 
-class Visit(Base):
-    """One visit or health expense, including self-paid ones."""
+class Expense(Base):
+    """One medical expense (IRS term), including self-paid ones.
 
-    __tablename__ = "visits"
+    Field names follow the CMS uniform glossary and EOB terms: billed amount,
+    allowed amount, plan paid, patient responsibility (what the plan says you
+    owe) and amount paid (what actually left your pocket).
+    """
+
+    __tablename__ = "expenses"
     __table_args__ = (
-        _one_of("network", NETWORKS),
-        _one_of("paid_with", PAID_WITH),
-        CheckConstraint("billed >= 0 AND you_paid >= 0", name="amounts_nonnegative"),
+        _one_of("network_status", NETWORK_STATUSES),
+        _one_of("coverage", COVERAGES),
+        _one_of("payment_method", PAYMENT_METHODS),
         CheckConstraint(
-            "insurance_paid IS NULL OR insurance_paid >= 0",
-            name="insurance_paid_nonnegative",
+            "billed_amount >= 0 AND amount_paid >= 0", name="amounts_nonnegative"
+        ),
+        CheckConstraint(
+            "plan_paid IS NULL OR plan_paid >= 0",
+            name="plan_paid_nonnegative",
         ),
     )
 
@@ -110,17 +120,20 @@ class Visit(Base):
         ForeignKey("entities.id", ondelete="CASCADE"), index=True
     )
     date: Mapped[date] = mapped_column(Date)
-    person: Mapped[str] = mapped_column(String(100))
+    patient: Mapped[str] = mapped_column(String(100))
     provider: Mapped[str] = mapped_column(String(200))
     type: Mapped[str] = mapped_column(String(100))
-    network: Mapped[str] = mapped_column(String(20))
-    billed: Mapped[int] = mapped_column(Integer)
-    insurance_paid: Mapped[int | None] = mapped_column(Integer)
-    you_paid: Mapped[int] = mapped_column(Integer)
-    paid_with: Mapped[str] = mapped_column(String(20))
+    # In or out of network; None when no network applies (self-pay, excluded).
+    network_status: Mapped[str | None] = mapped_column(String(20))
+    coverage: Mapped[str] = mapped_column(String(20), default="covered")
+    billed_amount: Mapped[int] = mapped_column(Integer)
+    plan_paid: Mapped[int | None] = mapped_column(Integer)
+    amount_paid: Mapped[int] = mapped_column(Integer)
+    payment_method: Mapped[str] = mapped_column(String(20))
     note: Mapped[str] = mapped_column(Text, default="")
     # Usually from an EOB; None means not known yet.
-    allowed: Mapped[int | None] = mapped_column(Integer)
+    allowed_amount: Mapped[int | None] = mapped_column(Integer)
+    patient_responsibility: Mapped[int | None] = mapped_column(Integer)
     deductible_applied: Mapped[int | None] = mapped_column(Integer)
     category: Mapped[str | None] = mapped_column(String(40))
 
@@ -144,8 +157,8 @@ class Document(Base):
     entity_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("entities.id", ondelete="CASCADE"), index=True
     )
-    visit_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("visits.id", ondelete="CASCADE"), index=True
+    expense_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("expenses.id", ondelete="CASCADE"), index=True
     )
     type: Mapped[str] = mapped_column(String(20))
     label: Mapped[str] = mapped_column(String(100))
@@ -162,7 +175,7 @@ class Document(Base):
 
 
 class Reimbursement(Base):
-    """Money paid back for a visit: a separate record linked to it."""
+    """Money paid back for an expense: a separate record linked to it."""
 
     __tablename__ = "reimbursements"
     __table_args__ = (
@@ -171,8 +184,8 @@ class Reimbursement(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    visit_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("visits.id", ondelete="CASCADE"), index=True
+    expense_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("expenses.id", ondelete="CASCADE"), index=True
     )
     date: Mapped[date] = mapped_column(Date)
     source: Mapped[str] = mapped_column(String(20))
@@ -234,11 +247,11 @@ class Message(Base):
 
 
 class Proposal(Base):
-    """A visit the model proposed from a document. Nothing is saved until confirmed."""
+    """An expense or plan the model proposed from a document; saved once confirmed."""
 
     __tablename__ = "proposals"
     __table_args__ = (
-        _one_of("kind", ("visit_new", "visit_update", "plan")),
+        _one_of("kind", ("expense_new", "expense_update", "plan")),
         _one_of("status", ("proposed", "confirmed", "discarded")),
     )
 
@@ -254,8 +267,8 @@ class Proposal(Base):
     )
     kind: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(20), default="proposed")
-    visit_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("visits.id", ondelete="SET NULL")
+    expense_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("expenses.id", ondelete="SET NULL")
     )
     plan_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("plans.id", ondelete="SET NULL")
@@ -285,11 +298,11 @@ class Plan(Base):
     payer: Mapped[str] = mapped_column(String(200), default="")
     name: Mapped[str] = mapped_column(String(200), default="")
     plan_type: Mapped[str] = mapped_column(String(10), default="other")
-    hsa_eligible: Mapped[bool | None] = mapped_column()
+    hdhp: Mapped[bool | None] = mapped_column()
     coverage_tier: Mapped[str | None] = mapped_column(String(20))
-    year_start: Mapped[date | None] = mapped_column(Date)
-    year_end: Mapped[date | None] = mapped_column(Date)
-    covered_people: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
+    coverage_period_start: Mapped[date | None] = mapped_column(Date)
+    coverage_period_end: Mapped[date | None] = mapped_column(Date)
+    covered_members: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
     group_number: Mapped[str | None] = mapped_column(String(50))
     oon_basis: Mapped[str] = mapped_column(String(20), default="unknown")
     oon_basis_pct: Mapped[int | None] = mapped_column(Integer)
@@ -323,12 +336,12 @@ class NetworkTier(Base):
 
 
 class Accumulator(Base):
-    """A deductible or out-of-pocket maximum. Progress is derived, never stored."""
+    """A deductible or out-of-pocket limit. Progress is derived, never stored."""
 
     __tablename__ = "accumulators"
     __table_args__ = (
         _one_of("tier", TIERS),
-        _one_of("kind", ("deductible", "oop_max")),
+        _one_of("kind", ("deductible", "oop_limit")),
         _one_of("scope", ("individual", "family")),
         CheckConstraint(
             "family_rule IS NULL OR family_rule IN ('embedded', 'aggregate')",
@@ -363,11 +376,11 @@ class CostShare(Base):
     )
     tier: Mapped[str] = mapped_column(String(10))
     category: Mapped[str] = mapped_column(String(40))
-    copay: Mapped[int | None] = mapped_column(Integer)
+    copayment: Mapped[int | None] = mapped_column(Integer)
     coinsurance_pct: Mapped[int | None] = mapped_column(Integer)
     deductible_applies: Mapped[bool | None] = mapped_column()
-    prior_auth: Mapped[bool | None] = mapped_column()
-    not_covered: Mapped[bool] = mapped_column(default=False)
+    preauthorization: Mapped[bool | None] = mapped_column()
+    excluded: Mapped[bool] = mapped_column(default=False)
     note: Mapped[str] = mapped_column(Text, default="")
     provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
 

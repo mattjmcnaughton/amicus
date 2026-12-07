@@ -1,40 +1,42 @@
-"""Pure rules for visits and reimbursements. Amounts are integer cents."""
+"""Pure rules for expenses and reimbursements. Amounts are integer cents."""
 
 from amicus.services.errors import RejectionError
 
 PAID_FROM_ACCOUNT = ("hsa", "fsa")
 
 
-def check_reimbursement(paid_with: str, you_paid: int, reimbursed: int, amount: int):
-    """Reject a reimbursement that the visit cannot take.
+def check_reimbursement(
+    payment_method: str, amount_paid: int, reimbursed: int, amount: int
+):
+    """Reject a reimbursement that the expense cannot take.
 
-    `reimbursed` is what the visit's other reimbursements already total.
+    `reimbursed` is what the expense's other reimbursements already total.
     """
-    if paid_with in PAID_FROM_ACCOUNT:
+    if payment_method in PAID_FROM_ACCOUNT:
         raise RejectionError(
             "paid_from_account",
-            "This visit was paid directly from an HSA or FSA, so there is nothing"
+            "This expense was paid directly from an HSA or FSA, so there is nothing"
             " to reimburse.",
         )
     if amount <= 0:
         raise RejectionError("amount_not_positive", "Enter an amount above zero.")
-    if reimbursed + amount > you_paid:
+    if reimbursed + amount > amount_paid:
         raise RejectionError(
             "reimbursement_exceeds_paid",
-            "You can't reimburse more than you paid for this visit.",
+            "You can't reimburse more than you paid for this expense.",
         )
 
 
-def check_visit_amounts(paid_with: str, you_paid: int, reimbursed: int) -> None:
-    """Reject a visit edit that would leave existing reimbursements invalid."""
-    if reimbursed and paid_with in PAID_FROM_ACCOUNT:
+def check_visit_amounts(payment_method: str, amount_paid: int, reimbursed: int) -> None:
+    """Reject an expense edit that would leave existing reimbursements invalid."""
+    if reimbursed and payment_method in PAID_FROM_ACCOUNT:
         raise RejectionError(
             "paid_from_account",
-            "Remove this visit's reimbursements before marking it paid from an"
+            "Remove this expense's reimbursements before marking it paid from an"
             " HSA or FSA.",
         )
-    if reimbursed > you_paid:
+    if reimbursed > amount_paid:
         raise RejectionError(
             "reimbursement_exceeds_paid",
-            "What you paid can't be less than what has already been reimbursed.",
+            "The amount paid can't be less than what has already been reimbursed.",
         )

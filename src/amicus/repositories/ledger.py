@@ -6,7 +6,7 @@ from typing import Literal
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from amicus.models import Entity, EntityMember, User, Visit
+from amicus.models import Entity, EntityMember, Expense, User
 
 
 async def user_by_email(session: AsyncSession, email: str) -> User | None:
@@ -35,21 +35,23 @@ async def reachable_entity(
     )
 
 
-async def visits(session: AsyncSession, entity_id: uuid.UUID) -> list[Visit]:
+async def expenses(session: AsyncSession, entity_id: uuid.UUID) -> list[Expense]:
     rows = await session.scalars(
-        select(Visit)
-        .where(Visit.entity_id == entity_id)
-        .order_by(Visit.date.desc(), Visit.provider)
+        select(Expense)
+        .where(Expense.entity_id == entity_id)
+        .order_by(Expense.date.desc(), Expense.provider)
     )
     return list(rows)
 
 
-async def visit(
-    session: AsyncSession, entity_id: uuid.UUID, visit_id: uuid.UUID, lock=False
-) -> Visit | None:
-    query = select(Visit).where(Visit.entity_id == entity_id, Visit.id == visit_id)
+async def expense(
+    session: AsyncSession, entity_id: uuid.UUID, expense_id: uuid.UUID, lock=False
+) -> Expense | None:
+    query = select(Expense).where(
+        Expense.entity_id == entity_id, Expense.id == expense_id
+    )
     if lock:
-        # Serialises reimbursements on one visit so two writes can't pass the cap.
+        # Serialises reimbursements on one expense so two writes can't pass the cap.
         query = query.with_for_update()
     return await session.scalar(query)
 

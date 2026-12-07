@@ -12,11 +12,12 @@ import type {
 import type {
   DocumentType,
   Member,
-  Network,
-  PaidWith,
+  CoverageKind,
+  NetworkStatus,
+  PaymentMethod,
   ReimbursementSource,
-  Visit,
-  VisitInput,
+  Expense,
+  ExpenseInput,
 } from "./domain";
 
 export interface EntitySummary {
@@ -54,13 +55,13 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (res.status === 204 ? undefined : res.json()) as T;
 }
 
-const NETWORK: Record<string, Network> = {
-  in: "In",
-  out: "Out",
+const NETWORK: Record<string, NetworkStatus> = { in: "In-network", out: "Out-of-network" };
+const COVERAGE: Record<string, CoverageKind> = {
+  covered: "Covered",
   self_pay: "Self-pay",
-  not_covered: "Not covered",
+  excluded: "Excluded",
 };
-const PAID_WITH: Record<string, PaidWith> = {
+const PAYMENT_METHODS: Record<string, PaymentMethod> = {
   card: "Card",
   cash: "Cash",
   hsa: "HSA",
@@ -76,56 +77,63 @@ const SOURCE: Record<string, ReimbursementSource> = {
 const key = <T extends string>(map: Record<string, T>, value: T) =>
   Object.keys(map).find((k) => map[k] === value) as string;
 
-interface ApiVisit {
+interface ApiExpense {
   id: string;
   date: string;
-  person: string;
+  patient: string;
   provider: string;
   type: string;
-  network: string;
-  billed: number;
-  insurance_paid: number | null;
-  you_paid: number;
-  paid_with: string;
+  network_status: string | null;
+  coverage: string;
+  billed_amount: number;
+  allowed_amount: number | null;
+  plan_paid: number | null;
+  patient_responsibility: number | null;
+  amount_paid: number;
+  payment_method: string;
   note: string;
   documents: { id: string; type: string; label: string }[];
   reimbursements: { id: string; date: string; source: string; amount: number; pending: boolean }[];
 }
 
-const toVisit = (v: ApiVisit): Visit => ({
+const toExpense = (v: ApiExpense): Expense => ({
   id: v.id,
   date: v.date,
-  person: v.person,
+  patient: v.patient,
   provider: v.provider,
   type: v.type,
-  network: NETWORK[v.network],
-  billed: v.billed,
-  insurancePaid: v.insurance_paid,
-  youPaid: v.you_paid,
-  paidWith: PAID_WITH[v.paid_with],
+  networkStatus: v.network_status ? NETWORK[v.network_status] : null,
+  coverage: COVERAGE[v.coverage],
+  billedAmount: v.billed_amount,
+  allowedAmount: v.allowed_amount,
+  planPaid: v.plan_paid,
+  patientResponsibility: v.patient_responsibility,
+  amountPaid: v.amount_paid,
+  paymentMethod: PAYMENT_METHODS[v.payment_method],
   note: v.note,
   documents: v.documents.map((d) => ({ id: d.label, type: DOCUMENT[d.type] })),
   reimbursements: v.reimbursements.map((r) => ({ ...r, source: SOURCE[r.source] })),
 });
 
-const fromVisit = (v: VisitInput) =>
+const fromExpense = (v: ExpenseInput) =>
   JSON.stringify({
     date: v.date,
-    person: v.person,
+    patient: v.patient,
     provider: v.provider,
     type: v.type,
-    network: key(NETWORK, v.network),
-    billed: v.billed,
-    insurance_paid: v.insurancePaid,
-    you_paid: v.youPaid,
-    paid_with: key(PAID_WITH, v.paidWith),
+    network_status: v.networkStatus ? key(NETWORK, v.networkStatus) : null,
+    coverage: key(COVERAGE, v.coverage),
+    billed_amount: v.billedAmount,
+    plan_paid: v.planPaid,
+    amount_paid: v.amountPaid,
+    payment_method: key(PAYMENT_METHODS, v.paymentMethod),
     note: v.note ?? "",
   });
 
 export const getSession = () => call<SessionInfo>("/api/session");
 
-export const getVisits = async (entityId: string) =>
-  (await call<ApiVisit[]>(`/api/entities/${entityId}/visits`)).map(toVisit);
+export const getExpenses = async (entityId: string) =>
+  (await call<ApiExpense[]>(`/api/entities/${entityId}/expenses`)).map(toExpense);
 
 export const getMembers = async (entityId: string): Promise<Member[]> =>
   (
@@ -203,12 +211,12 @@ export function apiActions(entityId: string, changed: () => Promise<unknown>): A
     await changed();
   };
   return {
-    addVisit: (v) => write("/visits", "POST", fromVisit(v)),
-    updateVisit: (id, v) => write(`/visits/${id}`, "PUT", fromVisit(v)),
-    deleteVisit: (id) => write(`/visits/${id}`, "DELETE"),
-    addReimbursement: (visitId, r) =>
+    addExpense: (v) => write("/expenses", "POST", fromExpense(v)),
+    updateExpense: (id, v) => write(`/expenses/${id}`, "PUT", fromExpense(v)),
+    deleteExpense: (id) => write(`/expenses/${id}`, "DELETE"),
+    addReimbursement: (expenseId, r) =>
       write(
-        `/visits/${visitId}/reimbursements`,
+        `/expenses/${expenseId}/reimbursements`,
         "POST",
         JSON.stringify({ ...r, source: key(SOURCE, r.source) }),
       ),

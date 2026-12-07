@@ -6,8 +6,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-PaidWith = Literal["card", "cash", "hsa", "fsa", "insurance"]
-Network = Literal["in", "out", "self_pay", "not_covered"]
+PaymentMethod = Literal["card", "cash", "hsa", "fsa", "insurance"]
+NetworkStatus = Literal["in", "out"]
+Coverage = Literal["covered", "self_pay", "excluded"]
 DocumentType = Literal["bill", "receipt", "eob", "sbc", "eoc", "other"]
 Category = Literal[
     "preventive",
@@ -50,23 +51,25 @@ class ReimbursementOut(ReimbursementIn):
     id: uuid.UUID
 
 
-class VisitIn(BaseModel):
+class ExpenseIn(BaseModel):
     date: date
-    person: str = Field(min_length=1, max_length=100)
+    patient: str = Field(min_length=1, max_length=100)
     provider: str = Field(min_length=1, max_length=200)
     type: str = Field(min_length=1, max_length=100)
-    network: Network
+    network_status: NetworkStatus | None = None
+    coverage: Coverage = "covered"
     category: Category | None = None
-    billed: int = Cents
-    allowed: int | None = OptionalCents
-    insurance_paid: int | None = Cents
+    billed_amount: int = Cents
+    allowed_amount: int | None = OptionalCents
+    plan_paid: int | None = Cents
     deductible_applied: int | None = OptionalCents
-    you_paid: int = Cents
-    paid_with: PaidWith
+    patient_responsibility: int | None = OptionalCents
+    amount_paid: int = Cents
+    payment_method: PaymentMethod
     note: str = Field(default="", max_length=2000)
 
 
-class VisitOut(VisitIn):
+class ExpenseOut(ExpenseIn):
     id: uuid.UUID
     documents: list[DocumentOut]
     reimbursements: list[ReimbursementOut]

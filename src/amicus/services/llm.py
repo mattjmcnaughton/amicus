@@ -30,10 +30,16 @@ benefits, summary of benefits and coverage, or evidence of coverage) and return
 JSON matching the schema. Amounts are integer cents. Leave anything the document
 does not state as null; never guess and never use zero for unknown. For each
 value you fill, add an evidence entry under the same field name with the 1-based
-page, the exact quoted text and a confidence from 0 to 1. Put visit facts in
-`visit` and plan facts in `plan`. People are first names only. The summary
-explains in plain language what the document says and what, if anything, the
-person owes. You only propose; a person confirms."""
+page, the exact quoted text and a confidence from 0 to 1. Put expense facts in
+`expense` and plan facts in `plan`. People are first names only. Use the terms
+of the CMS uniform glossary: billed amount, allowed amount, plan paid, amount
+applied to the deductible, and patient responsibility (what the plan says the
+patient owes, such as "You owe" on an EOB). Fill amount paid only when the
+document shows a payment was made; patient responsibility is not a payment.
+Coverage is covered, self_pay or excluded; network status applies only to
+covered care. The summary explains in plain language, using those terms, what
+the document says and what, if anything, the patient owes. You only propose; a
+person confirms."""
 
 ANSWER_PROMPT = """You help one person understand their health costs. Answer the
 question in two to four plain sentences using only the facts given. Use the

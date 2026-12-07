@@ -1,11 +1,13 @@
-// Mockup domain for the Amicus MVP. Amounts are integer cents.
+// The Amicus domain, in CMS uniform glossary and IRS Pub 969/502 terms. Amounts are integer cents.
 
-export type PaidWith = "Card" | "Cash" | "HSA" | "FSA" | "Insurance";
-export type Network = "In" | "Out" | "Self-pay" | "Not covered";
+export type PaymentMethod = "Card" | "Cash" | "HSA" | "FSA" | "Insurance";
+export type NetworkStatus = "In-network" | "Out-of-network";
+/** Covered by the plan, paid entirely by the patient, or an excluded service. */
+export type CoverageKind = "Covered" | "Self-pay" | "Excluded";
 export type DocumentType = "Bill" | "Receipt" | "EOB";
 export type ReimbursementSource = "HSA" | "FSA" | "Insurance";
 
-export interface VisitDocument {
+export interface ExpenseDocument {
   id: string;
   type: DocumentType;
 }
@@ -18,26 +20,36 @@ export interface Reimbursement {
   pending?: boolean;
 }
 
-export interface Visit {
+export interface Expense {
   id: string;
   date: string;
-  person: string;
+  patient: string;
   provider: string;
   type: string;
-  network: Network;
-  billed: number;
+  /** null when no network applies (self-pay or excluded). */
+  networkStatus: NetworkStatus | null;
+  coverage: CoverageKind;
+  billedAmount: number;
+  /** From an EOB; null means not known yet, never zero. */
+  allowedAmount?: number | null;
   /** null means not known yet, never zero. */
-  insurancePaid: number | null;
-  youPaid: number;
-  paidWith: PaidWith;
-  documents: VisitDocument[];
+  planPaid: number | null;
+  /** What the plan says the patient owes, from an EOB or bill. */
+  patientResponsibility?: number | null;
+  /** What actually left your pocket. */
+  amountPaid: number;
+  paymentMethod: PaymentMethod;
+  documents: ExpenseDocument[];
   reimbursements: Reimbursement[];
   source?: string;
   note?: string;
 }
 
-/** What a person enters for a visit; documents and reimbursements are separate records. */
-export type VisitInput = Omit<Visit, "id" | "documents" | "reimbursements" | "source">;
+/** What a person enters for an expense; documents and reimbursements are separate records. */
+export type ExpenseInput = Omit<
+  Expense,
+  "id" | "documents" | "reimbursements" | "source" | "allowedAmount" | "patientResponsibility"
+>;
 
 export interface Member {
   userId: string;
@@ -56,16 +68,17 @@ export type Status =
 
 export type Filter = "all" | "hsa" | "eob" | "missing";
 
-export const reimbursed = (v: Visit) => v.reimbursements.reduce((s, r) => s + r.amount, 0);
-export const remaining = (v: Visit) => Math.max(0, v.youPaid - reimbursed(v));
+export const reimbursed = (v: Expense) => v.reimbursements.reduce((s, r) => s + r.amount, 0);
+export const remaining = (v: Expense) => Math.max(0, v.amountPaid - reimbursed(v));
 
-export function status(v: Visit): Status {
-  if (v.paidWith === "HSA") return "Paid from HSA";
-  if (v.paidWith === "FSA") return "Paid from FSA";
+export function status(v: Expense): Status {
+  if (v.paymentMethod === "HSA") return "Paid from HSA";
+  if (v.paymentMethod === "FSA") return "Paid from FSA";
   if (v.documents.length === 0) return "Missing receipt";
-  if (v.network === "Out" && v.insurancePaid === null) return "Waiting for EOB";
+  if (v.networkStatus === "Out-of-network" && v.coverage === "Covered" && v.planPaid === null)
+    return "Waiting for EOB";
   const r = reimbursed(v);
-  if (r >= v.youPaid) return "Reimbursed";
+  if (r >= v.amountPaid) return "Reimbursed";
   if (r > 0) return "Partly reimbursed";
   return "HSA eligible";
 }
@@ -80,18 +93,18 @@ const filterOf: Record<Status, Filter | null> = {
   "Paid from FSA": null,
 };
 
-export const matches = (v: Visit, f: Filter) => f === "all" || filterOf[status(v)] === f;
+export const matches = (v: Expense, f: Filter) => f === "all" || filterOf[status(v)] === f;
 
-export function totals(visits: Visit[]) {
-  const sum = (f: Filter, by: (v: Visit) => number) =>
-    visits.filter((v) => matches(v, f)).reduce((s, v) => s + by(v), 0);
+export function totals(expenses: Expense[]) {
+  const sum = (f: Filter, by: (v: Expense) => number) =>
+    expenses.filter((v) => matches(v, f)).reduce((s, v) => s + by(v), 0);
   return {
-    paid: sum("all", (v) => v.youPaid),
+    paid: sum("all", (v) => v.amountPaid),
     reimbursed: sum("all", reimbursed),
     hsa: sum("hsa", remaining),
-    eob: sum("eob", (v) => v.youPaid),
-    missing: sum("missing", (v) => v.youPaid),
-    count: (f: Filter) => visits.filter((v) => matches(v, f)).length,
+    eob: sum("eob", (v) => v.amountPaid),
+    missing: sum("missing", (v) => v.amountPaid),
+    count: (f: Filter) => expenses.filter((v) => matches(v, f)).length,
   };
 }
 
@@ -103,3 +116,10 @@ export const parseMoney = (s: string) =>
 
 export const shortDate = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+
+/** IRS terms: money out of an HSA is a distribution (Pub 969); FSA and insurance repay you. */
+export const SOURCE_LABELS: Record<ReimbursementSource, string> = {
+  HSA: "HSA distribution",
+  FSA: "FSA reimbursement",
+  Insurance: "Insurance reimbursement",
+};

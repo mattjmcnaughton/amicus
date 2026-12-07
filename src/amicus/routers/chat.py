@@ -203,9 +203,9 @@ async def coverage(
     entity_id: uuid.UUID, session: Session, user: CurrentUser
 ) -> list[dict]:
     entity = await entity_for(session, user, entity_id)
-    visits = await repo.visits(session, entity.id)
+    expenses = await repo.expenses(session, entity.id)
     return [
-        plans.coverage_out(p, visits)
+        plans.coverage_out(p, expenses)
         for p in await plans.plans_of(session, entity.id)
         if p.status == "confirmed"
     ]

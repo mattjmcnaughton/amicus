@@ -39,26 +39,27 @@ def send(client, conversation_id, text="", pdf=None):
     return response.json()["messages"][-1]
 
 
-def visit(client, visit_id):
-    visits = client.get(f"{ENTITY}/visits").json()
-    return next(v for v in visits if v["id"] == str(visit_id))
+def expense(client, expense_id):
+    expenses = client.get(f"{ENTITY}/expenses").json()
+    return next(v for v in expenses if v["id"] == str(expense_id))
 
 
 def test_an_eob_updates_the_logged_visit_only_once_confirmed(client):
     c = conversation(client)
     reply = send(client, c, pdf="eob-harborline-counseling.pdf")
     proposal = reply["proposal"]
-    assert proposal["kind"] == "visit_update"
-    assert proposal["visit_id"] == str(HARBORLINE)
-    assert proposal["provenance"]["allowed"]["page"] == 1
-    assert visit(client, HARBORLINE)["insurance_paid"] is None  # not yet
+    assert proposal["kind"] == "expense_update"
+    assert proposal["expense_id"] == str(HARBORLINE)
+    assert proposal["provenance"]["allowed_amount"]["page"] == 1
+    assert expense(client, HARBORLINE)["plan_paid"] is None  # not yet
 
     done = client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
     assert done.status_code == 200
-    assert done.json()["provenance"]["allowed"]["status"] == "confirmed"
-    after = visit(client, HARBORLINE)
-    assert (after["allowed"], after["insurance_paid"]) == (15000, 9000)
-    assert after["you_paid"] == 18000  # an EOB never rewrites what was paid
+    assert done.json()["provenance"]["allowed_amount"]["status"] == "confirmed"
+    after = expense(client, HARBORLINE)
+    assert (after["allowed_amount"], after["plan_paid"]) == (15000, 9000)
+    # What the EOB says Casey owes is recorded; what was paid stays as entered.
+    assert (after["patient_responsibility"], after["amount_paid"]) == (9000, 18000)
     assert sorted(d["type"] for d in after["documents"]) == ["eob", "receipt"]
     assert [r["amount"] for r in after["reimbursements"]] == [9000]
 
@@ -69,10 +70,10 @@ def test_an_eob_updates_the_logged_visit_only_once_confirmed(client):
 def test_a_discarded_receipt_saves_nothing(client):
     c = conversation(client)
     proposal = send(client, c, pdf="receipt-cedar-hollow-pharmacy.pdf")["proposal"]
-    assert proposal["kind"] == "visit_new"
+    assert proposal["kind"] == "expense_new"
     discard = client.post(f"{ENTITY}/proposals/{proposal['id']}/discard")
     assert discard.json()["status"] == "discarded"
-    assert len(client.get(f"{ENTITY}/visits").json()) == 10
+    assert len(client.get(f"{ENTITY}/expenses").json()) == 10
 
 
 def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
@@ -80,13 +81,13 @@ def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
     proposal = send(client, c, pdf="receipt-cedar-hollow-pharmacy.pdf")["proposal"]
     done = client.post(
         f"{ENTITY}/proposals/{proposal['id']}/confirm",
-        json={"edits": {"paid_with": "fsa"}},
+        json={"edits": {"payment_method": "fsa"}},
     ).json()
-    assert done["provenance"]["paid_with"]["status"] == "edited"
-    created = visit(client, done["visit_id"])
-    assert created["paid_with"] == "fsa"
+    assert done["provenance"]["payment_method"]["status"] == "edited"
+    created = expense(client, done["expense_id"])
+    assert created["payment_method"] == "fsa"
     assert created["provider"] == proposal["payload"]["provider"]
-    assert len(client.get(f"{ENTITY}/visits").json()) == 11
+    assert len(client.get(f"{ENTITY}/expenses").json()) == 11
 
 
 def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypatch):
@@ -154,7 +155,7 @@ def openrouter(monkeypatch):
     extraction = {
         "document_type": "receipt",
         "summary": "A pharmacy receipt.",
-        "visit": {"person": "Robin", "provider": "Example Parkway Pharmacy"},
+        "expense": {"patient": "Robin", "provider": "Example Parkway Pharmacy"},
     }
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -193,11 +194,14 @@ def test_model_calls_use_the_users_key_on_zero_retention_endpoints(client, openr
 def test_editing_a_visit_in_the_log_keeps_what_an_eob_filled_in(client):
     proposal = send(client, conversation(client), pdf="eob-harborline-counseling.pdf")
     client.post(f"{ENTITY}/proposals/{proposal['proposal']['id']}/confirm", json={})
-    before = visit(client, HARBORLINE)
-    form = {k: before[k] for k in ("date", "person", "provider", "type", "network")}
-    form |= {"billed": 18000, "insurance_paid": 9000, "you_paid": 18000}
+    before = expense(client, HARBORLINE)
+    form = {
+        k: before[k] for k in ("date", "patient", "provider", "type", "network_status")
+    }
+    form |= {"billed_amount": 18000, "plan_paid": 9000, "amount_paid": 18000}
     edited = client.put(
-        f"{ENTITY}/visits/{HARBORLINE}", json={**form, "paid_with": "card", "note": "x"}
+        f"{ENTITY}/expenses/{HARBORLINE}",
+        json={**form, "payment_method": "card", "note": "x"},
     )
     assert edited.status_code == 200
-    assert (edited.json()["allowed"], edited.json()["note"]) == (15000, "x")
+    assert (edited.json()["allowed_amount"], edited.json()["note"]) == (15000, "x")

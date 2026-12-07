@@ -14,7 +14,7 @@ import {
   getModelKey,
   getPlans,
   getSession,
-  getVisits,
+  getExpenses,
   removeModelKey,
   saveModelKey,
 } from "./api";
@@ -37,7 +37,7 @@ export function LiveApp() {
   const entities = session.data?.entities ?? [];
   const entity = entities.find((e) => e.id === entityId) ?? entities[0];
   const id = entity?.id ?? "";
-  const visits = useEntityQuery("visits", id, () => getVisits(id));
+  const expenses = useEntityQuery("expenses", id, () => getExpenses(id));
   const members = useEntityQuery("members", id, () => getMembers(id));
   const plans = useEntityQuery("plans", id, () => getPlans(id));
   const coverage = useEntityQuery("coverage", id, () => getCoverage(id));
@@ -103,7 +103,7 @@ export function LiveApp() {
         onScreen={setScreen}
       />
       <main>
-        {visits.isError && <p className="err">The Log could not be loaded. Try again.</p>}
+        {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
         {screen === "chat" && (
           <Chat
             conversations={conversations.data ?? []}
@@ -114,9 +114,9 @@ export function LiveApp() {
             onReviewPlan={() => setScreen("settings")}
           />
         )}
-        {screen === "log" && visits.data && (
+        {screen === "log" && expenses.data && (
           <Log
-            visits={visits.data}
+            expenses={expenses.data}
             people={entity.people}
             actions={actions}
             coverage={coverage.data}

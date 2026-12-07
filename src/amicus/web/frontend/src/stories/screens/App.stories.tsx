@@ -7,14 +7,14 @@ import {
   members,
   people,
   plans,
-  visits,
+  expenses,
 } from "../mocks/fixtures";
 
-// The whole MVP, clickable: confirm the EOB in Chat, then open Log to see the visit update.
+// The whole MVP, clickable: confirm the EOB in Chat, then open Log to see the expense update.
 const meta = {
   title: "App/Amicus MVP",
   component: Shell,
-  args: { entities, visits, people, members, conversations, plans, coverage },
+  args: { entities, expenses, people, members, conversations, plans, coverage },
 } satisfies Meta<typeof Shell>;
 export default meta;
 type Story = StoryObj<typeof meta>;

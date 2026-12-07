@@ -1,7 +1,7 @@
 """Chat: attach a document and confirm what the model proposes, or ask a question.
 
-The model proposes; a person confirms. A document becomes a visit proposal (new
-or an update to a logged visit) or a plan proposal, and nothing changes in the
+The model proposes; a person confirms. A document becomes an expense proposal (new
+or an update to a logged expense) or a plan proposal, and nothing changes in the
 Log or the plan until the person confirms. Questions about cost are answered
 from figures the app computes (plan_math); the model only phrases them.
 """
@@ -22,33 +22,37 @@ from amicus.models import (
     Conversation,
     Document,
     Entity,
+    Expense,
     Message,
     Proposal,
     Reimbursement,
     User,
-    Visit,
 )
 from amicus.repositories import ledger as repo
 from amicus.services import keys, llm, plan_math, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
-from amicus.services.extraction_schema import ExtractedVisit
+from amicus.services.extraction_schema import ExtractedExpense
 from amicus.services.rules import check_reimbursement, check_visit_amounts
 
 log = structlog.get_logger()
 
-# Fields an EOB or second document may update on a logged visit. What the
-# person paid and how stay as entered: an EOB's "you owe" is not a payment.
+# Fields an EOB or second document may update on a logged expense. What was
+# paid and how stay as entered: an EOB's patient responsibility is what you
+# owe, not a payment.
 UPDATABLE = (
-    "billed",
-    "allowed",
-    "insurance_paid",
+    "billed_amount",
+    "allowed_amount",
+    "plan_paid",
     "deductible_applied",
-    "network",
+    "patient_responsibility",
+    "network_status",
+    "coverage",
     "category",
 )
-VISIT_FIELDS = (
-    "date", "person", "provider", "type", "category", "network", "billed", "allowed",
-    "insurance_paid", "deductible_applied", "you_paid", "paid_with",
+EXPENSE_FIELDS = (
+    "date", "patient", "provider", "type", "category", "network_status", "coverage",
+    "billed_amount", "allowed_amount", "plan_paid", "deductible_applied",
+    "patient_responsibility", "amount_paid", "payment_method",
 )  # fmt: skip
 CATEGORY_WORDS = (
     (r"specialist|dermatolog|cardiolog|allerg", "specialist"),
@@ -136,7 +140,7 @@ def proposal_out(p: Proposal) -> dict:
         "id": str(p.id),
         "kind": p.kind,
         "status": p.status,
-        "visit_id": str(p.visit_id) if p.visit_id else None,
+        "expense_id": str(p.expense_id) if p.expense_id else None,
         "plan_id": str(p.plan_id) if p.plan_id else None,
         "document_id": str(p.document_id) if p.document_id else None,
         "payload": p.payload,
@@ -292,43 +296,44 @@ async def _read_document(
         )
         reply.text += " Review the proposed plan, then confirm it."
         return "plan_proposed"
-    if extraction.visit is not None:
-        visit = await _match(session, entity, extraction.visit)
-        found = extraction.visit
+    if extraction.expense is not None:
+        expense = await _match(session, entity, extraction.expense)
+        found = extraction.expense
         payload = found.model_dump(mode="json", exclude={"evidence"}, exclude_none=True)
         session.add(
             Proposal(
                 entity_id=entity.id,
                 message_id=reply.id,
                 document_id=document.id,
-                kind="visit_update" if visit else "visit_new",
-                visit_id=visit.id if visit else None,
+                kind="expense_update" if expense else "expense_new",
+                expense_id=expense.id if expense else None,
                 payload=payload,
                 provenance=plans._provenance(found.evidence, document.id),
             )
         )
         reply.text += (
-            f" It matches the {visit.date:%b %d} {visit.provider} visit in your Log."
-            if visit
-            else " Check the proposed visit before saving it."
+            f" It matches the {expense.date:%b %d} {expense.provider} expense "
+            "in your Log."
+            if expense
+            else " Check the proposed expense before saving it."
         )
         return "visit_proposed"
     return "nothing_extracted"
 
 
 async def _match(
-    session: AsyncSession, entity: Entity, found: ExtractedVisit
-) -> Visit | None:
-    if not (found.date and found.person and found.provider):
+    session: AsyncSession, entity: Entity, found: ExtractedExpense
+) -> Expense | None:
+    if not (found.date and found.patient and found.provider):
         return None
     word = found.provider.split()[0].lower()
-    for visit in await repo.visits(session, entity.id):
+    for expense in await repo.expenses(session, entity.id):
         if (
-            visit.date == found.date
-            and visit.person.lower() == found.person.lower()
-            and word in visit.provider.lower()
+            expense.date == found.date
+            and expense.patient.lower() == found.patient.lower()
+            and word in expense.provider.lower()
         ):
-            return visit
+            return expense
     return None
 
 
@@ -358,7 +363,7 @@ async def confirm(
     proposal = await _proposal(session, entity, proposal_id)
     if proposal.kind == "plan":
         raise RejectionError("confirm_plan", "Confirm a plan from its review screen.")
-    edits = {k: v for k, v in edits.items() if k in VISIT_FIELDS}
+    edits = {k: v for k, v in edits.items() if k in EXPENSE_FIELDS}
     values = {**proposal.payload, **edits}
     reimbursement = values.pop("reimbursement", None)
     document = (
@@ -366,42 +371,44 @@ async def confirm(
         if proposal.document_id
         else None
     )
-    if proposal.kind == "visit_new":
+    if proposal.kind == "expense_new":
         try:
-            data = dtos.VisitIn.model_validate(
-                {k: values.get(k) for k in VISIT_FIELDS if k in values}
+            data = dtos.ExpenseIn.model_validate(
+                {k: values.get(k) for k in EXPENSE_FIELDS if k in values}
             )
         except ValidationError as error:
             missing = sorted({str(e["loc"][0]) for e in error.errors()})
             raise RejectionError(
                 "proposal_incomplete", "Fill in before saving: " + ", ".join(missing)
             ) from None
-        visit = Visit(entity_id=entity.id, **data.model_dump())
-        session.add(visit)
+        expense = Expense(entity_id=entity.id, **data.model_dump())
+        session.add(expense)
         await session.flush()
-        await session.refresh(visit, ["documents", "reimbursements"])
+        await session.refresh(expense, ["documents", "reimbursements"])
     else:
-        visit = (
-            await repo.visit(session, entity.id, proposal.visit_id, lock=True)
-            if proposal.visit_id
+        expense = (
+            await repo.expense(session, entity.id, proposal.expense_id, lock=True)
+            if proposal.expense_id
             else None
         )
-        if visit is None:
+        if expense is None:
             raise NotFoundError()
         for name in UPDATABLE:
             if values.get(name) is not None:
-                setattr(visit, name, values[name])
+                setattr(expense, name, values[name])
         check_visit_amounts(
-            visit.paid_with, visit.you_paid, sum(r.amount for r in visit.reimbursements)
+            expense.payment_method,
+            expense.amount_paid,
+            sum(r.amount for r in expense.reimbursements),
         )
     if reimbursement:
         check_reimbursement(
-            visit.paid_with,
-            visit.you_paid,
-            sum(r.amount for r in visit.reimbursements),
+            expense.payment_method,
+            expense.amount_paid,
+            sum(r.amount for r in expense.reimbursements),
             reimbursement["amount"],
         )
-        visit.reimbursements.append(
+        expense.reimbursements.append(
             Reimbursement(
                 date=dt.date.today(),
                 source=reimbursement["source"],
@@ -410,7 +417,7 @@ async def confirm(
             )
         )
     if document is not None:
-        document.visit_id = visit.id
+        document.expense_id = expense.id
     provenance = {}
     for name, entry in (proposal.provenance or {}).items():
         provenance[name] = {
@@ -423,7 +430,7 @@ async def confirm(
     proposal.provenance = provenance
     proposal.payload = {**proposal.payload, **edits}
     proposal.status = "confirmed"
-    proposal.visit_id = visit.id
+    proposal.expense_id = expense.id
     await session.commit()
     return proposal_out(proposal)
 
@@ -460,7 +467,7 @@ async def _facts(session: AsyncSession, entity: Entity, question: str) -> str:
     ]
     on = today()
     all_plans = await plans.plans_of(session, entity.id)
-    visits = await repo.visits(session, entity.id)
+    expenses = await repo.expenses(session, entity.id)
     targets = people or list(entity.people)
     lines: list[str] = []
     shown: set[uuid.UUID] = set()
@@ -476,18 +483,16 @@ async def _facts(session: AsyncSession, entity: Entity, question: str) -> str:
             shown.add(plan.id)
             lines.append(
                 f"Plan: {plan.payer} {plan.name}, "
-                f"{plan.year_start} to {plan.year_end}, "
-                f"covering {', '.join(plan.covered_people)}."
+                f"{plan.coverage_period_start} to {plan.coverage_period_end}, "
+                f"covering {', '.join(plan.covered_members)}."
             )
-        facts = plans.plan_visits(plan, visits)
+        facts = plans.plan_visits(plan, expenses)
         remaining: dict[tuple[str, str], int | None] = {}
         for limit in plans.limits(plan):
-            p = plan_math.progress(limit, plan.covered_people, facts)
+            p = plan_math.progress(limit, plan.covered_members, facts)
             mine = p.people[person]
             remaining[(limit.tier, limit.kind)] = mine.remaining
-            what = (
-                "deductible" if limit.kind == "deductible" else "out-of-pocket maximum"
-            )
+            what = "deductible" if limit.kind == "deductible" else "out-of-pocket limit"
             tier = "in-network" if limit.tier == "in" else "out-of-network"
             line = (
                 f"{person} {tier} {what}: {money(mine.applied)} counted of "
@@ -498,7 +503,7 @@ async def _facts(session: AsyncSession, entity: Entity, question: str) -> str:
             )
             if mine.unknown_visits:
                 line += (
-                    f" {mine.unknown_visits} visit(s) have no figure yet,"
+                    f" {mine.unknown_visits} expense(s) have no figure yet,"
                     " so this may be low."
                 )
             lines.append(line)
@@ -532,14 +537,14 @@ async def _facts(session: AsyncSession, entity: Entity, question: str) -> str:
                 )
                 e = plan_math.estimate(
                     plan_math.Share(
-                        share.copay,
+                        share.copayment,
                         share.coinsurance_pct,
                         share.deductible_applies,
-                        share.not_covered,
+                        share.excluded,
                     ),
                     amount,
                     remaining.get((tier, "deductible")),
-                    remaining.get((tier, "oop_max")),
+                    remaining.get((tier, "oop_limit")),
                 )
                 if e.total is None:
                     lines.append(
@@ -552,8 +557,8 @@ async def _facts(session: AsyncSession, entity: Entity, question: str) -> str:
                         detail.append(
                             f"{money(e.deductible_part)} toward the deductible"
                         )
-                    if share.copay is not None:
-                        detail.append(f"a {money(share.copay)} copay")
+                    if share.copayment is not None:
+                        detail.append(f"a {money(share.copayment)} copayment")
                     elif share.coinsurance_pct is not None:
                         detail.append(f"{share.coinsurance_pct}% coinsurance")
                     lines.append(
@@ -561,11 +566,15 @@ async def _facts(session: AsyncSession, entity: Entity, question: str) -> str:
                         f"about {money(e.total)} "
                         f"({', '.join(detail) or 'no cost sharing'})."
                         + (
-                            " Capped by the out-of-pocket maximum."
+                            " Capped by the out-of-pocket limit."
                             if e.capped_by_oop
                             else ""
                         )
-                        + (" Preauthorization is required." if share.prior_auth else "")
+                        + (
+                            " Preauthorization is required."
+                            if share.preauthorization
+                            else ""
+                        )
                         + (" " + " ".join(e.notes) if e.notes else "")
                     )
         if people:

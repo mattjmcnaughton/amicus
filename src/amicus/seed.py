@@ -2,7 +2,7 @@
 
     uv run python -m amicus.seed
 
-Replaces every User, Entity and visit with `fixtures/synthetic/seed.json`, so it
+Replaces every User, Entity and expense with `fixtures/synthetic/seed.json`, so it
 refuses to run unless ENVIRONMENT is development or test.
 """
 
@@ -20,9 +20,9 @@ from amicus.models import (
     Document,
     Entity,
     EntityMember,
+    Expense,
     Reimbursement,
     User,
-    Visit,
 )
 
 SEED = Path(__file__).resolve().parents[2] / "fixtures" / "synthetic" / "seed.json"
@@ -38,7 +38,7 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
     if settings.environment not in ("development", "test"):
         raise RuntimeError("The synthetic seed loads only in development or test")
     data = json.loads(path.read_text())
-    for model in (Reimbursement, Document, Visit, EntityMember, Entity, User):
+    for model in (Reimbursement, Document, Expense, EntityMember, Entity, User):
         await session.execute(delete(model))
     for u in data["users"]:
         session.add(User(id=seed_id(u["id"]), email=u["email"]))
@@ -56,20 +56,21 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
     for e in data["entities"]:
         for m in e["members"]:
             session.add(EntityMember(entity_id=seed_id(e["id"]), user_id=seed_id(m)))
-    for v in data["visits"]:
+    for v in data["expenses"]:
         session.add(
-            Visit(
+            Expense(
                 id=seed_id(v["id"]),
                 entity_id=seed_id(v["entity"]),
                 date=date.fromisoformat(v["date"]),
-                person=v["person"],
+                patient=v["patient"],
                 provider=v["provider"],
                 type=v["type"],
-                network=v["network"],
-                billed=v["billed"],
-                insurance_paid=v["insurance_paid"],
-                you_paid=v["you_paid"],
-                paid_with=v["paid_with"],
+                network_status=v["network_status"],
+                coverage=v.get("coverage", "covered"),
+                billed_amount=v["billed_amount"],
+                plan_paid=v["plan_paid"],
+                amount_paid=v["amount_paid"],
+                payment_method=v["payment_method"],
                 documents=[
                     Document(
                         id=seed_id(d["id"]),
@@ -86,7 +87,7 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
         session.add(
             Reimbursement(
                 id=seed_id(r["id"]),
-                visit_id=seed_id(r["visit"]),
+                expense_id=seed_id(r["expense"]),
                 date=date.fromisoformat(r["date"]),
                 source=r["source"],
                 amount=r["amount"],

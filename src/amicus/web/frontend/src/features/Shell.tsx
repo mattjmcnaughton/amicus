@@ -3,7 +3,7 @@ import { Frame, Soon } from "../ui";
 import { localActions, localChatActions } from "./actions";
 import type { Conversation, Coverage, Plan } from "./chat/types";
 import { Chat } from "./chat/Chat";
-import type { Member, Visit } from "./domain";
+import type { Member, Expense } from "./domain";
 import { Log } from "./log/Log";
 import { Settings } from "./settings/Settings";
 
@@ -69,7 +69,7 @@ export function Header({
 
 interface Props {
   entities: string[];
-  visits: Visit[];
+  expenses: Expense[];
   people: string[];
   members: Member[];
   conversations: Conversation[];
@@ -79,10 +79,10 @@ interface Props {
   highlightSoon?: boolean;
 }
 
-/** The clickable mockup: confirming the EOB in Chat updates the matching visit in the Log. */
+/** The clickable mockup: confirming the EOB in Chat updates the matching expense in the Log. */
 export function Shell({
   entities,
-  visits: initialVisits,
+  expenses: initialExpenses,
   people,
   members: initialMembers,
   conversations: initialConversations,
@@ -93,20 +93,20 @@ export function Shell({
 }: Props) {
   const [screen, setScreen] = useState<Screen>(s0);
   const [hl, setHl] = useState(highlightSoon);
-  const [visits, setVisits] = useState(initialVisits);
+  const [expenses, setExpenses] = useState(initialExpenses);
   const [members, setMembers] = useState(initialMembers);
   const [entity, setEntity] = useState(entities[0]);
-  const actions = localActions(setVisits, setMembers);
+  const actions = localActions(setExpenses, setMembers);
   const [conversations, setConversations] = useState(initialConversations);
   const [current, setCurrent] = useState(initialConversations[0]?.id);
 
   const confirmEob = () =>
-    setVisits((vs) =>
+    setExpenses((vs) =>
       vs.map((v) =>
         v.provider === "Harborline Counseling"
           ? {
               ...v,
-              insurancePaid: 9000,
+              planPaid: 9000,
               documents: [...v.documents, { id: "doc-EOB1", type: "EOB" }],
               reimbursements: [
                 ...v.reimbursements,
@@ -152,7 +152,7 @@ export function Shell({
         </div>
         <div hidden={screen !== "log"}>
           <Log
-            visits={visits}
+            expenses={expenses}
             people={people}
             actions={actions}
             coverage={coverage}

@@ -1,18 +1,33 @@
 from datetime import date
 
 from amicus.services.plan_math import (
+    ExpenseFacts,
     Limit,
     Share,
-    VisitFacts,
     covers,
     estimate,
     progress,
 )
 
 
-def visit(person, network="in", you_paid=0, paid=None, allowed=None, deductible=None):
-    return VisitFacts(
-        person, date(2026, 3, 1), network, you_paid, paid, allowed, deductible
+def expense(
+    patient,
+    network_status="in",
+    amount_paid=0,
+    paid=None,
+    allowed_amount=None,
+    deductible=None,
+    coverage="covered",
+):
+    return ExpenseFacts(
+        patient,
+        date(2026, 3, 1),
+        network_status,
+        coverage,
+        amount_paid,
+        paid,
+        allowed_amount,
+        deductible,
     )
 
 
@@ -24,12 +39,14 @@ def test_embedded_deductible_counts_each_person_and_the_family():
         DEDUCTIBLE,
         ["Jordan", "Casey"],
         [
-            visit("Jordan", deductible=150000),
-            visit("Jordan", deductible=60000),  # Jordan passes the individual amount
-            visit("Casey", deductible=50000),
-            visit("Casey"),  # no deductible figure: unknown, not zero
-            visit("Casey", network="out", deductible=99999),  # other tier
-            visit("Casey", network="self_pay", deductible=99999),  # counts nowhere
+            expense("Jordan", deductible=150000),
+            expense("Jordan", deductible=60000),  # Jordan passes the individual amount
+            expense("Casey", deductible=50000),
+            expense("Casey"),  # no deductible figure: unknown, not zero
+            expense("Casey", network_status="out", deductible=99999),  # other tier
+            expense(
+                "Casey", network_status=None, coverage="self_pay", deductible=99999
+            ),  # counts nowhere
         ],
     )
     assert p.family_applied == 260000 and p.family_remaining == 140000
@@ -43,21 +60,21 @@ def test_embedded_deductible_counts_each_person_and_the_family():
 
 def test_aggregate_deductible_counts_only_the_family_total():
     limit = Limit("in", "deductible", 200000, 400000, "aggregate")
-    p = progress(limit, ["Jordan"], [visit("Jordan", deductible=250000)])
+    p = progress(limit, ["Jordan"], [expense("Jordan", deductible=250000)])
     assert not p.people["Jordan"].met
     assert p.people["Jordan"].remaining == 150000
 
 
 def test_out_of_pocket_excludes_balance_billing_and_unknowns():
-    limit = Limit("out", "oop_max", 1000000, 2000000, None)
+    limit = Limit("out", "oop_limit", 1000000, 2000000, None)
     p = progress(
         limit,
         ["Casey"],
         [
             # Billed 180, allowed 150, plan paid 90: 60 counts; the 30 over
             # allowed does not.
-            visit("Casey", "out", you_paid=18000, paid=9000, allowed=15000),
-            visit("Casey", "out", you_paid=5000),  # not processed: unknown
+            expense("Casey", "out", amount_paid=18000, paid=9000, allowed_amount=15000),
+            expense("Casey", "out", amount_paid=5000),  # not processed: unknown
         ],
     )
     assert p.people["Casey"].applied == 6000
@@ -70,7 +87,7 @@ def test_unknown_limit_leaves_remaining_unknown():
 
 
 def test_estimate_applies_deductible_then_coinsurance_then_cap():
-    share = Share(copay=None, coinsurance_pct=20, deductible_applies=True)
+    share = Share(copayment=None, coinsurance_pct=20, deductible_applies=True)
     e = estimate(share, 100000, deductible_remaining=30000, oop_remaining=None)
     assert (e.deductible_part, e.cost_share_part, e.total) == (30000, 14000, 44000)
     capped = estimate(share, 100000, deductible_remaining=30000, oop_remaining=40000)
@@ -86,8 +103,8 @@ def test_estimate_copay_without_deductible_needs_no_price():
 def test_estimate_refuses_to_guess():
     assert estimate(Share(None, 40, True), None, 0, None).total is None
     assert estimate(Share(None, None, False), 10000, 0, None).total is None
-    not_covered = estimate(Share(None, None, None, not_covered=True), 4800, 0, 0)
-    assert not_covered.total == 4800
+    excluded = estimate(Share(None, None, None, excluded=True), 4800, 0, 0)
+    assert excluded.total == 4800
 
 
 def test_plan_covers_named_people_in_its_year():

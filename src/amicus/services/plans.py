@@ -3,7 +3,7 @@
 A plan the model proposes is stored with status proposed and provenance on
 every field. Only confirmed plans count: they cover named people on the Entity
 for the plan year, and their deductible and out-of-pocket progress is derived
-from logged visits.
+from logged expenses.
 """
 
 import datetime as dt
@@ -18,10 +18,10 @@ from amicus.models import (
     Accumulator,
     CostShare,
     Entity,
+    Expense,
     NetworkTier,
     Plan,
     PlanDeadline,
-    Visit,
 )
 from amicus.services import plan_math
 from amicus.services.errors import NotFoundError, RejectionError
@@ -37,11 +37,11 @@ PLAN_FIELDS = (
     "payer",
     "name",
     "plan_type",
-    "hsa_eligible",
+    "hdhp",
     "coverage_tier",
-    "year_start",
-    "year_end",
-    "covered_people",
+    "coverage_period_start",
+    "coverage_period_end",
+    "covered_members",
     "group_number",
     "oon_basis",
     "oon_basis_pct",
@@ -53,11 +53,11 @@ CHILD = {
         CostShare,
         ExtractedCostShare,
         (
-            "copay",
+            "copayment",
             "coinsurance_pct",
             "deductible_applies",
-            "prior_auth",
-            "not_covered",
+            "preauthorization",
+            "excluded",
             "note",
         ),
     ),
@@ -82,7 +82,9 @@ def _provenance(evidence: Evidenced, document_id: uuid.UUID | None) -> dict:
 
 async def plans_of(session: AsyncSession, entity_id: uuid.UUID) -> list[Plan]:
     rows = await session.scalars(
-        select(Plan).where(Plan.entity_id == entity_id).order_by(Plan.year_start.desc())
+        select(Plan)
+        .where(Plan.entity_id == entity_id)
+        .order_by(Plan.coverage_period_start.desc())
     )
     return list(rows)
 
@@ -219,7 +221,7 @@ async def edit(
         coerced = TypeAdapter(annotation).validate_python(value)
     except ValidationError:
         raise RejectionError("invalid_value", "That value is not valid here.") from None
-    if field == "covered_people":
+    if field == "covered_members":
         unknown = [p for p in coerced if p not in entity.people]
         if unknown:
             raise RejectionError(
@@ -238,8 +240,8 @@ async def confirm(session: AsyncSession, entity: Entity, plan_id: uuid.UUID) -> 
     missing = [
         label
         for label, ok in (
-            ("plan year", plan.year_start and plan.year_end),
-            ("people it covers", plan.covered_people),
+            ("plan year", plan.coverage_period_start and plan.coverage_period_end),
+            ("people it covers", plan.covered_members),
         )
         if not ok
     ]
@@ -248,7 +250,7 @@ async def confirm(session: AsyncSession, entity: Entity, plan_id: uuid.UUID) -> 
             "plan_incomplete",
             "Add the " + " and the ".join(missing) + " before confirming.",
         )
-    if any(p not in entity.people for p in plan.covered_people):
+    if any(p not in entity.people for p in plan.covered_members):
         raise RejectionError(
             "unknown_people", "Covered people must be people on this Entity."
         )
@@ -291,11 +293,11 @@ def plan_out(plan: Plan) -> dict:
                 (
                     "tier",
                     "category",
-                    "copay",
+                    "copayment",
                     "coinsurance_pct",
                     "deductible_applies",
-                    "prior_auth",
-                    "not_covered",
+                    "preauthorization",
+                    "excluded",
                     "note",
                 ),
             )  # fmt: skip
@@ -308,22 +310,24 @@ def plan_out(plan: Plan) -> dict:
 # --- Derived coverage -------------------------------------------------------
 
 
-def _facts(v: Visit) -> plan_math.VisitFacts:
-    return plan_math.VisitFacts(
-        v.person,
+def _facts(v: Expense) -> plan_math.ExpenseFacts:
+    return plan_math.ExpenseFacts(
+        v.patient,
         v.date,
-        v.network,
-        v.you_paid,
-        v.insurance_paid,
-        v.allowed,
+        v.network_status,
+        v.coverage,
+        v.amount_paid,
+        v.plan_paid,
+        v.allowed_amount,
         v.deductible_applied,
+        v.patient_responsibility,
     )
 
 
 def limits(plan: Plan) -> list[plan_math.Limit]:
     out = []
     for tier in ("in", "out"):
-        for kind in ("deductible", "oop_max"):
+        for kind in ("deductible", "oop_limit"):
             rows = {
                 a.scope: a
                 for a in plan.accumulators
@@ -344,25 +348,29 @@ def limits(plan: Plan) -> list[plan_math.Limit]:
     return out
 
 
-def plan_visits(plan: Plan, visits: list[Visit]) -> list[plan_math.VisitFacts]:
+def plan_visits(plan: Plan, expenses: list[Expense]) -> list[plan_math.ExpenseFacts]:
     return [
         _facts(v)
-        for v in visits
+        for v in expenses
         if plan_math.covers(
-            plan.covered_people, plan.year_start, plan.year_end, v.person, v.date
+            plan.covered_members,
+            plan.coverage_period_start,
+            plan.coverage_period_end,
+            v.patient,
+            v.date,
         )
     ]
 
 
-def coverage_out(plan: Plan, visits: list[Visit]) -> dict:
-    facts = plan_visits(plan, visits)
+def coverage_out(plan: Plan, expenses: list[Expense]) -> dict:
+    facts = plan_visits(plan, expenses)
     return {
         "plan_id": str(plan.id),
         "name": plan.name,
         "payer": plan.payer,
-        "year_start": plan.year_start,
-        "year_end": plan.year_end,
-        "covered_people": plan.covered_people,
+        "coverage_period_start": plan.coverage_period_start,
+        "coverage_period_end": plan.coverage_period_end,
+        "covered_members": plan.covered_members,
         "progress": [
             {
                 "tier": p.tier,
@@ -376,21 +384,25 @@ def coverage_out(plan: Plan, visits: list[Visit]) -> dict:
                 "people": {
                     name: vars(person)
                     for name, person in p.people.items()
-                    if name in plan.covered_people
+                    if name in plan.covered_members
                 },
             }
             for p in (
-                plan_math.progress(limit, plan.covered_people, facts)
+                plan_math.progress(limit, plan.covered_members, facts)
                 for limit in limits(plan)
             )
         ],
     }
 
 
-def confirmed_for(plans: list[Plan], person: str, on: dt.date) -> Plan | None:
+def confirmed_for(plans: list[Plan], patient: str, on: dt.date) -> Plan | None:
     for plan in plans:
         if plan.status == "confirmed" and plan_math.covers(
-            plan.covered_people, plan.year_start, plan.year_end, person, on
+            plan.covered_members,
+            plan.coverage_period_start,
+            plan.coverage_period_end,
+            patient,
+            on,
         ):
             return plan
     return None

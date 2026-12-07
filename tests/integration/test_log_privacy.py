@@ -11,7 +11,7 @@ from amicus.seed import seed_id
 from .conftest import HOUSEHOLD
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "synthetic"
-VISITS = f"/api/entities/{HOUSEHOLD}/visits"
+EXPENSES = f"/api/entities/{HOUSEHOLD}/expenses"
 CANARY_PROVIDER = "Canary Willowbrook Zz91"
 CANARY_PERSON = "Canary Person Qx47"
 CANARY_NOTE = "canary-note-biopsy-Mm33"
@@ -20,39 +20,42 @@ CANARIES = [CANARY_PROVIDER, CANARY_PERSON, CANARY_NOTE, str(CANARY_AMOUNT)]
 
 
 def test_canaries_stay_out_of_logs_and_errors(client, capsys):
-    visit = {
+    expense = {
         "date": "2026-12-03",
-        "person": CANARY_PERSON,
+        "patient": CANARY_PERSON,
         "provider": CANARY_PROVIDER,
         "type": "Specialist",
-        "network": "in",
-        "billed": CANARY_AMOUNT,
-        "insurance_paid": 0,
-        "you_paid": CANARY_AMOUNT,
-        "paid_with": "card",
+        "network_status": "in",
+        "billed_amount": CANARY_AMOUNT,
+        "plan_paid": 0,
+        "amount_paid": CANARY_AMOUNT,
+        "payment_method": "card",
         "note": CANARY_NOTE,
     }
-    created = client.post(VISITS, json=visit)
+    created = client.post(EXPENSES, json=expense)
     assert created.status_code == 201
-    visit_id = created.json()["id"]
+    expense_id = created.json()["id"]
     responses = [
-        client.put(f"{VISITS}/{visit_id}", json={**visit, "you_paid": CANARY_AMOUNT}),
+        client.put(
+            f"{EXPENSES}/{expense_id}", json={**expense, "amount_paid": CANARY_AMOUNT}
+        ),
         client.post(
-            f"{VISITS}/{visit_id}/reimbursements",
+            f"{EXPENSES}/{expense_id}/reimbursements",
             json={"date": "2026-12-04", "source": "hsa", "amount": CANARY_AMOUNT + 1},
         ),
         # Malformed: the validator would normally quote these values back.
         client.post(
-            VISITS, json={**visit, "date": CANARY_NOTE, "paid_with": CANARY_PERSON}
+            EXPENSES,
+            json={**expense, "date": CANARY_NOTE, "payment_method": CANARY_PERSON},
         ),
-        client.post(VISITS, json={**visit, "billed": -CANARY_AMOUNT}),
+        client.post(EXPENSES, json={**expense, "billed_amount": -CANARY_AMOUNT}),
         client.post(
-            f"{VISITS}/{seed_id('v04')}/reimbursements",
+            f"{EXPENSES}/{seed_id('v04')}/reimbursements",
             json={"date": "2026-12-04", "source": "hsa", "amount": CANARY_AMOUNT},
         ),
         client.post(f"/api/entities/{HOUSEHOLD}/members", json={"email": CANARY_NOTE}),
         client.get("/api/session"),
-        client.get(VISITS),
+        client.get(EXPENSES),
     ]
     assert [r.status_code for r in responses[1:6]] == [422] * 5
 
