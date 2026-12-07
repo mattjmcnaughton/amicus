@@ -1,0 +1,35 @@
+name: privacy
+
+# Blocks credentials and personal health data. Make this check required on main
+# (Settings → Branches) so a failure blocks the merge.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install gitleaks
+        run: |
+          curl -sSLo gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks && rm gitleaks.tgz
+      - name: gitleaks (full history)
+        run: ./gitleaks git --redact --no-banner --config .gitleaks.toml .
+      - name: Privacy scan (tracked files)
+        run: python3 scripts/privacy_scan.py
+      - name: Privacy scan tests
+        run: python3 -m unittest discover -s tests/unit -p 'test_privacy_scan.py' -v

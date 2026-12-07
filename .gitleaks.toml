@@ -1,0 +1,23 @@
+# gitleaks finds credentials; scripts/privacy_scan.py finds personal health data.
+title = "amicus"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "openrouter-api-key"
+description = "OpenRouter API key"
+regex = '''sk-or-v1-[a-f0-9]{64}'''
+keywords = ["sk-or-v1-"]
+
+[[rules]]
+id = "exa-api-key"
+description = "Exa API key assigned to a variable"
+regex = '''(?i)exa[_-]?(?:api[_-]?)?key\s*[:=]\s*["']?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'''
+keywords = ["exa"]
+
+[[rules]]
+id = "fernet-key"
+description = "Encryption key for stored per-user keys"
+regex = '''(?i)(?:encryption|fernet|secret)[_-]?key\s*[:=]\s*["']?([A-Za-z0-9_-]{43}=)'''
+keywords = ["key"]

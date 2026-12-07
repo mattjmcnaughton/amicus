@@ -1,0 +1,34 @@
+{
+  "_comment": "Synthetic seed data. Every person, provider, insurer, amount and ID is invented. Amounts are integer cents.",
+  "users": [
+    { "id": "u-jordan", "email": "jordan@example.test", "name": "Jordan Example" },
+    { "id": "u-casey", "email": "casey@example.test", "name": "Casey Example" }
+  ],
+  "entities": [
+    {
+      "id": "e-household",
+      "name": "Example Household",
+      "owner": "u-jordan",
+      "members": ["u-casey"],
+      "people": ["Jordan", "Casey", "Robin"],
+      "coverage": { "insurer": "Example Mutual Health", "member_id": "EX-48213", "group_id": "EX-GRP-0042" }
+    },
+    { "id": "e-jordan", "name": "Jordan's own", "owner": "u-jordan", "members": [], "people": ["Jordan"] }
+  ],
+  "visits": [
+    { "id": "v01", "entity": "e-household", "date": "2026-11-24", "person": "Robin", "provider": "Willowbrook Dermatology", "type": "Specialist", "network": "in", "billed": 37500, "insurance_paid": 12200, "you_paid": 10500, "paid_with": "card", "documents": [{ "id": "doc-9TXB", "type": "bill" }] },
+    { "id": "v02", "entity": "e-household", "date": "2026-11-18", "person": "Casey", "provider": "Lakeview Pediatric Dental", "type": "Dental", "network": "in", "billed": 31000, "insurance_paid": 12400, "you_paid": 18600, "paid_with": "card", "documents": [{ "id": "doc-7Q2K", "type": "bill" }] },
+    { "id": "v03", "entity": "e-household", "date": "2026-10-30", "person": "Jordan", "provider": "Fernwood Physical Therapy", "type": "Physical therapy", "network": "in", "billed": 42000, "insurance_paid": 16500, "you_paid": 25500, "paid_with": "card", "documents": [{ "id": "doc-3MZP", "type": "bill" }, { "id": "doc-8WQA", "type": "eob" }] },
+    { "id": "v04", "entity": "e-household", "date": "2026-10-12", "person": "Robin", "provider": "Northgate Urgent Care", "type": "Urgent care", "network": "in", "billed": 24000, "insurance_paid": 16500, "you_paid": 7500, "paid_with": "hsa", "documents": [{ "id": "doc-4LDN", "type": "bill" }] },
+    { "id": "v05", "entity": "e-household", "date": "2026-09-22", "person": "Jordan", "provider": "Cobalt Vision Center", "type": "Vision", "network": "not_covered", "billed": 21230, "insurance_paid": 0, "you_paid": 21230, "paid_with": "cash", "documents": [{ "id": "doc-2VEX", "type": "receipt" }] },
+    { "id": "v06", "entity": "e-household", "date": "2026-09-03", "person": "Casey", "provider": "Harborline Counseling", "type": "Therapy", "network": "out", "billed": 18000, "insurance_paid": null, "you_paid": 18000, "paid_with": "card", "documents": [{ "id": "doc-6HCS", "type": "receipt" }] },
+    { "id": "v07", "entity": "e-household", "date": "2026-08-14", "person": "Robin", "provider": "Pinecrest Pharmacy", "type": "Prescription", "network": "in", "billed": 6120, "insurance_paid": 3700, "you_paid": 2420, "paid_with": "fsa", "documents": [{ "id": "doc-5PRX", "type": "receipt" }] },
+    { "id": "v08", "entity": "e-household", "date": "2026-07-09", "person": "Jordan", "provider": "Maple Grove Family Medicine", "type": "Primary care", "network": "in", "billed": 49800, "insurance_paid": 22600, "you_paid": 27200, "paid_with": "card", "documents": [{ "id": "doc-1MGF", "type": "bill" }, { "id": "doc-1MGE", "type": "eob" }] },
+    { "id": "v09", "entity": "e-household", "date": "2026-06-02", "person": "Casey", "provider": "Sunrise Allergy Clinic", "type": "Specialist", "network": "in", "billed": 21000, "insurance_paid": 13000, "you_paid": 8000, "paid_with": "card", "documents": [] },
+    { "id": "v10", "entity": "e-household", "date": "2026-05-15", "person": "Jordan", "provider": "Brightwater Acupuncture", "type": "Acupuncture", "network": "self_pay", "billed": 9500, "insurance_paid": null, "you_paid": 9500, "paid_with": "cash", "documents": [{ "id": "doc-0BWA", "type": "receipt" }] }
+  ],
+  "reimbursements": [
+    { "id": "r1", "visit": "v03", "date": "2026-11-20", "source": "hsa", "amount": 14000 },
+    { "id": "r2", "visit": "v08", "date": "2026-08-02", "source": "hsa", "amount": 27200 }
+  ]
+}

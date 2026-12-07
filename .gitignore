@@ -1,0 +1,64 @@
+# --- Privacy: real data and secrets never enter version control ---
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Local data, uploads, exports and dumps
+/data/
+/uploads/
+/exports/
+/receipts/
+/private/
+*.sql
+*.dump
+*.db
+*.sqlite
+*.sqlite3
+*.har
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.ods
+# Documents and receipts; generated synthetic samples live in fixtures/synthetic/
+*.pdf
+!/fixtures/synthetic/**/*.pdf
+*.heic
+
+# --- Tooling ---
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ty_cache/
+.coverage
+htmlcov/
+
+# Frontend
+node_modules/
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+storybook-static/
+src/amicus/web/frontend/src/routeTree.gen.ts
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local agent working files and screenshots
+/.agentic/
+/.amp/in/
+/.amp/portals/
