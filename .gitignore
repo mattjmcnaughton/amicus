@@ -62,3 +62,7 @@ src/amicus/web/frontend/src/routeTree.gen.ts
 /.agentic/
 /.amp/in/
 /.amp/portals/
+*$py.class
+.mypy_cache/
+docker-compose.override.yml
+.tanstack/

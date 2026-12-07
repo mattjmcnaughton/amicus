@@ -75,3 +75,51 @@ The approved privacy plan applies (no OpenTelemetry or Logfire; logs to stdout).
   query never carries health details (names, dates, amounts, IDs, conditions,
   procedures, document text) unless the User explicitly asked for that search.
 - The model proposes; a person confirms. Nothing is saved without confirmation.
+
+## Development
+
+Python web application (scaffolded from the `python-web` template) using
+FastAPI, uvicorn, uv, ruff, ty and pytest, with a React frontend in
+`src/amicus/web/frontend/` (from `frontend-react`). Postgres runs locally with
+`docker compose up -d postgres` and holds seeded synthetic data only.
+
+| Command | Purpose |
+| ------- | ------- |
+| `just privacy` | Scan tracked files for credentials and personal data |
+| `just fmt` / `just fmt-fix` | Check or fix formatting (backend + frontend) |
+| `just lint` / `just lint-fix` | Check or fix linting (backend + frontend) |
+| `just typecheck` | Type check (backend + frontend) |
+| `just test-unit` | Unit tests (backend + frontend) |
+| `just test-integration` / `just test-e2e` | Integration and end-to-end tests |
+| `just test-external` | Tests that reach external services |
+| `just gate` | Pre-push check: privacy + fmt + lint + typecheck + unit tests |
+| `just gate-expensive` | gate + integration + e2e |
+| `just dev` / `just dev-be` / `just dev-fe` | Dev servers |
+| `just storybook-fe` | Storybook on synthetic fixtures, no backend |
+
+Most targets have `-be` and `-fe` variants.
+
+```
+src/amicus/
+  app.py            # FastAPI app factory
+  config.py         # pydantic-settings config
+  logging.py        # structlog setup
+  routers/          # HTTP endpoints (health.py: /healthz, /readyz)
+  controllers/      # Request orchestration
+  services/         # Business logic
+  dtos/             # Pydantic request/response models
+  db.py             # Async engine and session
+  models/           # SQLAlchemy models
+  repositories/     # Data access
+  web/serve.py      # Static file serving for production
+  web/frontend/     # React app; Storybook stories in src/stories/
+tests/              # unit/, integration/, e2e/
+fixtures/synthetic/ # Synthetic seed data and generated sample documents
+```
+
+- Layering: routers -> controllers -> services -> repositories.
+- DTOs are Pydantic models for API I/O, always separate from DB models.
+- Use `@pytest.mark.external` for tests that hit external services.
+- Storybook stories read only `src/stories/mocks/` fixtures, which are invented.
+- Read `docs/architecture.md` before adding modules and `docs/development.md`
+  for environment setup.

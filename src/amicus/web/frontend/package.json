@@ -6,10 +6,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "vite build && tsc -b",
     "preview": "vite preview",
     "storybook": "storybook dev --port 6006 --no-open",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "fmt": "biome format .",
+    "fmt-fix": "biome format --write .",
+    "lint": "biome lint .",
+    "lint-fix": "biome lint --write .",
+    "typecheck": "pnpm build",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "react": "^19.0",
@@ -38,5 +44,6 @@
     "autoprefixer": "^10.4",
     "storybook": "^10.6.7",
     "@storybook/react-vite": "^10.6.7"
-  }
+  },
+  "packageManager": "pnpm@12.0.0"
 }
