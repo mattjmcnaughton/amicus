@@ -29,6 +29,11 @@ class Blocks(unittest.TestCase):
             "EIN: " + "12" + "-3456789": "tax ID",
             "Member ID: " + "W" + "123456789": "member number",
             "claim #" + "A1B2C3D4": "claim number",
+            "Group number: " + "0" + "1234567": "group number",
+            "Group: " + "88" + "41203": "group number",
+            "Plan ID: " + "12345" + "NY0010001": "plan number",
+            "RxBIN " + "610" + "014": "rxbin number",
+            "RxPCN: " + "MEDD" + "ADV1": "rxpcn number",
             "contact jane.doe@" + "gmail.com": "email",
         }
         for text, rule in cases.items():
@@ -67,6 +72,12 @@ class Allows(unittest.TestCase):
             "EIN 00-1234567",
             "Member ID: EX-48213",
             "Account #: SYN-000-1123",
+            "Group number: EX-GRP-0042",
+            "Group: Family coverage",
+            "Plan: Example Choice PPO 2000",
+            "Plan year 2026",
+            "onReviewPlan?: (planId: string) => void;",
+            "edit(planId: string, edit: PlanEdit): Promise<void>;",
             "Date of service 2026-11-24, paid $105.00",
             "postgresql://postgres:postgres@localhost:5433/amicus",
         ):

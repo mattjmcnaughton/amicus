@@ -18,5 +18,22 @@ development.
 | DELETE | `/api/entities/{id}/visits/{visit_id}/reimbursements/{rid}` | Remove a reimbursement |
 | GET, POST | `/api/entities/{id}/members` | List; the owner adds a member by email (403 for members) |
 | DELETE | `/api/entities/{id}/members/{user_id}` | The owner removes a member, or a member leaves |
+| GET, PUT, DELETE | `/api/model-key` | The User's own OpenRouter key: PUT `{key}` checks it with OpenRouter and stores it encrypted; responses carry only its last four characters (`hint`) |
+| GET, POST | `/api/entities/{id}/conversations` | List or start the User's conversations |
+| GET | `/api/entities/{id}/conversations/{cid}` | Messages, each with its document and proposal |
+| POST | `/api/entities/{id}/conversations/{cid}/messages` | Multipart `text` and optional `file` (PDF, PNG or JPEG, up to 10 MB; 415 `unsupported_file`). A document becomes a proposal; a question is answered from figures Amicus computes |
+| POST | `/api/entities/{id}/proposals/{pid}/confirm` | `{edits}`; creates or updates the visit, attaches the document, adds any reimbursement. 409 `already_decided` |
+| POST | `/api/entities/{id}/proposals/{pid}/discard` | Saves nothing |
+| GET | `/api/entities/{id}/documents/{did}/file` | The stored file, `Cache-Control: private, no-store` |
+| GET | `/api/entities/{id}/plans` | Plans with accumulators, cost shares, deadlines and provenance |
+| PATCH | `/api/entities/{id}/plans/{plan_id}` | `{target: plan\|accumulator\|cost_share\|deadline, target_id, field, value}`; marks the field edited |
+| POST | `/api/entities/{id}/plans/{plan_id}/confirm` | Needs the plan year and covered people on the Entity |
+| DELETE | `/api/entities/{id}/plans/{plan_id}` | Discard a plan |
+| GET | `/api/entities/{id}/coverage` | Deductible and out-of-pocket progress per person under each confirmed plan, derived from the Log |
+
+The model proposes; a person confirms. Every proposed value carries provenance:
+`{document_id, page, quote, confidence, status: proposed|confirmed|edited}`.
+Nothing changes in the Log or a plan, and an unconfirmed plan answers no
+questions, until a person confirms.
 
 An Entity or visit the User cannot reach answers 404.

@@ -4,10 +4,13 @@ Synthetic canaries go through every write path, including rejected and
 malformed requests, and must not appear in anything the server prints.
 """
 
+from pathlib import Path
+
 from amicus.seed import seed_id
 
 from .conftest import HOUSEHOLD
 
+FIXTURES = Path(__file__).parents[2] / "fixtures" / "synthetic"
 VISITS = f"/api/entities/{HOUSEHOLD}/visits"
 CANARY_PROVIDER = "Canary Willowbrook Zz91"
 CANARY_PERSON = "Canary Person Qx47"
@@ -60,3 +63,28 @@ def test_canaries_stay_out_of_logs_and_errors(client, capsys):
     for canary in CANARIES:
         assert canary not in output, canary
         assert canary not in errors, canary
+
+
+def test_chat_uploads_and_questions_stay_out_of_logs(client, capsys):
+    entity = f"/api/entities/{HOUSEHOLD}"
+    c = client.post(f"{entity}/conversations").json()["id"]
+    messages = f"{entity}/conversations/{c}/messages"
+    eob = (FIXTURES / "eob-harborline-counseling.pdf").read_bytes()
+    replies = [
+        client.post(
+            messages,
+            data={"text": CANARY_NOTE},
+            files={"file": ("eob.pdf", eob, "application/pdf")},
+        ),
+        client.post(messages, data={"text": f"What will {CANARY_PERSON} owe?"}),
+    ]
+    assert [r.status_code for r in replies] == [200, 200]
+    proposal = replies[0].json()["messages"][-1]["proposal"]
+    client.post(f"{entity}/proposals/{proposal['id']}/confirm", json={})
+
+    printed = capsys.readouterr()
+    output = printed.out + printed.err
+    assert '"event": "chat_message"' in output
+    # The document's provider, person and amounts, and what was typed.
+    for value in ("Harborline", "Casey", "15000", "$150", CANARY_NOTE, CANARY_PERSON):
+        assert value not in output, value

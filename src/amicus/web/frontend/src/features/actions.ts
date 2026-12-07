@@ -1,3 +1,4 @@
+import type { ChatActions, Conversation } from "./chat/types";
 import type { Member, Reimbursement, Visit, VisitInput } from "./domain";
 
 /** Writes the screens make. Each rejects with an Error whose message is safe to show. */
@@ -42,6 +43,58 @@ export function localActions(
     },
     async removeMember(userId) {
       setMembers((ms) => ms.filter((m) => m.userId !== userId));
+    },
+  };
+}
+
+const STUB_REPLY =
+  "(Stub model) In the app this reply is phrased from figures Amicus computes from your plan and Log.";
+
+/** In-memory chat for Storybook: confirming an update proposal calls `onConfirmUpdate`. */
+export function localChatActions(
+  setConversations: (f: (cs: Conversation[]) => Conversation[]) => void,
+  onConfirmUpdate: () => void = () => {},
+): ChatActions {
+  const setProposal = (id: string, status: "confirmed" | "discarded") =>
+    setConversations((cs) =>
+      cs.map((c) => ({
+        ...c,
+        messages: c.messages.map((m) =>
+          m.proposal?.id === id ? { ...m, proposal: { ...m.proposal, status } } : m,
+        ),
+      })),
+    );
+  return {
+    async newConversation() {
+      const id = newId("c");
+      setConversations((cs) => [{ id, title: "New conversation", messages: [] }, ...cs]);
+      return id;
+    },
+    async send(conversationId, text, file) {
+      const me = {
+        id: newId("m"),
+        role: "user" as const,
+        text,
+        document: file ? { id: newId("d"), type: "other", label: file.name, pages: 1 } : null,
+        proposal: null,
+      };
+      const ai = {
+        id: newId("m"),
+        role: "assistant" as const,
+        text: STUB_REPLY,
+        document: null,
+        proposal: null,
+      };
+      setConversations((cs) =>
+        cs.map((c) => (c.id === conversationId ? { ...c, messages: [...c.messages, me, ai] } : c)),
+      );
+    },
+    async confirm(proposalId) {
+      setProposal(proposalId, "confirmed");
+      onConfirmUpdate();
+    },
+    async discard(proposalId) {
+      setProposal(proposalId, "discarded");
     },
   };
 }

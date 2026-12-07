@@ -71,7 +71,12 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
                 you_paid=v["you_paid"],
                 paid_with=v["paid_with"],
                 documents=[
-                    Document(id=seed_id(d["id"]), type=d["type"], label=d["id"])
+                    Document(
+                        id=seed_id(d["id"]),
+                        entity_id=seed_id(v["entity"]),
+                        type=d["type"],
+                        label=d["id"],
+                    )
                     for d in v["documents"]
                 ],
             )

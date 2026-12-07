@@ -12,7 +12,8 @@ from starlette.exceptions import HTTPException
 from amicus.auth import check_dev_identity
 from amicus.config import settings
 from amicus.logging import configure_logging
-from amicus.routers import health, ledger
+from amicus.routers import chat, health, ledger
+from amicus.services import llm
 from amicus.services.errors import RejectionError
 from amicus.web.serve import mount_frontend
 
@@ -33,6 +34,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     check_dev_identity(settings)
+    llm.check_startup()
     app = FastAPI(
         title="amicus",
         description="AI-enabled tracker for health expenses and reimbursements.",
@@ -76,6 +78,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(ledger.router)
+    app.include_router(chat.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

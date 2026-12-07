@@ -1,0 +1,152 @@
+// Chat, proposals and plans as the API returns them. Amounts are integer cents.
+
+/** Where a proposed value came from, and whether a person has checked it. */
+export interface Provenance {
+  document_id: string | null;
+  page: number | null;
+  quote: string;
+  confidence: number;
+  status: "proposed" | "confirmed" | "edited";
+}
+
+export interface Proposal {
+  id: string;
+  kind: "visit_new" | "visit_update" | "plan";
+  status: "proposed" | "confirmed" | "discarded";
+  visit_id: string | null;
+  plan_id: string | null;
+  document_id: string | null;
+  payload: Record<string, unknown>;
+  provenance: Record<string, Provenance>;
+}
+
+export interface Message {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  document: { id: string; type: string; label: string; pages: number | null } | null;
+  proposal: Proposal | null;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+}
+
+export interface Conversation extends ConversationSummary {
+  messages: Message[];
+}
+
+/** What the Chat screen does; the live app calls the API, Storybook keeps it in memory. */
+export interface ChatActions {
+  newConversation(): Promise<string>;
+  send(conversationId: string, text: string, file?: File): Promise<void>;
+  confirm(proposalId: string, edits: Record<string, unknown>): Promise<void>;
+  discard(proposalId: string): Promise<void>;
+}
+
+type Row<T> = T & { id: string; provenance: Record<string, Provenance> };
+
+export interface Plan {
+  id: string;
+  status: "proposed" | "confirmed";
+  document_id: string | null;
+  payer: string;
+  name: string;
+  plan_type: string;
+  hsa_eligible: boolean | null;
+  coverage_tier: string | null;
+  year_start: string | null;
+  year_end: string | null;
+  covered_people: string[];
+  group_number: string | null;
+  oon_basis: string;
+  oon_basis_pct: number | null;
+  provenance: Record<string, Provenance>;
+  tiers: { key: string; label: string }[];
+  accumulators: Row<{
+    tier: string;
+    kind: "deductible" | "oop_max";
+    scope: "individual" | "family";
+    amount: number | null;
+    family_rule: "embedded" | "aggregate" | null;
+  }>[];
+  cost_shares: Row<{
+    tier: string;
+    category: string;
+    copay: number | null;
+    coinsurance_pct: number | null;
+    deductible_applies: boolean | null;
+    prior_auth: boolean | null;
+    not_covered: boolean;
+    note: string;
+  }>[];
+  deadlines: Row<{ kind: string; window_days: number | null; note: string }>[];
+}
+
+export interface PlanEdit {
+  target: "plan" | "accumulator" | "cost_share" | "deadline";
+  target_id?: string;
+  field: string;
+  value: unknown;
+}
+
+export interface PlanActions {
+  edit(planId: string, edit: PlanEdit): Promise<void>;
+  confirm(planId: string): Promise<void>;
+  discard(planId: string): Promise<void>;
+}
+
+export interface PersonProgress {
+  applied: number;
+  unknown_visits: number;
+  remaining: number | null;
+  met: boolean;
+}
+
+/** Deductible and out-of-pocket progress under one confirmed plan, derived from the Log. */
+export interface Coverage {
+  plan_id: string;
+  name: string;
+  payer: string;
+  year_start: string | null;
+  year_end: string | null;
+  covered_people: string[];
+  progress: {
+    tier: string;
+    kind: "deductible" | "oop_max";
+    individual: number | null;
+    family: number | null;
+    family_rule: string | null;
+    family_applied: number;
+    family_remaining: number | null;
+    family_unknown_visits: number;
+    people: Record<string, PersonProgress>;
+  }[];
+}
+
+export interface ModelKey {
+  hint: string | null;
+  model: string;
+  provider: string;
+}
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  preventive: "Preventive care",
+  primary_care: "Primary care visit",
+  specialist: "Specialist visit",
+  mental_health_outpatient: "Mental health, outpatient",
+  mental_health_inpatient: "Mental health, inpatient",
+  urgent_care: "Urgent care",
+  emergency_room: "Emergency room",
+  ambulance: "Ambulance",
+  diagnostic_test: "Diagnostic test (x-ray, lab)",
+  imaging: "Imaging (CT, MRI, PET)",
+  outpatient_surgery: "Outpatient surgery",
+  hospital_stay: "Hospital stay",
+  rx_generic: "Generic drugs",
+  rx_preferred_brand: "Preferred brand drugs",
+  rx_nonpreferred_brand: "Non-preferred brand drugs",
+  rx_specialty: "Specialty drugs",
+  other: "Other",
+};

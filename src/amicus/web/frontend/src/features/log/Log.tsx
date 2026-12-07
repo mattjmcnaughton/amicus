@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Chip, Soon, StatusChip } from "../../ui";
 import type { Actions } from "../actions";
+import type { Coverage } from "../chat/types";
+import { CoverageCards } from "../plans/CoverageCards";
 import {
   type Filter,
   type Network,
@@ -26,6 +28,8 @@ interface Props {
   selectedId?: string;
   /** Omitted while Chat is not built: the button shows as coming soon. */
   onAddFromDocument?: () => void;
+  /** Deductible and out-of-pocket progress under each confirmed plan. */
+  coverage?: Coverage[];
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -56,6 +60,7 @@ export function Log({
   filter: f0 = "all",
   selectedId,
   onAddFromDocument,
+  coverage = [],
 }: Props) {
   const [filter, setFilter] = useState<Filter>(f0);
   const [person, setPerson] = useState("all");
@@ -123,6 +128,7 @@ export function Log({
           onSaved={() => setAdding(false)}
         />
       )}
+      <CoverageCards coverage={coverage} />
       <div className="summary">
         {cards.map((c) => (
           <button

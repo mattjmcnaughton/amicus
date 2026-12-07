@@ -1,0 +1,358 @@
+"""The deterministic test model: nothing leaves Amicus.
+
+It reads the text of the uncompressed synthetic PDFs that
+scripts/generate_synthetic_pdfs.py writes, and pulls fields out by their labels,
+the way a real model reads a document. It is not a general PDF reader: any other
+file gets an "other" document with nothing extracted.
+"""
+
+import re
+from datetime import date
+
+from amicus.services.extraction_schema import (
+    Evidence,
+    ExtractedAccumulator,
+    ExtractedCostShare,
+    ExtractedDeadline,
+    ExtractedPlan,
+    ExtractedReimbursement,
+    ExtractedVisit,
+    Extraction,
+)
+
+# Standard SBC row labels and the service category each one is.
+SBC_LABELS = {
+    "Primary care visit to treat an injury or illness": "primary_care",
+    "Specialist visit": "specialist",
+    "Preventive care/screening/immunization": "preventive",
+    "Diagnostic test (x-ray, blood work)": "diagnostic_test",
+    "Imaging (CT/PET scans, MRIs)": "imaging",
+    "Generic drugs": "rx_generic",
+    "Preferred brand drugs": "rx_preferred_brand",
+    "Non-preferred brand drugs": "rx_nonpreferred_brand",
+    "Specialty drugs": "rx_specialty",
+    "Outpatient surgery facility fee": "outpatient_surgery",
+    "Emergency room care": "emergency_room",
+    "Emergency medical transportation": "ambulance",
+    "Urgent care": "urgent_care",
+    "Hospital stay facility fee": "hospital_stay",
+    "Mental health outpatient services": "mental_health_outpatient",
+    "Mental health inpatient services": "mental_health_inpatient",
+}
+
+
+def _unescape(raw: bytes) -> str:
+    out = bytearray()
+    i = 0
+    while i < len(raw):
+        c = raw[i]
+        if c == 0x5C and i + 1 < len(raw):  # backslash
+            nxt = raw[i + 1 : i + 4]
+            octal = re.match(rb"[0-7]{1,3}", nxt)
+            if octal:
+                out.append(int(octal.group(), 8))
+                i += 1 + len(octal.group())
+                continue
+            out.append(raw[i + 1])
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return out.decode("cp1252", errors="replace")
+
+
+def pages_of(data: bytes) -> list[list[str]]:
+    """The drawn strings of each page, in order."""
+    pages = []
+    for stream in re.finditer(rb"stream\r?\n(.*?)endstream", data, re.S):
+        strings = re.findall(rb"\(((?:\\.|[^\\)])*)\)\s*Tj", stream.group(1))
+        if strings:
+            pages.append([_unescape(s) for s in strings])
+    return pages
+
+
+def cents(text: str) -> int | None:
+    m = re.search(r"\$([\d,]+(?:\.\d\d)?)", text)
+    if not m:
+        return None
+    return round(float(m.group(1).replace(",", "")) * 100)
+
+
+class _Reader:
+    def __init__(self, pages: list[list[str]]):
+        self.lines = [(n + 1, s) for n, page in enumerate(pages) for s in page]
+
+    def find(self, pattern: str) -> tuple[int, str, re.Match] | None:
+        for page, line in self.lines:
+            m = re.search(pattern, line)
+            if m:
+                return page, line, m
+        return None
+
+    def after(self, label: str, offset: int = 1) -> tuple[int, str] | None:
+        """The string drawn `offset` places after a label (a table cell)."""
+        for i, (_page, line) in enumerate(self.lines):
+            if line.strip() == label and i + offset < len(self.lines):
+                return self.lines[i + offset]
+        return None
+
+
+def _ev(page: int, quote: str, confidence: float = 0.95) -> Evidence:
+    return Evidence(page=page, quote=quote.strip()[:500], confidence=confidence)
+
+
+def _visit(r: _Reader, kind: str) -> ExtractedVisit:
+    v = ExtractedVisit()
+    ev = v.evidence
+    if hit := r.find(r"Date of service: (\d{4}-\d\d-\d\d)"):
+        v.date = date.fromisoformat(hit[2].group(1))
+        ev["date"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"^(?:Patient|Member): (\w+)"):
+        v.person = hit[2].group(1)
+        ev["person"] = _ev(hit[0], hit[1])
+    if kind == "eob":
+        if hit := r.find(r"^Provider: (.+?)(?: \((?:in|out of) network\))?$"):
+            v.provider = hit[2].group(1)
+            v.network = "out" if "out of network" in hit[1] else "in"
+            ev["provider"] = ev["network"] = _ev(hit[0], hit[1])
+    else:
+        page, first = r.lines[0]
+        v.provider = first.replace(" Associates", "")
+        ev["provider"] = _ev(page, first, 0.8)
+        if hit := r.find(r"^Insurance(?::| paid)"):
+            v.network = "in"
+            ev["network"] = _ev(hit[0], hit[1], 0.6)
+
+    def money(field: str, label: str, offset: int = 1) -> None:
+        cell = r.after(label, offset)
+        if cell and (amount := cents(cell[1])) is not None:
+            setattr(v, field, amount)
+            ev[field] = _ev(cell[0], f"{label} {cell[1]}")
+
+    if kind == "eob":
+        row = next((line for _p, line in r.lines if "minutes" in line), None)
+        if row:
+            for field, offset in (
+                ("billed", 1),
+                ("allowed", 2),
+                ("deductible_applied", 3),
+                ("insurance_paid", 4),
+                ("you_paid", 5),
+            ):
+                money(field, row, offset)
+        v.type, v.category = "Therapy", "mental_health_outpatient"
+        if hit := r.find(r"Payment of (\$[\d,.]+) was sent by check to the member"):
+            amount = cents(hit[2].group(1))
+            if amount:
+                v.reimbursement = ExtractedReimbursement(
+                    source="insurance", amount=amount, pending=True
+                )
+                ev["reimbursement"] = _ev(hit[0], hit[1])
+    else:
+        money("billed", "Total charges")
+        money("billed", "Retail price")
+        money("allowed", "Insurance allowed amount")
+        money("insurance_paid", "Insurance paid")
+        money("deductible_applied", "Applied to deductible")
+        money("you_paid", "Patient responsibility")
+        money("you_paid", "Copay")
+        if hit := r.find(r"(Visa|Mastercard|card)\b"):
+            v.paid_with = "card"
+            ev["paid_with"] = _ev(hit[0], hit[1])
+        elif hit := r.find(r"Paid with cash"):
+            v.paid_with = "cash"
+            ev["paid_with"] = _ev(hit[0], hit[1])
+        if r.find(r"Pharmacy|\bRx\b"):
+            v.type, v.category = "Prescription", "rx_generic"
+        elif r.find(r"Dermatology|biopsy"):
+            v.type, v.category = "Specialist", "specialist"
+    return v
+
+
+def _cost(text: str) -> dict:
+    if text.strip() == "Not covered":
+        return {"not_covered": True}
+    if text.strip() == "No charge":
+        return {"coinsurance_pct": 0, "deductible_applies": False}
+    out: dict = {"deductible_applies": "deductible does not apply" not in text}
+    if "copay" in text:
+        out["copay"] = cents(text)
+    if m := re.search(r"(\d+)% coinsurance", text):
+        out["coinsurance_pct"] = int(m.group(1))
+    return out
+
+
+def _plan(r: _Reader) -> ExtractedPlan:
+    p = ExtractedPlan()
+    ev = p.evidence
+    if hit := r.find(r"^(.+?): (.+? (?:PPO|HMO|EPO|POS).*)$"):
+        p.payer, p.name = hit[2].group(1), hit[2].group(2)
+        ev["payer"] = ev["name"] = _ev(hit[0], hit[1])
+    elif hit := r.find(r"^(.+?) · Evidence of Coverage$"):
+        p.payer = hit[2].group(1)
+        ev["payer"] = _ev(hit[0], hit[1])
+        if name := r.find(r"^(.+?) · Plan year (\d{4})$"):
+            p.name = name[2].group(1)
+            ev["name"] = _ev(name[0], name[1])
+    if hit := r.find(r"Coverage Period: (\d\d)/(\d\d)/(\d{4}) - (\d\d)/(\d\d)/(\d{4})"):
+        m = hit[2]
+        p.year_start = date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
+        p.year_end = date(int(m.group(6)), int(m.group(4)), int(m.group(5)))
+        ev["year_start"] = ev["year_end"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"Plan Type: (\w+)"):
+        p.plan_type = hit[2].group(1).lower()  # type: ignore[assignment]
+        ev["plan_type"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"Coverage for: (Family|Individual|Self)"):
+        p.coverage_tier = "family" if hit[2].group(1) == "Family" else "self"
+        ev["coverage_tier"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"Group number: (\S+)"):
+        p.group_number = hit[2].group(1)
+        ev["group_number"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"Covered people: (.+)$"):
+        p.covered_people = [n.split()[0] for n in hit[2].group(1).split(", ")]
+        ev["covered_people"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"HSA-eligible .*: (Yes|No)"):
+        p.hsa_eligible = hit[2].group(1) == "Yes"
+        ev["hsa_eligible"] = _ev(hit[0], hit[1])
+    family_rule = None
+    if hit := r.find(r"Family deductible: (embedded|aggregate)"):
+        family_rule = hit[2].group(1)
+    for question, kind in (
+        ("What is the overall deductible?", "deductible"),
+        ("What is the out-of-pocket limit for this plan?", "oop_max"),
+    ):
+        for offset in (1, 2, 3):
+            cell = r.after(question, offset)
+            if not cell:
+                continue
+            m = re.match(
+                r"(In|Out-of)-network: (\$[\d,]+) individual / (\$[\d,]+) family",
+                cell[1],
+            )
+            if not m:
+                continue
+            tier = "in" if m.group(1) == "In" else "out"
+            for scope, amount in (("individual", m.group(2)), ("family", m.group(3))):
+                p.accumulators.append(
+                    ExtractedAccumulator(
+                        tier=tier,
+                        kind=kind,  # type: ignore[arg-type]
+                        scope=scope,  # type: ignore[arg-type]
+                        amount=cents(amount),
+                        family_rule=family_rule  # type: ignore[arg-type]
+                        if scope == "family" and kind == "deductible"
+                        else None,
+                        evidence={"amount": _ev(cell[0], cell[1])},
+                    )
+                )
+    for label, category in SBC_LABELS.items():
+        cells = [r.after(label, k) for k in (1, 2, 3)]
+        if not cells[0] or not cells[1]:
+            continue
+        limits = cells[2][1] if cells[2] else ""
+        prior_auth = True if "Preauthorization required" in limits else None
+        for tier, cell in (("in", cells[0]), ("out", cells[1])):
+            quote = f"{label}: {cell[1]}" + (f" ({limits})" if prior_auth else "")
+            p.cost_shares.append(
+                ExtractedCostShare(
+                    tier=tier,  # type: ignore[arg-type]
+                    category=category,  # ty: ignore[invalid-argument-type]
+                    prior_auth=prior_auth,
+                    evidence={"cost": _ev(cell[0], quote)},
+                    **_cost(cell[1]),
+                )
+            )
+    if hit := r.find(r"Out-of-network allowed amount: (\d+)% of Medicare"):
+        p.oon_basis, p.oon_basis_pct = "medicare_pct", int(hit[2].group(1))
+        ev["oon_basis"] = ev["oon_basis_pct"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"may bill you for charges above the allowed amount"):
+        p.balance_billing_note = hit[1]
+        ev["balance_billing_note"] = _ev(hit[0], hit[1])
+    for pattern, kind in (
+        (r"Claim filing limit: (\d+) days", "claim_filing"),
+        (r"Internal appeal: (\d+) days", "internal_appeal"),
+        (r"External review: (\d+) days", "external_review"),
+    ):
+        if hit := r.find(pattern):
+            p.deadlines.append(
+                ExtractedDeadline(
+                    kind=kind,  # type: ignore[arg-type]
+                    window_days=int(hit[2].group(1)),
+                    note=hit[1],
+                    evidence={"window_days": _ev(hit[0], hit[1])},
+                )
+            )
+    return p
+
+
+TYPES = {
+    "Itemized bill": "bill",
+    "Receipt": "receipt",
+    "Explanation of benefits": "eob",
+    "Summary of benefits and coverage": "sbc",
+    "Evidence of coverage": "eoc",
+}
+
+
+def extract(data: bytes, content_type: str) -> Extraction:
+    pages = pages_of(data) if content_type == "application/pdf" else []
+    r = _Reader(pages)
+    hit = r.find(r"^Document type: (.+)$") if pages else None
+    kind = TYPES.get(hit[2].group(1), "other") if hit else "other"
+    if kind in ("bill", "receipt", "eob"):
+        visit = _visit(r, kind)
+        return Extraction(
+            document_type=kind, summary=_visit_summary(kind, visit), visit=visit
+        )  # type: ignore[arg-type]
+    if kind in ("sbc", "eoc"):
+        plan = _plan(r)
+        return Extraction(
+            document_type=kind, summary=_plan_summary(kind, plan), plan=plan
+        )  # type: ignore[arg-type]
+    return Extraction(
+        document_type="other",
+        summary="(Stub model) I can only read the synthetic sample documents.",
+    )
+
+
+def _money(c: int | None) -> str:
+    return "an unknown amount" if c is None else f"${c / 100:,.2f}"
+
+
+def _visit_summary(kind: str, v: ExtractedVisit) -> str:
+    when = v.date.strftime("%b %d") if v.date else "an unknown date"
+    if kind == "eob":
+        text = (
+            f"This is an Explanation of Benefits, not a bill. For {v.person}'s "
+            f"visit to {v.provider} on {when}, the plan allowed {_money(v.allowed)} "
+            f"of the {_money(v.billed)} charged and paid "
+            f"{_money(v.insurance_paid)}. Your share is {_money(v.you_paid)}."
+        )
+        if v.reimbursement:
+            text += f" The plan sent {_money(v.reimbursement.amount)} to the member."
+        return text
+    return (
+        f"This is a {'receipt' if kind == 'receipt' else 'bill'} from {v.provider} for "
+        f"{v.person}'s visit on {when}. You paid {_money(v.you_paid)}"
+        + (f" by {v.paid_with}." if v.paid_with else ".")
+    )
+
+
+def _plan_summary(kind: str, p: ExtractedPlan) -> str:
+    if kind == "eoc":
+        return (
+            f"This is the Evidence of Coverage for {p.name or 'a plan'}. It sets the "
+            "out-of-network payment basis and the claim and appeal deadlines."
+        )
+    return (
+        f"This is the Summary of Benefits and Coverage for {p.payer} {p.name}. "
+        f"It lists {len(p.accumulators)} deductibles and out-of-pocket limits "
+        f"and cost sharing for {len({c.category for c in p.cost_shares})} "
+        "kinds of care."
+    )
+
+
+def answer(question: str, facts: str) -> str:
+    """The stub repeats the facts the app computed for the question."""
+    del question
+    return "(Stub model) " + facts

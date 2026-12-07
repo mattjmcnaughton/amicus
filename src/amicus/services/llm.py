@@ -1,0 +1,183 @@
+"""Model calls: the deterministic stub, or OpenRouter on the User's own key.
+
+Every OpenRouter request is routed only to zero-data-retention endpoints with
+data collection denied, and PDFs are read by the model itself (the native
+engine), never by a separate parsing service. Prompts, documents and replies
+are never logged; logs carry the operation, status and timing only.
+"""
+
+import base64
+import json
+import time
+
+import httpx
+import structlog
+from pydantic import SecretStr, ValidationError
+
+from amicus.config import settings
+from amicus.services import stub_model
+from amicus.services.errors import RejectionError
+from amicus.services.extraction_schema import Extraction
+
+log = structlog.get_logger()
+STUB = "stub"
+PROVIDER = {"zdr": True, "data_collection": "deny"}
+# Tests replace this with an httpx.MockTransport.
+transport: httpx.AsyncBaseTransport | None = None
+
+EXTRACT_PROMPT = """You read one health document (a bill, receipt, explanation of
+benefits, summary of benefits and coverage, or evidence of coverage) and return
+JSON matching the schema. Amounts are integer cents. Leave anything the document
+does not state as null; never guess and never use zero for unknown. For each
+value you fill, add an evidence entry under the same field name with the 1-based
+page, the exact quoted text and a confidence from 0 to 1. Put visit facts in
+`visit` and plan facts in `plan`. People are first names only. The summary
+explains in plain language what the document says and what, if anything, the
+person owes. You only propose; a person confirms."""
+
+ANSWER_PROMPT = """You help one person understand their health costs. Answer the
+question in two to four plain sentences using only the facts given. Use the
+figures exactly as given; do not compute new ones. Say when something is an
+estimate or unknown. Do not give medical or legal advice."""
+
+
+def provider_label() -> str:
+    if settings.model == STUB:
+        return "Deterministic test model (nothing leaves Amicus)"
+    return f"{settings.model} through OpenRouter, zero-data-retention endpoints only"
+
+
+def check_startup() -> None:
+    """The stub reads only synthetic fixtures; it must never serve real users."""
+    if settings.model == STUB and settings.environment == "production":
+        raise RuntimeError("MODEL=stub is for development and tests only")
+
+
+def _client() -> httpx.AsyncClient:
+    if transport is None and not settings.allow_model_requests:
+        raise RejectionError(
+            "model_requests_disabled", "Model requests are turned off here.", 503
+        )
+    return httpx.AsyncClient(
+        base_url=settings.openrouter_api_url, transport=transport, timeout=90
+    )
+
+
+def _failed(status: int) -> RejectionError:
+    if status in (401, 403):
+        return RejectionError(
+            "model_key_rejected", "OpenRouter rejected your key.", 422
+        )
+    if status == 402:
+        return RejectionError(
+            "model_key_no_credit", "Your OpenRouter key has no credit left.", 422
+        )
+    return RejectionError(
+        "model_unavailable", "The model could not be reached. Try again.", 502
+    )
+
+
+async def check_key(key: SecretStr) -> None:
+    """Prove OpenRouter accepts the key; this reads its status and bills nothing."""
+    try:
+        async with _client() as client:
+            response = await client.get(
+                "/key", headers={"Authorization": f"Bearer {key.get_secret_value()}"}
+            )
+    except httpx.HTTPError:
+        raise _failed(502) from None
+    log.info("model_key_check", status=response.status_code)
+    if response.status_code != 200:
+        raise _failed(response.status_code)
+
+
+async def _complete(key: SecretStr, body: dict) -> dict:
+    start = time.perf_counter()
+    try:
+        async with _client() as client:
+            response = await client.post(
+                "/chat/completions",
+                json={**body, "model": settings.model, "provider": PROVIDER},
+                headers={"Authorization": f"Bearer {key.get_secret_value()}"},
+            )
+    except httpx.HTTPError:
+        log.warning("model_call", status="unreachable")
+        raise _failed(502) from None
+    log.info(
+        "model_call",
+        status=response.status_code,
+        ms=round((time.perf_counter() - start) * 1000),
+    )
+    if response.status_code != 200:
+        raise _failed(response.status_code)
+    return response.json()
+
+
+def _file_part(data: bytes, content_type: str) -> dict:
+    encoded = base64.b64encode(data).decode()
+    if content_type == "application/pdf":
+        return {
+            "type": "file",
+            "file": {
+                "filename": "document.pdf",
+                "file_data": f"data:application/pdf;base64,{encoded}",
+            },
+        }
+    return {
+        "type": "image_url",
+        "image_url": {"url": f"data:{content_type};base64,{encoded}"},
+    }
+
+
+async def extract(key: SecretStr | None, data: bytes, content_type: str) -> Extraction:
+    if settings.model == STUB:
+        return stub_model.extract(data, content_type)
+    assert key is not None
+    reply = await _complete(
+        key,
+        {
+            "messages": [
+                {"role": "system", "content": EXTRACT_PROMPT},
+                {"role": "user", "content": [_file_part(data, content_type)]},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "extraction",
+                    "schema": Extraction.model_json_schema(),
+                },
+            },
+            "plugins": [{"id": "file-parser", "pdf": {"engine": "native"}}],
+        },
+    )
+    try:
+        content = reply["choices"][0]["message"]["content"]
+        return Extraction.model_validate(json.loads(content))
+    except (KeyError, IndexError, TypeError, ValueError, ValidationError):
+        log.warning("extraction_unreadable")
+        raise RejectionError(
+            "extraction_unreadable",
+            "The model's reading of this document could not be used. Try again.",
+            502,
+        ) from None
+
+
+async def answer(key: SecretStr | None, question: str, facts: str) -> str:
+    """A short reply grounded in facts the app computed; the stub returns them."""
+    if settings.model == STUB:
+        return stub_model.answer(question, facts)
+    assert key is not None
+    reply = await _complete(
+        key,
+        {
+            "messages": [
+                {"role": "system", "content": ANSWER_PROMPT},
+                {"role": "user", "content": f"Facts:\n{facts}\n\nQuestion: {question}"},
+            ],
+            "max_tokens": 400,
+        },
+    )
+    try:
+        return str(reply["choices"][0]["message"]["content"]).strip()
+    except (KeyError, IndexError, TypeError):
+        raise _failed(502) from None

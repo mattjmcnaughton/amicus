@@ -76,7 +76,9 @@ async def update_visit(
     visit = await _visit(session, user, entity_id, visit_id)
     reimbursed = sum(r.amount for r in visit.reimbursements)
     check_visit_amounts(data.paid_with, data.you_paid, reimbursed)
-    for key, value in data.model_dump().items():
+    # Optional fields left out keep their value, so an older form cannot wipe
+    # what an EOB filled in (allowed, deductible applied, category).
+    for key, value in data.model_dump(exclude_unset=True).items():
         setattr(visit, key, value)
     await session.commit()
     await session.refresh(visit, ["documents", "reimbursements"])

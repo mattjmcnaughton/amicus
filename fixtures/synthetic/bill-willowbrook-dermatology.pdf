@@ -1,0 +1,130 @@
+%PDF-1.3
+%“Œ‹ž ReportLab Generated PDF document (opensource)
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R /F3 4 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding /Name /F3 /Subtype /Type1 /Type /Font
+>>
+endobj
+5 0 obj
+<<
+/Contents 9 0 R /MediaBox [ 0 0 612 792 ] /Parent 8 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+6 0 obj
+<<
+/PageMode /UseNone /Pages 8 0 R /Type /Catalog
+>>
+endobj
+7 0 obj
+<<
+/Author (Amicus synthetic fixtures) /CreationDate (D:20000101000000+00'00') /Creator (anonymous) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (unspecified) /Title (Itemized bill) /Trapped /False
+>>
+endobj
+8 0 obj
+<<
+/Count 1 /Kids [ 5 0 R ] /Type /Pages
+>>
+endobj
+9 0 obj
+<<
+/Length 2081
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+BT /F2 15 Tf 18 TL ET
+BT 1 0 0 1 54 732 Tm (Willowbrook Dermatology Associates) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 712 Tm (1200 Example Parkway, Suite 4, Springfield, ST 00000 \267 \(555\) 555-0142) Tj T* ET
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 54 689 Tm (ITEMIZED STATEMENT) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 672 Tm (Document type: Itemized bill) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 657 Tm (Patient: Robin Example) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 642 Tm (Account number: SYN-WD-000-1123) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 627 Tm (Date of service: 2026-11-24) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 612 Tm (Insurance: Example Mutual Health \267 Member ID EX-48213-03) Tj T* ET
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 591 Tm (Description) Tj T* ET
+BT 1 0 0 1 460 591 Tm (Charge) Tj T* ET
+n 54 582 m 558 582 l S
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 570 Tm (Office visit, established patient) Tj T* ET
+BT 1 0 0 1 460 570 Tm ($165.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 555 Tm (Skin biopsy, single lesion) Tj T* ET
+BT 1 0 0 1 460 555 Tm ($210.00) Tj T* ET
+n 54 546 m 558 546 l S
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 534 Tm (Total charges) Tj T* ET
+BT 1 0 0 1 460 534 Tm ($375.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 519 Tm (Insurance allowed amount) Tj T* ET
+BT 1 0 0 1 460 519 Tm ($227.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 504 Tm (Insurance paid) Tj T* ET
+BT 1 0 0 1 460 504 Tm ($122.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 489 Tm (Applied to deductible) Tj T* ET
+BT 1 0 0 1 460 489 Tm ($80.00) Tj T* ET
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 474 Tm (Patient responsibility) Tj T* ET
+BT 1 0 0 1 460 474 Tm ($105.00) Tj T* ET
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 54 451 Tm (Payment received 2026-11-24 \267 Visa ending 0000 \267 $105.00) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 436 Tm (Balance due: $0.00) Tj T* ET
+BT /F3 7 Tf 8.4 TL ET
+BT 1 0 0 1 54 30 Tm (SAMPLE DOCUMENT \267 synthetic data generated for Amicus tests \267 not real) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000061 00000 n 
+0000000112 00000 n 
+0000000219 00000 n 
+0000000331 00000 n 
+0000000446 00000 n 
+0000000639 00000 n 
+0000000707 00000 n 
+0000000989 00000 n 
+0000001048 00000 n 
+trailer
+<<
+/ID 
+[<39a9aaba55d4d2667e59752dd42a1f63><39a9aaba55d4d2667e59752dd42a1f63>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 7 0 R
+/Root 6 0 R
+/Size 10
+>>
+startxref
+3180
+%%EOF

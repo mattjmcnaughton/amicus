@@ -1,42 +1,217 @@
-import { useState } from "react";
-import { Soon } from "../../ui";
-
-export type ProposalState = "pending" | "confirmed" | "discarded";
+import { useRef, useState } from "react";
+import { Chip, Soon } from "../../ui";
+import { money, shortDate } from "../domain";
+import type { ChatActions, Conversation, ConversationSummary, Proposal, Provenance } from "./types";
 
 interface Props {
-  /** State of the EOB proposal in the demo conversation. */
-  proposal?: ProposalState;
+  conversations: ConversationSummary[];
+  conversation?: Conversation;
+  onSelect: (id: string) => void;
+  actions: ChatActions;
+  /** Which model reads documents, shown on each proposal. */
+  modelLabel: string;
+  /** Opens a proposed plan's review screen. */
+  onReviewPlan?: (planId: string) => void;
   attachOpen?: boolean;
-  onConfirm?: () => void;
-  onDiscard?: () => void;
 }
 
-const conversations = [
-  "Casey's counseling EOB",
-  "Robin's dermatology bill",
-  "What can I reimburse from the HSA?",
-  "Jordan's PT sessions",
+const HINTS = [
+  "How close am I to my deductible?",
+  "What will a specialist visit cost me?",
+  "What will an MRI for $1,200 cost Robin?",
 ];
 
-// The stub model's canned reply; the real one comes from OpenRouter with zero data retention.
-const stubReply =
-  "(Stub model) In the app this reply comes from your chosen model. Nothing is saved until you confirm a proposal.";
+const LABELS: Record<string, string> = {
+  date: "Date",
+  person: "Person",
+  provider: "Provider",
+  type: "Type",
+  category: "Category",
+  network: "Network",
+  billed: "Billed",
+  allowed: "Allowed",
+  insurance_paid: "Insurance paid",
+  deductible_applied: "Toward deductible",
+  you_paid: "You paid",
+  paid_with: "Paid with",
+};
+const MONEY = new Set(["billed", "allowed", "insurance_paid", "deductible_applied", "you_paid"]);
+const TEXT = ["date", "person", "provider", "type", "paid_with"];
+
+function show(field: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "unknown";
+  if (MONEY.has(field) && typeof value === "number") return money(value);
+  if (field === "date" && typeof value === "string") return shortDate(value);
+  return String(value).replace(/_/g, " ");
+}
+
+/** The source quote behind a value, so a person can check it before saving. */
+export function Source({ p }: { p?: Provenance }) {
+  if (!p) return null;
+  const tone = p.status === "proposed" ? (p.confidence < 0.7 ? "wait" : "info") : "ok";
+  return (
+    <span className="source" title={p.quote}>
+      <Chip tone={tone}>{p.status}</Chip>
+      {p.page ? ` p.${p.page}` : ""}
+      {p.quote && <q>{p.quote}</q>}
+    </span>
+  );
+}
+
+function ProposalCard({
+  proposal,
+  actions,
+  modelLabel,
+  onReviewPlan,
+}: {
+  proposal: Proposal;
+  actions: ChatActions;
+  modelLabel: string;
+  onReviewPlan?: (planId: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [edits, setEdits] = useState<Record<string, unknown>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async (write: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await write();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pending = proposal.status === "proposed";
+  const state = pending ? "" : proposal.status === "confirmed" ? " done" : " discarded";
+
+  if (proposal.kind === "plan") {
+    return (
+      <div className={`prop${state}`}>
+        <h3>{pending ? "Proposed plan · review before confirming" : "Plan"}</h3>
+        <p className="muted">
+          Deductibles, out-of-pocket limits and cost sharing, each with the page it came from.
+        </p>
+        {proposal.plan_id && onReviewPlan && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => onReviewPlan(proposal.plan_id ?? "")}
+          >
+            Review plan
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  const values = { ...proposal.payload, ...edits };
+  const fields = Object.keys(LABELS).filter((f) => f in values || (editing && TEXT.includes(f)));
+  const reimbursement = proposal.payload.reimbursement as
+    | { source: string; amount: number; pending?: boolean }
+    | undefined;
+  return (
+    <div className={`prop${state}`}>
+      <h3>
+        {pending &&
+          (proposal.kind === "visit_update"
+            ? "Proposed changes to a logged visit · check before saving"
+            : "Proposed new visit · check before saving")}
+        {proposal.status === "confirmed" && "Saved to the Log ✓"}
+        {proposal.status === "discarded" && "Discarded · nothing was saved"}
+      </h3>
+      <div className="kv">
+        {fields.map((f) => (
+          <div key={f} style={{ display: "contents" }}>
+            <div>{LABELS[f]}</div>
+            <div>
+              {editing && TEXT.includes(f) ? (
+                <input
+                  aria-label={LABELS[f]}
+                  value={String(values[f] ?? "")}
+                  onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
+                />
+              ) : (
+                show(f, values[f])
+              )}{" "}
+              {!editing && <Source p={proposal.provenance[f]} />}
+            </div>
+          </div>
+        ))}
+        {reimbursement && (
+          <>
+            <div>New reimbursement</div>
+            <div>
+              {reimbursement.source.toUpperCase()} {money(reimbursement.amount)}
+              {reimbursement.pending !== false && ", pending"}
+            </div>
+          </>
+        )}
+      </div>
+      {pending && (
+        <div className="toolbar" style={{ marginTop: 10 }}>
+          <span className="grow muted" style={{ fontSize: 12 }}>
+            Read by {modelLabel}
+          </span>
+          <button type="button" className="btn ghost" onClick={() => setEditing(!editing)}>
+            {editing ? "Done editing" : "Edit"}
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy}
+            onClick={() => run(() => actions.discard(proposal.id))}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => run(() => actions.confirm(proposal.id, edits))}
+          >
+            Confirm
+          </button>
+        </div>
+      )}
+      {error && <p className="err">{error}</p>}
+    </div>
+  );
+}
 
 export function Chat({
-  proposal: initial = "pending",
+  conversations,
+  conversation,
+  onSelect,
+  actions,
+  modelLabel,
+  onReviewPlan,
   attachOpen = false,
-  onConfirm,
-  onDiscard,
 }: Props) {
-  const [proposal, setProposal] = useState<ProposalState>(initial);
   const [attach, setAttach] = useState(attachOpen);
   const [draft, setDraft] = useState("");
-  const [extra, setExtra] = useState<{ me: string; ai: string }[]>([]);
+  const [file, setFile] = useState<File>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
 
-  const send = (text: string) => {
-    if (!text.trim()) return;
-    setExtra((x) => [...x, { me: text.trim(), ai: stubReply }]);
-    setDraft("");
+  const send = async (text: string, f = file) => {
+    if (!text.trim() && !f) return;
+    setBusy(true);
+    setError("");
+    try {
+      const id = conversation?.id ?? (await actions.newConversation());
+      if (!conversation) onSelect(id);
+      await actions.send(id, text.trim(), f);
+      setDraft("");
+      setFile(undefined);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -44,154 +219,91 @@ export function Chat({
       <aside className="convs card">
         <div className="toolbar" style={{ marginBottom: 8 }}>
           <b className="grow">Conversations</b>
-          <button type="button" className="btn ghost" style={{ padding: "3px 9px" }}>
+          <button
+            type="button"
+            className="btn ghost"
+            style={{ padding: "3px 9px" }}
+            onClick={async () => onSelect(await actions.newConversation())}
+          >
             + New
           </button>
         </div>
         <ul>
-          {conversations.map((c, i) => (
-            <li key={c} className={i === 0 ? "on" : ""}>
-              {c}
+          {conversations.map((c) => (
+            <li key={c.id} className={c.id === conversation?.id ? "on" : ""}>
+              <button type="button" onClick={() => onSelect(c.id)}>
+                {c.title}
+              </button>
             </li>
           ))}
         </ul>
       </aside>
       <div className="chat">
-        <div className="msg me">
-          Here's the dermatology bill for Robin.
-          <br />
-          <span className="file">
-            📄 <b>willowbrook-bill.pdf</b> · 1 page
-          </span>
-        </div>
-        <div className="msg ai">
-          This is an itemized bill from <b>Willowbrook Dermatology</b> for Robin's visit on Nov 24:
-          an office visit and a skin biopsy. Insurance already paid its share, and the $105.00 left
-          was paid by card the same day, so nothing more is owed.
-          <div className="prop done">
-            <h3>New visit · saved to the log ✓</h3>
-            <div className="kv">
-              <div>Date</div>
-              <div>Nov 24, 2026</div>
-              <div>Person · provider</div>
-              <div>Robin · Willowbrook Dermatology</div>
-              <div>You paid</div>
-              <div>$105.00 by card</div>
-            </div>
-          </div>
-        </div>
-        <div className="msg me">
-          And this came in for Casey's counseling session in September.
-          <br />
-          <span className="file">
-            📄 <b>eob-harborline.pdf</b> · 2 pages
-          </span>
-        </div>
-        <div className="msg ai">
-          <b>What this says:</b> this is an Explanation of Benefits from{" "}
-          <b>Example Mutual Health</b>, not a bill. Harborline Counseling is out of network. The
-          plan allowed <b>$150.00</b> of the $180.00 charge and paid 60% of that, <b>$90.00</b>, by
-          check to Casey. The rest, $90.00, is yours, and you already paid it by card in September.
-          You don't owe Harborline anything more.
-          <p>
-            It matches the <b>Sep 03 Harborline visit</b> in your log, which is waiting for this
-            EOB.
+        {!conversation?.messages.length && (
+          <p className="sub">
+            Attach a bill, receipt, EOB or your plan's Summary of Benefits and Coverage, or ask
+            about your costs. Nothing is saved until you confirm.
           </p>
-          <div
-            className={`prop${proposal === "pending" ? "" : proposal === "confirmed" ? " done" : " discarded"}`}
-          >
-            <h3>
-              {proposal === "pending" && "Proposed changes · check before saving"}
-              {proposal === "confirmed" && "Saved to the log ✓"}
-              {proposal === "discarded" && "Discarded · nothing was saved"}
-            </h3>
-            <div className="kv">
-              <div>Attach to</div>
-              <div>Sep 03 · Casey · Harborline Counseling</div>
-              <div>Network</div>
-              <div>Out-of-network</div>
-              <div>Billed · allowed</div>
-              <div>$180.00 · $150.00</div>
-              <div>New reimbursement</div>
-              <div>Insurance, $90.00, check to Casey, pending deposit</div>
-              <div>HSA reimbursable</div>
-              <div>$90.00 (your share), once you confirm it's eligible</div>
-              <div>Document</div>
-              <div>eob-harborline.pdf, type EOB</div>
-            </div>
-            {proposal === "pending" && (
-              <div className="toolbar" style={{ marginTop: 10 }}>
-                <span className="grow muted" style={{ fontSize: 12 }}>
-                  Read by openai/gpt-6-luna via OpenRouter, zero data retention, your key
+        )}
+        {conversation?.messages.map((m) => (
+          <div key={m.id} className={`msg ${m.role === "user" ? "me" : "ai"}`}>
+            {m.text}
+            {m.document && (
+              <>
+                {m.text && <br />}
+                <span className="file">
+                  📄 <b>{m.document.label}</b>
+                  {m.document.pages ? ` · ${m.document.pages} page(s)` : ""}
                 </span>
-                <button type="button" className="btn ghost">
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => {
-                    setProposal("discarded");
-                    onDiscard?.();
-                  }}
-                >
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setProposal("confirmed");
-                    onConfirm?.();
-                  }}
-                >
-                  Confirm
-                </button>
-              </div>
+              </>
+            )}
+            {m.proposal && (
+              <ProposalCard
+                proposal={m.proposal}
+                actions={actions}
+                modelLabel={modelLabel}
+                onReviewPlan={onReviewPlan}
+              />
             )}
           </div>
-        </div>
-        {extra.map((m, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: append-only mock transcript.
-          <div key={i} style={{ display: "contents" }}>
-            <div className="msg me">{m.me}</div>
-            <div className="msg ai muted">{m.ai}</div>
-          </div>
         ))}
+        {busy && <div className="msg ai muted">Reading…</div>}
+        {error && <p className="err">{error}</p>}
         <div className="hints">
-          <button
-            type="button"
-            onClick={() => send("What can I reimburse from the HSA right now?")}
-          >
-            What can I reimburse from the HSA right now?
-          </button>
-          <button type="button" onClick={() => send("Which visits are missing a receipt?")}>
-            Which visits are missing a receipt?
-          </button>
+          {HINTS.map((h) => (
+            <button key={h} type="button" disabled={busy} onClick={() => send(h, undefined)}>
+              {h}
+            </button>
+          ))}
           <button type="button" className="soon-item" disabled>
             Draft an appeal for a denial <Soon />
-          </button>
-          <button type="button" className="soon-item" disabled>
-            File an out-of-network claim <Soon />
           </button>
         </div>
         <div className="composer">
           {attach && (
             <div className="attach">
-              <button type="button" onClick={() => setAttach(false)}>
-                📄 Bill, receipt or EOB (PDF or photo)
-              </button>
-              <button type="button" className="soon-item" disabled>
-                📘 Benefits summary or plan document <Soon label="coming soon" />
+              <button
+                type="button"
+                onClick={() => {
+                  setAttach(false);
+                  picker.current?.click();
+                }}
+              >
+                📄 Bill, receipt, EOB or plan document (PDF or photo)
               </button>
               <button type="button" className="soon-item" disabled>
                 ✉️ Forward by email to your Amicus address <Soon label="coming soon" />
               </button>
-              <button type="button" className="soon-item" disabled>
-                ✍️ Denial letter, to start an appeal <Soon label="coming soon" />
-              </button>
             </div>
           )}
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            aria-label="Attach a file"
+            accept="application/pdf,image/png,image/jpeg"
+            onChange={(e) => setFile(e.target.files?.[0])}
+          />
           <button
             type="button"
             className="btn ghost"
@@ -200,19 +312,29 @@ export function Chat({
           >
             ＋
           </button>
-          <textarea
-            aria-label="Message"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                send(draft);
-              }
-            }}
-            placeholder="Ask about a bill, log a visit (“Jordan saw Dr. Example today, paid $40 cash”), or attach a file…"
-          />
-          <button type="button" className="btn" onClick={() => send(draft)}>
+          <div className="grow" style={{ display: "flex", flexDirection: "column" }}>
+            {file && (
+              <span className="muted" style={{ fontSize: 12 }}>
+                📄 {file.name}{" "}
+                <button type="button" className="linkish" onClick={() => setFile(undefined)}>
+                  remove
+                </button>
+              </span>
+            )}
+            <textarea
+              aria-label="Message"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send(draft);
+                }
+              }}
+              placeholder="Ask about your costs or attach a bill, EOB or plan document…"
+            />
+          </div>
+          <button type="button" className="btn" disabled={busy} onClick={() => send(draft)}>
             Send
           </button>
         </div>

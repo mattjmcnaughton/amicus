@@ -1,4 +1,5 @@
 // Synthetic data only. Every person, provider, insurer, amount and ID here is invented.
+import type { Conversation, Coverage, Plan, Provenance } from "../../features/chat/types";
 import type { Member, Visit } from "../../features/domain";
 
 export const entities = ["Example Household", "Jordan's own"];
@@ -151,5 +152,201 @@ export const visits: Visit[] = [
     paidWith: "Cash",
     documents: [doc("doc-0BWA", "Receipt")],
     reimbursements: [],
+  },
+];
+
+const prov = (page: number, quote: string, status: Provenance["status"] = "proposed") => ({
+  document_id: "doc-EOB1",
+  page,
+  quote,
+  confidence: 0.95,
+  status,
+});
+
+export const conversations: Conversation[] = [
+  {
+    id: "c-eob",
+    title: "Casey's counseling EOB",
+    messages: [
+      {
+        id: "m1",
+        role: "user",
+        text: "This came in for Casey's counseling session in September.",
+        document: { id: "doc-EOB1", type: "eob", label: "eob-EOB1", pages: 1 },
+        proposal: null,
+      },
+      {
+        id: "m2",
+        role: "assistant",
+        text: "This is an Explanation of Benefits, not a bill. For Casey's visit to Harborline Counseling on Sep 03, the plan allowed $150.00 of the $180.00 charged and paid $90.00. It matches the Sep 03 Harborline Counseling visit in your Log.",
+        document: null,
+        proposal: {
+          id: "p-eob",
+          kind: "visit_update",
+          status: "proposed",
+          visit_id: "v06",
+          plan_id: null,
+          document_id: "doc-EOB1",
+          payload: {
+            date: "2026-09-03",
+            person: "Casey",
+            provider: "Harborline Counseling",
+            network: "out",
+            billed: 18000,
+            allowed: 15000,
+            insurance_paid: 9000,
+            reimbursement: { source: "insurance", amount: 9000, pending: true },
+          },
+          provenance: {
+            billed: prov(1, "Amount billed: $180.00"),
+            allowed: prov(1, "Plan allowed amount: $150.00"),
+            insurance_paid: prov(1, "Plan paid: $90.00"),
+          },
+        },
+      },
+    ],
+  },
+  { id: "c-q", title: "How close am I to my deductible?", messages: [] },
+];
+
+export const plans: Plan[] = [
+  {
+    id: "plan-1",
+    status: "confirmed",
+    document_id: "doc-SBC1",
+    payer: "Example Mutual Health",
+    name: "Example Choice PPO 2000",
+    plan_type: "ppo",
+    hsa_eligible: true,
+    coverage_tier: "family",
+    year_start: "2026-01-01",
+    year_end: "2026-12-31",
+    covered_people: ["Jordan", "Casey", "Robin"],
+    group_number: "EX-GRP-0042",
+    oon_basis: "medicare_pct",
+    oon_basis_pct: 140,
+    provenance: { plan_type: prov(1, "Plan type: PPO", "confirmed") },
+    tiers: [
+      { key: "in", label: "In-network" },
+      { key: "out", label: "Out-of-network" },
+    ],
+    accumulators: [
+      {
+        id: "a1",
+        tier: "in",
+        kind: "deductible",
+        scope: "individual",
+        amount: 200000,
+        family_rule: null,
+        provenance: { amount: prov(1, "In-network deductible: $2,000 individual", "confirmed") },
+      },
+      {
+        id: "a2",
+        tier: "in",
+        kind: "deductible",
+        scope: "family",
+        amount: 400000,
+        family_rule: "embedded",
+        provenance: { amount: prov(1, "$4,000 family", "confirmed") },
+      },
+      {
+        id: "a3",
+        tier: "in",
+        kind: "oop_max",
+        scope: "individual",
+        amount: 500000,
+        family_rule: null,
+        provenance: { amount: prov(1, "Out-of-pocket limit: $5,000 individual", "confirmed") },
+      },
+    ],
+    cost_shares: [
+      {
+        id: "s1",
+        tier: "in",
+        category: "specialist",
+        copay: 5000,
+        coinsurance_pct: null,
+        deductible_applies: false,
+        prior_auth: null,
+        not_covered: false,
+        note: "",
+        provenance: {},
+      },
+      {
+        id: "s2",
+        tier: "out",
+        category: "specialist",
+        copay: null,
+        coinsurance_pct: 40,
+        deductible_applies: true,
+        prior_auth: null,
+        not_covered: false,
+        note: "",
+        provenance: {},
+      },
+      {
+        id: "s3",
+        tier: "in",
+        category: "imaging",
+        copay: null,
+        coinsurance_pct: 20,
+        deductible_applies: true,
+        prior_auth: true,
+        not_covered: false,
+        note: "",
+        provenance: {},
+      },
+    ],
+    deadlines: [{ id: "d1", kind: "claim_filing", window_days: 365, note: "", provenance: {} }],
+  },
+];
+
+const person = (applied: number, limit: number) => ({
+  applied,
+  unknown_visits: 0,
+  remaining: limit - applied,
+  met: applied >= limit,
+});
+
+export const coverage: Coverage[] = [
+  {
+    plan_id: "plan-1",
+    name: "Example Choice PPO 2000",
+    payer: "Example Mutual Health",
+    year_start: "2026-01-01",
+    year_end: "2026-12-31",
+    covered_people: ["Jordan", "Casey", "Robin"],
+    progress: [
+      {
+        tier: "in",
+        kind: "deductible",
+        individual: 200000,
+        family: 400000,
+        family_rule: "embedded",
+        family_applied: 98000,
+        family_remaining: 302000,
+        family_unknown_visits: 0,
+        people: {
+          Jordan: person(62000, 200000),
+          Casey: person(28000, 200000),
+          Robin: person(8000, 200000),
+        },
+      },
+      {
+        tier: "in",
+        kind: "oop_max",
+        individual: 500000,
+        family: 1000000,
+        family_rule: "embedded",
+        family_applied: 121000,
+        family_remaining: 879000,
+        family_unknown_visits: 1,
+        people: {
+          Jordan: person(74000, 500000),
+          Casey: { ...person(36600, 500000), unknown_visits: 1 },
+          Robin: person(10500, 500000),
+        },
+      },
+    ],
   },
 ];

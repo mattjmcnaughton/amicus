@@ -62,8 +62,18 @@ NPI = re.compile(r"(?i)\bNPI\b\W{0,4}([12]\d{9})\b")
 EIN = re.compile(r"(?i)\b(?:EIN|TIN|tax\s*id)\b\W{0,4}((?!00)\d{2}-?\d{7})\b")
 # Member, subscriber, policy, group, claim and account numbers must look synthetic.
 ID_FIELD = re.compile(
-    r"(?i)\b(member|subscriber|policy|group|claim|account|medical record|mrn)"
-    r"\s*(?:id|no\.?|number|#)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9-]{5,})"
+    r"(?i)\b(member|subscriber|policy|group|plan|contract|hios|claim|account"
+    r"|medical record|mrn)"
+    # Values need a digit: real IDs have one, and code such as `planId: string`
+    # does not.
+    r"\s*(?:id|no\.?|number|#)\s*[:#]?\s*((?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{5,})"
+)
+# Plan and pharmacy identifiers written without "number" or "ID", such as a
+# group or RxBIN value after a colon. Only values with a digit count, so prose
+# like "Group: Family" passes.
+PLAN_FIELD = re.compile(
+    r"(?i)\b(group|plan|rx\s*(?:grp|group|bin|pcn))\s*[:#]?\s*"
+    r"((?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{5,})\b"
 )
 SYNTHETIC_ID = re.compile(r"(?i)^(EX|SYN|TEST|FAKE)[-_]?|0000|^X+$")
 CREDENTIAL = re.compile(
@@ -144,9 +154,9 @@ def scan_text(path: str, text: str) -> list[Finding]:
             add("NPI (synthetic NPIs start with 0)")
         if EIN.search(line):
             add("tax ID (synthetic tax IDs start with 00)")
-        for m in ID_FIELD.finditer(line):
+        for m in (*ID_FIELD.finditer(line), *PLAN_FIELD.finditer(line)):
             if not SYNTHETIC_ID.search(m.group(2)):
-                kind = m.group(1).lower()
+                kind = re.sub(r"\s+", "", m.group(1).lower())
                 add(f"{kind} number (synthetic IDs start with EX- or SYN-)")
                 break
     return findings

@@ -8,9 +8,29 @@ from pydantic import BaseModel, Field
 
 PaidWith = Literal["card", "cash", "hsa", "fsa", "insurance"]
 Network = Literal["in", "out", "self_pay", "not_covered"]
-DocumentType = Literal["bill", "receipt", "eob"]
+DocumentType = Literal["bill", "receipt", "eob", "sbc", "eoc", "other"]
+Category = Literal[
+    "preventive",
+    "primary_care",
+    "specialist",
+    "mental_health_outpatient",
+    "mental_health_inpatient",
+    "urgent_care",
+    "emergency_room",
+    "ambulance",
+    "diagnostic_test",
+    "imaging",
+    "outpatient_surgery",
+    "hospital_stay",
+    "rx_generic",
+    "rx_preferred_brand",
+    "rx_nonpreferred_brand",
+    "rx_specialty",
+    "other",
+]
 ReimbursementSource = Literal["hsa", "fsa", "insurance"]
 Cents = Field(ge=0, le=100_000_000)
+OptionalCents = Field(default=None, ge=0, le=100_000_000)
 
 
 class DocumentOut(BaseModel):
@@ -36,8 +56,11 @@ class VisitIn(BaseModel):
     provider: str = Field(min_length=1, max_length=200)
     type: str = Field(min_length=1, max_length=100)
     network: Network
+    category: Category | None = None
     billed: int = Cents
+    allowed: int | None = OptionalCents
     insurance_paid: int | None = Cents
+    deductible_applied: int | None = OptionalCents
     you_paid: int = Cents
     paid_with: PaidWith
     note: str = Field(default="", max_length=2000)

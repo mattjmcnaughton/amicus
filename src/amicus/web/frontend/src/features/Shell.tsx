@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Frame, Soon } from "../ui";
-import { localActions } from "./actions";
+import { localActions, localChatActions } from "./actions";
+import type { Conversation, Coverage, Plan } from "./chat/types";
 import { Chat } from "./chat/Chat";
 import type { Member, Visit } from "./domain";
 import { Log } from "./log/Log";
@@ -8,7 +9,7 @@ import { Settings } from "./settings/Settings";
 
 export type Screen = "chat" | "log" | "settings";
 
-const comingSoon = ["Denials & appeals", "Plans", "Find care", "Prices"];
+const comingSoon = ["Denials & appeals", "Find care", "Prices"];
 
 /** Banner, Entity switcher and navigation, shared by the mockup and the live app. */
 export function Header({
@@ -18,7 +19,6 @@ export function Header({
   onEntity,
   screen,
   onScreen,
-  chatSoon = false,
   children,
 }: {
   banner: string;
@@ -27,8 +27,6 @@ export function Header({
   onEntity: (id: string) => void;
   screen: Screen;
   onScreen: (s: Screen) => void;
-  /** Chat is not built yet: show it disabled and marked for the next slice. */
-  chatSoon?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -47,22 +45,16 @@ export function Header({
           ))}
         </select>
         <nav>
-          {(["chat", "log", "settings"] as const).map((s) =>
-            s === "chat" && chatSoon ? (
-              <button key={s} type="button" className="soon-item" disabled title="Next slice">
-                Chat <Soon label="next slice" />
-              </button>
-            ) : (
-              <button
-                key={s}
-                type="button"
-                className={screen === s ? "on" : ""}
-                onClick={() => onScreen(s)}
-              >
-                {s[0].toUpperCase() + s.slice(1)}
-              </button>
-            ),
-          )}
+          {(["chat", "log", "settings"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={screen === s ? "on" : ""}
+              onClick={() => onScreen(s)}
+            >
+              {s[0].toUpperCase() + s.slice(1)}
+            </button>
+          ))}
           <span className="sep" />
           {comingSoon.map((label) => (
             <button key={label} type="button" className="soon-item" disabled title="Coming soon">
@@ -80,6 +72,9 @@ interface Props {
   visits: Visit[];
   people: string[];
   members: Member[];
+  conversations: Conversation[];
+  plans: Plan[];
+  coverage: Coverage[];
   screen?: Screen;
   highlightSoon?: boolean;
 }
@@ -90,6 +85,9 @@ export function Shell({
   visits: initialVisits,
   people,
   members: initialMembers,
+  conversations: initialConversations,
+  plans,
+  coverage,
   screen: s0 = "chat",
   highlightSoon = false,
 }: Props) {
@@ -99,6 +97,8 @@ export function Shell({
   const [members, setMembers] = useState(initialMembers);
   const [entity, setEntity] = useState(entities[0]);
   const actions = localActions(setVisits, setMembers);
+  const [conversations, setConversations] = useState(initialConversations);
+  const [current, setCurrent] = useState(initialConversations[0]?.id);
 
   const confirmEob = () =>
     setVisits((vs) =>
@@ -141,13 +141,21 @@ export function Shell({
       <main>
         {/* Keep screens mounted so chat and log state survive switching tabs. */}
         <div hidden={screen !== "chat"}>
-          <Chat onConfirm={confirmEob} />
+          <Chat
+            conversations={conversations}
+            conversation={conversations.find((c) => c.id === current)}
+            onSelect={setCurrent}
+            actions={localChatActions(setConversations, confirmEob)}
+            modelLabel="openai/gpt-6-luna through OpenRouter, zero data retention, your key"
+            onReviewPlan={() => setScreen("settings")}
+          />
         </div>
         <div hidden={screen !== "log"}>
           <Log
             visits={visits}
             people={people}
             actions={actions}
+            coverage={coverage}
             onAddFromDocument={() => setScreen("chat")}
           />
         </div>
@@ -158,6 +166,8 @@ export function Shell({
             people={people}
             actions={actions}
             me={members[0]?.email ?? ""}
+            plans={plans}
+            modelKey={{ hint: "a1f9", model: "openai/gpt-6-luna", provider: "OpenRouter" }}
           />
         </div>
       </main>

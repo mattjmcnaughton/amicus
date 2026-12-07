@@ -1,6 +1,15 @@
 // The Amicus API, mapped to the screens' types. Amounts stay integer cents.
 import type { Actions } from "./actions";
 import type {
+  ChatActions,
+  Conversation,
+  ConversationSummary,
+  Coverage,
+  ModelKey,
+  Plan,
+  PlanActions,
+} from "./chat/types";
+import type {
   DocumentType,
   Member,
   Network,
@@ -33,9 +42,10 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const json = typeof init?.body === "string";
   const res = await fetch(path, {
     ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    headers: json ? { "Content-Type": "application/json" } : undefined,
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -123,6 +133,67 @@ export const getMembers = async (entityId: string): Promise<Member[]> =>
       `/api/entities/${entityId}/members`,
     )
   ).map((m) => ({ userId: m.user_id, email: m.email, role: m.role }));
+
+export const getConversations = (entityId: string) =>
+  call<ConversationSummary[]>(`/api/entities/${entityId}/conversations`);
+
+export const getConversation = (entityId: string, id: string) =>
+  call<Conversation>(`/api/entities/${entityId}/conversations/${id}`);
+
+export const getPlans = (entityId: string) => call<Plan[]>(`/api/entities/${entityId}/plans`);
+
+export const getCoverage = (entityId: string) =>
+  call<Coverage[]>(`/api/entities/${entityId}/coverage`);
+
+export const getModelKey = () => call<ModelKey>("/api/model-key");
+
+export const saveModelKey = (key: string) =>
+  call<ModelKey>("/api/model-key", { method: "PUT", body: JSON.stringify({ key }) });
+
+export const removeModelKey = () => call<ModelKey>("/api/model-key", { method: "DELETE" });
+
+const writer = (entityId: string, changed: () => Promise<unknown>) =>
+  async function write<T>(path: string, method: string, body?: BodyInit) {
+    const result = await call<T>(`/api/entities/${entityId}${path}`, { method, body });
+    await changed();
+    return result;
+  };
+
+/** Chat writes for one Entity; `changed` refetches after each success. */
+export function apiChatActions(entityId: string, changed: () => Promise<unknown>): ChatActions {
+  const write = writer(entityId, changed);
+  return {
+    newConversation: async () => (await write<ConversationSummary>("/conversations", "POST")).id,
+    send: async (conversationId, text, file) => {
+      const form = new FormData();
+      form.append("text", text);
+      if (file) form.append("file", file);
+      await write(`/conversations/${conversationId}/messages`, "POST", form);
+    },
+    confirm: async (proposalId, edits) => {
+      await write(`/proposals/${proposalId}/confirm`, "POST", JSON.stringify({ edits }));
+    },
+    discard: async (proposalId) => {
+      await write(`/proposals/${proposalId}/discard`, "POST");
+    },
+  };
+}
+
+/** Plan review writes for one Entity. */
+export function apiPlanActions(entityId: string, changed: () => Promise<unknown>): PlanActions {
+  const write = writer(entityId, changed);
+  return {
+    edit: async (planId, edit) => {
+      await write(`/plans/${planId}`, "PATCH", JSON.stringify(edit));
+    },
+    confirm: async (planId) => {
+      await write(`/plans/${planId}/confirm`, "POST");
+    },
+    discard: async (planId) => {
+      await write(`/plans/${planId}`, "DELETE");
+    },
+  };
+}
 
 /** API writes for one Entity; `changed` refetches after each success. */
 export function apiActions(entityId: string, changed: () => Promise<unknown>): Actions {

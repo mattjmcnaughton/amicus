@@ -5,13 +5,23 @@ reseeds it with the synthetic fixtures, so never point it at data you keep.
 """
 
 import os
+import tempfile
+
+from cryptography.fernet import Fernet
 
 TEST_DB = os.environ.get(
     "AMICUS_TEST_DATABASE_URL",
     "postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/amicus_test",
 )
 os.environ.update(
-    DATABASE_URL=TEST_DB, ENVIRONMENT="test", DEV_USER_EMAIL="", LOG_FORMAT="json"
+    DATABASE_URL=TEST_DB,
+    ENVIRONMENT="test",
+    DEV_USER_EMAIL="",
+    LOG_FORMAT="json",
+    MODEL="stub",
+    ALLOW_MODEL_REQUESTS="false",  # a test reaching a real model fails instead
+    KEY_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+    UPLOAD_DIR=tempfile.mkdtemp(prefix="amicus-test-uploads-"),
 )
 
 import asyncio  # noqa: E402

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Chip, Soon } from "../../ui";
 import type { Actions } from "../actions";
+import type { ModelKey, Plan, PlanActions } from "../chat/types";
 import type { Member } from "../domain";
+import { PlanReview } from "../plans/PlanReview";
 
 interface Props {
   entity: string;
@@ -10,10 +12,28 @@ interface Props {
   actions: Actions;
   /** The signed-in User's email, to tell owner from member. */
   me: string;
+  /** The User's own OpenRouter key: only its last four characters ever come back. */
+  modelKey?: ModelKey;
+  onSaveKey?: (key: string) => Promise<void>;
+  onRemoveKey?: () => Promise<void>;
+  plans?: Plan[];
+  planActions?: PlanActions;
 }
 
-export function Settings({ entity, members, people, actions, me }: Props) {
+export function Settings({
+  entity,
+  members,
+  people,
+  actions,
+  me,
+  modelKey,
+  onSaveKey,
+  onRemoveKey,
+  plans = [],
+  planActions,
+}: Props) {
   const [email, setEmail] = useState("");
+  const [key, setKey] = useState("");
   const [error, setError] = useState("");
   const isOwner = members.some((m) => m.role === "owner" && m.email === me);
   const valid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !members.some((m) => m.email === email);
@@ -76,29 +96,80 @@ export function Settings({ entity, members, people, actions, me }: Props) {
           <h2 style={{ marginTop: 16 }}>People on visits</h2>
           <p className="muted">{people.join(" · ")}</p>
           <h2 style={{ marginTop: 16 }}>Coverage</h2>
-          <div className="toolbar soon-item">
-            <span className="muted grow">
-              Upload your benefits summary so Amicus knows your deductible and out-of-network rules.
-            </span>
-            <button type="button" className="btn" disabled>
-              Upload plan PDF <Soon />
-            </button>
-          </div>
+          {plans.length === 0 ? (
+            <p className="muted">
+              Attach your plan's Summary of Benefits and Coverage in Chat so Amicus knows your
+              deductible and what you pay.
+            </p>
+          ) : (
+            <ul className="clean">
+              {plans.map((p) => (
+                <li key={p.id}>
+                  <span>
+                    {p.payer} {p.name} · {p.covered_people.join(", ") || "no one yet"}
+                  </span>
+                  <Chip tone={p.status === "confirmed" ? "ok" : "wait"}>{p.status}</Chip>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <div className="card">
           <h2>AI</h2>
           <div className="kv">
             <div>Provider</div>
             <div>OpenRouter, zero-data-retention endpoints only</div>
+            <div>Model</div>
+            <div>{modelKey?.provider ?? "OpenRouter"}</div>
             <div>Your key</div>
-            <div className="muted">
-              Added in the next slice <Soon label="next slice" />
+            <div>
+              {modelKey?.hint ? (
+                <span className="toolbar">
+                  <span className="grow">OpenRouter key ending {modelKey.hint}</span>
+                  {onRemoveKey && (
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      style={{ padding: "1px 8px", fontSize: 12 }}
+                      onClick={() => run(onRemoveKey)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </span>
+              ) : (
+                <span className="muted">None saved</span>
+              )}
             </div>
             <div>What's sent</div>
             <div>Your chat messages and the files you attach</div>
             <div>Retention</div>
             <div>None at the provider; files stay in Amicus</div>
           </div>
+          {onSaveKey && (
+            <div className="toolbar" style={{ marginTop: 10 }}>
+              <input
+                className="grow"
+                type="password"
+                autoComplete="off"
+                aria-label="OpenRouter key"
+                placeholder="sk-or-… your own OpenRouter key"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={!key.startsWith("sk-or-")}
+                onClick={() => run(() => onSaveKey(key)).then(() => setKey(""))}
+              >
+                Save key
+              </button>
+            </div>
+          )}
+          <p className="muted" style={{ fontSize: 12 }}>
+            Your key is checked with OpenRouter, stored encrypted and never shown again.
+          </p>
           <h2 style={{ marginTop: 16 }}>Email forwarding</h2>
           <div className="toolbar soon-item">
             <span className="muted grow">
@@ -108,6 +179,12 @@ export function Settings({ entity, members, people, actions, me }: Props) {
           </div>
         </div>
       </div>
+      {planActions &&
+        plans.map((p) => (
+          <div key={p.id} style={{ marginTop: 16 }}>
+            <PlanReview plan={p} people={people} actions={planActions} />
+          </div>
+        ))}
     </section>
   );
 }

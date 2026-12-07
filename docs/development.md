@@ -114,6 +114,23 @@ just dev                             # API on :8000, Vite proxies /api to it
 To act as another seeded User, change `DEV_USER_EMAIL` (`casey@example.test` is a
 member of Example Household; `lee@example.test` is not) and restart the API.
 
+### Model, keys and uploads
+
+`MODEL=stub` (the default) is a deterministic model that reads only the generated
+synthetic PDFs; nothing leaves Amicus, and the app refuses to start with it in
+production. Any other value is an OpenRouter model id, called on each User's own
+key with `provider: {zdr: true, data_collection: "deny"}`. Saving a key needs
+`KEY_ENCRYPTION_KEY`, a Fernet key:
+
+```sh
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Uploads are stored under `UPLOAD_DIR` (default `~/.local/share/amicus/uploads`),
+outside the checkout. The sample PDFs in `fixtures/synthetic/` are generated, never
+hand-made: `uv run python scripts/generate_synthetic_pdfs.py` reproduces them byte
+for byte, and `tests/unit/test_synthetic_pdfs.py` fails if they drift.
+
 Integration tests reseed a disposable database from `AMICUS_TEST_DATABASE_URL`
 (default `postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/amicus_test`):
 `just test-integration`. `tests/integration/test_log_privacy.py` fails if synthetic
