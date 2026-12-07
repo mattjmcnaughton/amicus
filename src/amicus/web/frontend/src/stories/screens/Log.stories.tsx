@@ -1,12 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { type ComponentProps, useState } from "react";
+import { localActions } from "../../features/actions";
 import { Log } from "../../features/log/Log";
 import { Frame } from "../../ui";
 import { people, visits } from "../mocks/fixtures";
 
+/** The Log with in-memory writes, so adding, editing and reimbursing all work. */
+function Stateful(args: Omit<ComponentProps<typeof Log>, "actions">) {
+  const [rows, setRows] = useState(args.visits);
+  return <Log {...args} visits={rows} actions={localActions(setRows)} />;
+}
+
 const meta = {
   title: "Screens/Log",
-  component: Log,
+  component: Stateful,
   decorators: [
     (Story) => (
       <Frame>
@@ -16,8 +23,8 @@ const meta = {
       </Frame>
     ),
   ],
-  args: { visits, people, onAddFromDocument: fn().mockName("addFromDocument") },
-} satisfies Meta<typeof Log>;
+  args: { visits, people },
+} satisfies Meta<typeof Stateful>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

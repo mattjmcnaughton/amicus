@@ -33,6 +33,16 @@ export interface Visit {
   documents: VisitDocument[];
   reimbursements: Reimbursement[];
   source?: string;
+  note?: string;
+}
+
+/** What a person enters for a visit; documents and reimbursements are separate records. */
+export type VisitInput = Omit<Visit, "id" | "documents" | "reimbursements" | "source">;
+
+export interface Member {
+  userId: string;
+  email: string;
+  role: "owner" | "member";
 }
 
 export type Status =

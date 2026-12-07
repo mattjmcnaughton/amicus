@@ -30,6 +30,7 @@ exclude-newer = "1 week"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pytest>=8.0",
     "ruff>=0.8",
     "ty>=0.0.54",

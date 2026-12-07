@@ -1,12 +1,22 @@
 """FastAPI application factory."""
 
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import structlog
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
+from amicus.auth import check_dev_identity
+from amicus.config import settings
 from amicus.logging import configure_logging
-from amicus.routers import health
+from amicus.routers import health, ledger
+from amicus.services.errors import RejectionError
 from amicus.web.serve import mount_frontend
+
+log = structlog.get_logger()
 
 
 @asynccontextmanager
@@ -16,8 +26,13 @@ async def lifespan(app: FastAPI):
     yield
 
 
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"code": code, "message": message}, status_code=status)
+
+
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
+    check_dev_identity(settings)
     app = FastAPI(
         title="amicus",
         description="AI-enabled tracker for health expenses and reimbursements.",
@@ -25,7 +40,42 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    # Responses and logs carry fixed text and codes only: library exceptions
+    # quote the values they rejected, which may be health or financial data.
+    @app.exception_handler(RejectionError)
+    async def rejected(_: Request, error: RejectionError) -> JSONResponse:
+        return _error(error.status_code, error.code, error.message)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, error: RequestValidationError) -> JSONResponse:
+        fields = sorted({".".join(map(str, e["loc"][1:])) for e in error.errors()})
+        return _error(422, "invalid", "Check these fields: " + ", ".join(fields))
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, error: HTTPException) -> JSONResponse:
+        code = "not_signed_in" if error.status_code == 401 else "http_error"
+        return _error(error.status_code, code, str(error.detail))
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        start = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception as error:
+            log.error("request_failed", error_type=type(error).__name__)
+            response = _error(500, "server_error", "Something went wrong.")
+        route = request.scope.get("route")
+        log.info(
+            "request",
+            method=request.method,
+            route=getattr(route, "path", "unmatched"),
+            status=response.status_code,
+            ms=round((time.perf_counter() - start) * 1000),
+        )
+        return response
+
     app.include_router(health.router)
+    app.include_router(ledger.router)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

@@ -1,19 +1,30 @@
 import { useState } from "react";
 import { Chip, Soon } from "../../ui";
+import type { Actions } from "../actions";
+import type { Member } from "../domain";
 
-interface Member {
-  email: string;
-  role: "owner" | "member";
+interface Props {
+  entity: string;
+  members: Member[];
+  people: string[];
+  actions: Actions;
+  /** The signed-in User's email, to tell owner from member. */
+  me: string;
 }
 
-export function Settings({
-  entity,
-  members: initial,
-  people,
-}: { entity: string; members: Member[]; people: string[] }) {
-  const [members, setMembers] = useState(initial);
+export function Settings({ entity, members, people, actions, me }: Props) {
   const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const isOwner = members.some((m) => m.role === "owner" && m.email === me);
   const valid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !members.some((m) => m.email === email);
+  const run = async (write: () => Promise<void>) => {
+    setError("");
+    try {
+      await write();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    }
+  };
 
   return (
     <section>
@@ -24,43 +35,44 @@ export function Settings({
           <h2>Entity members</h2>
           <ul className="clean">
             {members.map((m) => (
-              <li key={m.email}>
+              <li key={m.userId}>
                 <span>{m.email}</span>
                 <span className="toolbar">
                   <Chip>{m.role}</Chip>
-                  {m.role === "member" && (
+                  {m.role === "member" && (isOwner || m.email === me) && (
                     <button
                       type="button"
                       className="btn ghost"
                       style={{ padding: "1px 8px", fontSize: 12 }}
-                      onClick={() => setMembers(members.filter((x) => x !== m))}
+                      onClick={() => run(() => actions.removeMember(m.userId))}
                     >
-                      Remove
+                      {m.email === me ? "Leave" : "Remove"}
                     </button>
                   )}
                 </span>
               </li>
             ))}
           </ul>
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <input
-              className="grow"
-              placeholder="email to invite"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={!valid}
-              onClick={() => {
-                setMembers([...members, { email, role: "member" }]);
-                setEmail("");
-              }}
-            >
-              Add member
-            </button>
-          </div>
+          {isOwner && (
+            <div className="toolbar" style={{ marginTop: 10 }}>
+              <input
+                className="grow"
+                aria-label="Email to invite"
+                placeholder="email to invite"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={!valid}
+                onClick={() => run(() => actions.addMember(email)).then(() => setEmail(""))}
+              >
+                Add member
+              </button>
+            </div>
+          )}
+          {error && <p className="err">{error}</p>}
           <h2 style={{ marginTop: 16 }}>People on visits</h2>
           <p className="muted">{people.join(" · ")}</p>
           <h2 style={{ marginTop: 16 }}>Coverage</h2>
@@ -78,10 +90,10 @@ export function Settings({
           <div className="kv">
             <div>Provider</div>
             <div>OpenRouter, zero-data-retention endpoints only</div>
-            <div>Model</div>
-            <div>openai/gpt-6-luna</div>
             <div>Your key</div>
-            <div>•••• saved, encrypted</div>
+            <div className="muted">
+              Added in the next slice <Soon label="next slice" />
+            </div>
             <div>What's sent</div>
             <div>Your chat messages and the files you attach</div>
             <div>Retention</div>

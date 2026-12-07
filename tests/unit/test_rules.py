@@ -1,0 +1,47 @@
+import pytest
+
+from amicus.auth import check_dev_identity
+from amicus.config import Settings
+from amicus.services.errors import RejectionError
+from amicus.services.rules import check_reimbursement, check_visit_amounts
+
+
+def code(call) -> str:
+    with pytest.raises(RejectionError) as error:
+        call()
+    return error.value.code
+
+
+def test_reimbursement_may_reach_but_not_pass_what_was_paid():
+    check_reimbursement("card", you_paid=25500, reimbursed=14000, amount=11500)
+    assert (
+        code(lambda: check_reimbursement("card", 25500, 14000, 11501))
+        == "reimbursement_exceeds_paid"
+    )
+
+
+@pytest.mark.parametrize("paid_with", ["hsa", "fsa"])
+def test_no_reimbursement_when_paid_from_the_account(paid_with):
+    assert code(lambda: check_reimbursement(paid_with, 7500, 0, 1)) == (
+        "paid_from_account"
+    )
+
+
+def test_visit_edit_cannot_drop_below_reimbursed():
+    check_visit_amounts("card", you_paid=14000, reimbursed=14000)
+    assert code(lambda: check_visit_amounts("card", 13999, 14000)) == (
+        "reimbursement_exceeds_paid"
+    )
+    assert code(lambda: check_visit_amounts("hsa", 14000, 100)) == "paid_from_account"
+    check_visit_amounts("hsa", 14000, 0)
+
+
+def test_dev_identity_only_in_development():
+    check_dev_identity(
+        Settings(environment="development", dev_user_email="a@example.test")
+    )
+    check_dev_identity(Settings(environment="production", dev_user_email=""))
+    with pytest.raises(RuntimeError):
+        check_dev_identity(
+            Settings(environment="production", dev_user_email="a@example.test")
+        )

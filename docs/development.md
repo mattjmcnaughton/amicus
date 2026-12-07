@@ -100,3 +100,21 @@ docker build -t amicus .
 # Run container
 docker run -p 8000:8000 amicus
 ```
+
+## Running Amicus locally (synthetic data only)
+
+```sh
+cp .env.example .env                 # ENVIRONMENT=development, DEV_USER_EMAIL=jordan@example.test
+docker compose up -d postgres        # or any local Postgres on 127.0.0.1:5433
+uv run alembic upgrade head
+uv run python -m amicus.seed         # loads fixtures/synthetic/seed.json (dev/test only)
+just dev                             # API on :8000, Vite proxies /api to it
+```
+
+To act as another seeded User, change `DEV_USER_EMAIL` (`casey@example.test` is a
+member of Example Household; `lee@example.test` is not) and restart the API.
+
+Integration tests reseed a disposable database from `AMICUS_TEST_DATABASE_URL`
+(default `postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/amicus_test`):
+`just test-integration`. `tests/integration/test_log_privacy.py` fails if synthetic
+canary values reach server output or error responses.

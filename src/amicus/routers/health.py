@@ -13,7 +13,7 @@ async def healthz() -> dict:
 
 
 @router.get("/readyz")
-async def readyz() -> dict | JSONResponse:
+async def readyz() -> JSONResponse:
     """Readiness probe."""
     from sqlalchemy import text
 
@@ -26,4 +26,4 @@ async def readyz() -> dict | JSONResponse:
         return JSONResponse(
             {"status": "not ready", "database": "unreachable"}, status_code=503
         )
-    return {"status": "ready"}
+    return JSONResponse({"status": "ready"})

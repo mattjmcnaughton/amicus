@@ -1,11 +1,11 @@
 // Synthetic data only. Every person, provider, insurer, amount and ID here is invented.
-import type { Visit } from "../../features/domain";
+import type { Member, Visit } from "../../features/domain";
 
 export const entities = ["Example Household", "Jordan's own"];
 export const people = ["Jordan", "Casey", "Robin"];
-export const members = [
-  { email: "jordan@example.test", role: "owner" as const },
-  { email: "casey@example.test", role: "member" as const },
+export const members: Member[] = [
+  { userId: "u-jordan", email: "jordan@example.test", role: "owner" },
+  { userId: "u-casey", email: "casey@example.test", role: "member" },
 ];
 
 const doc = (id: string, type: "Bill" | "Receipt" | "EOB" = "Bill") => ({ id, type });

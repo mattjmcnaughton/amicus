@@ -2,7 +2,8 @@
   "_comment": "Synthetic seed data. Every person, provider, insurer, amount and ID is invented. Amounts are integer cents.",
   "users": [
     { "id": "u-jordan", "email": "jordan@example.test", "name": "Jordan Example" },
-    { "id": "u-casey", "email": "casey@example.test", "name": "Casey Example" }
+    { "id": "u-casey", "email": "casey@example.test", "name": "Casey Example" },
+    { "id": "u-lee", "email": "lee@example.test", "name": "Lee Example" }
   ],
   "entities": [
     {
@@ -13,7 +14,8 @@
       "people": ["Jordan", "Casey", "Robin"],
       "coverage": { "insurer": "Example Mutual Health", "member_id": "EX-48213", "group_id": "EX-GRP-0042" }
     },
-    { "id": "e-jordan", "name": "Jordan's own", "owner": "u-jordan", "members": [], "people": ["Jordan"] }
+    { "id": "e-jordan", "name": "Jordan's own", "owner": "u-jordan", "members": [], "people": ["Jordan"] },
+    { "id": "e-lee", "name": "Lee's own", "owner": "u-lee", "members": [], "people": ["Lee"] }
   ],
   "visits": [
     { "id": "v01", "entity": "e-household", "date": "2026-11-24", "person": "Robin", "provider": "Willowbrook Dermatology", "type": "Specialist", "network": "in", "billed": 37500, "insurance_paid": 12200, "you_paid": 10500, "paid_with": "card", "documents": [{ "id": "doc-9TXB", "type": "bill" }] },
