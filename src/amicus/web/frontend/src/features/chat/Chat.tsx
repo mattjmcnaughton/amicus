@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Chip, Soon } from "../../ui";
+import { sendOnEnter } from "../../lib/composerKeys";
 import { money, shortDate } from "../domain";
 import type { ChatActions, Conversation, ConversationSummary, Proposal, Provenance } from "./types";
 
@@ -332,14 +333,10 @@ export function Chat({
             )}
             <textarea
               aria-label="Message"
+              rows={1}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  send(draft);
-                }
-              }}
+              onKeyDown={(e) => sendOnEnter(e, () => void (busy || send(draft)))}
               placeholder="Ask about your costs or attach a bill, EOB or plan document…"
             />
           </div>

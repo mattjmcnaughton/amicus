@@ -291,6 +291,7 @@
 }
 .msg.me {
   align-self: flex-end;
+  white-space: pre-wrap;
   background: var(--accent);
   color: #fff;
   border-bottom-right-radius: 3px;
@@ -342,11 +343,14 @@
   margin-top: auto;
   position: relative;
 }
+/* One line until the message needs more, then it grows and scrolls past a third of the screen. */
 .composer textarea {
   flex: 1;
   border: 0;
   resize: none;
-  height: 40px;
+  field-sizing: content;
+  min-height: 40px;
+  max-height: 33vh;
   outline: none;
 }
 .attach {
