@@ -439,3 +439,119 @@ export const askAcrossExpensesConversation: Conversation = {
     },
   ],
 };
+
+/** Proposed expense lifecycle: one row per expense, with its three statuses and next step. */
+export type Tone = "ok" | "wait" | "miss" | "info" | "grey";
+export interface LifecycleRow {
+  id: string;
+  date: string;
+  patient: string;
+  provider: string;
+  service: string;
+  claim: [string, Tone];
+  payment: [string, Tone];
+  reimbursement: [string, Tone];
+  next: string;
+}
+
+export const lifecycleRows: LifecycleRow[] = [
+  {
+    id: "l1",
+    date: "Dec 02",
+    patient: "Jordan",
+    provider: "Willowbrook Dermatology",
+    service: "Specialist visit",
+    claim: ["Submitted by provider", "wait"],
+    payment: ["Wait for EOB", "grey"],
+    reimbursement: ["Not yet", "grey"],
+    next: "No EOB yet. If none by Jan 01, check the claim with Example Mutual Health.",
+  },
+  {
+    id: "l2",
+    date: "Nov 18",
+    patient: "Casey",
+    provider: "Example Parkway Imaging",
+    service: "MRI",
+    claim: ["Processed", "ok"],
+    payment: ["Balance due $412.00", "miss"],
+    reimbursement: ["Eligible once paid", "info"],
+    next: "The bill matches the EOB's patient responsibility. Pay $412.00.",
+  },
+  {
+    id: "l3",
+    date: "Nov 09",
+    patient: "Jordan",
+    provider: "Willowbrook Family Medicine",
+    service: "Annual check-up (preventive)",
+    claim: ["Processed", "ok"],
+    payment: ["Check before paying", "wait"],
+    reimbursement: ["Not yet", "grey"],
+    next: "In-network preventive care is usually $0, but the EOB shows $45.00. Ask about the coding.",
+  },
+  {
+    id: "l4",
+    date: "Oct 27",
+    patient: "Robin",
+    provider: "Lakeside Physical Therapy",
+    service: "Physical therapy (out-of-network)",
+    claim: ["Not submitted", "miss"],
+    payment: ["Paid $180.00", "ok"],
+    reimbursement: ["Insurance first", "info"],
+    next: "Submit a claim with the superbill to Example Mutual Health by Apr 25, 2027 (claim filing limit).",
+  },
+  {
+    id: "l5",
+    date: "Oct 14",
+    patient: "Robin",
+    provider: "Example Urgent Care",
+    service: "Urgent care",
+    claim: ["Denied", "miss"],
+    payment: ["On hold", "grey"],
+    reimbursement: ["Not yet", "grey"],
+    next: "Appeal by Apr 12, 2027 (180-day internal appeal), or ask why it was denied.",
+  },
+  {
+    id: "l6",
+    date: "Sep 30",
+    patient: "Casey",
+    provider: "Cedar Street Pharmacy",
+    service: "Prescription",
+    claim: ["Processed at pharmacy", "ok"],
+    payment: ["Paid $30.00", "ok"],
+    reimbursement: ["Ready to submit", "ok"],
+    next: "Take a $30.00 HSA distribution now, or keep the receipt and reimburse later.",
+  },
+  {
+    id: "l7",
+    date: "Sep 12",
+    patient: "Casey",
+    provider: "Cobalt Vision Center",
+    service: "Eye exam",
+    claim: ["No claim (self-pay)", "grey"],
+    payment: ["Paid $95.00", "ok"],
+    reimbursement: ["Missing itemized receipt", "miss"],
+    next: "Upload the itemized receipt; a card slip doesn't show the service.",
+  },
+  {
+    id: "l8",
+    date: "Aug 21",
+    patient: "Jordan",
+    provider: "Lakeview Dental",
+    service: "Dental cleaning",
+    claim: ["Processed", "ok"],
+    payment: ["Paid from FSA", "ok"],
+    reimbursement: ["Not eligible (paid from FSA)", "grey"],
+    next: "Nothing to do.",
+  },
+  {
+    id: "l9",
+    date: "Jul 08",
+    patient: "Robin",
+    provider: "Fernwood Pediatrics",
+    service: "Sick visit",
+    claim: ["Processed", "ok"],
+    payment: ["Paid $60.00", "ok"],
+    reimbursement: ["Received $60.00", "ok"],
+    next: "Done.",
+  },
+];
