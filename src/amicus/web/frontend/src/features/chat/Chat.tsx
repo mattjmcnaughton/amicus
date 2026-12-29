@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Chip, Soon } from "../../ui";
 import { sendOnEnter } from "../../lib/composerKeys";
 import { money, shortDate } from "../domain";
@@ -134,7 +134,7 @@ function ProposalCard({
       </h3>
       <div className="kv">
         {fields.map((f) => (
-          <div key={f} style={{ display: "contents" }}>
+          <Fragment key={f}>
             <div>{LABELS[f]}</div>
             <div>
               {editing && TEXT.includes(f) ? (
@@ -148,7 +148,7 @@ function ProposalCard({
               )}{" "}
               {!editing && <Source p={proposal.provenance[f]} />}
             </div>
-          </div>
+          </Fragment>
         ))}
         {reimbursement && (
           <>

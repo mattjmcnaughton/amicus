@@ -253,8 +253,21 @@
   .chatwrap {
     grid-template-columns: 1fr;
   }
-  .convs {
-    display: none;
+  /* On a phone the conversation list becomes a strip above the chat. */
+  .chatwrap > * {
+    min-width: 0;
+  }
+  .convs ul {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+  }
+  .convs li {
+    flex: none;
+    max-width: 70vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 .convs ul {
