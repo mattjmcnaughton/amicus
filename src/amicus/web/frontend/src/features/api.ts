@@ -318,3 +318,22 @@ export const createAgentKey = (entityId: string, name: string) =>
 
 export const revokeAgentKey = (entityId: string, keyId: string) =>
   call<void>(`/api/entities/${entityId}/agent-keys/${keyId}`, { method: "DELETE" });
+
+/** An app's request to connect through OAuth, for the consent page. */
+export interface OAuthRequest {
+  client_name: string;
+  client_host: string;
+  redirect_host: string;
+  /** Every redirect URI is loopback: the app runs on a computer. */
+  loopback: boolean;
+  email: string;
+}
+
+export const getOAuthRequest = (id: string) => call<OAuthRequest>(`/api/oauth/requests/${id}`);
+
+/** Approve with a name and an Entity, or deny with null; returns where the browser goes. */
+export const answerOAuth = (id: string, answer: { name: string; entityId: string } | null) =>
+  call<{ redirect_to: string }>(`/api/oauth/requests/${id}/${answer ? "approve" : "deny"}`, {
+    method: "POST",
+    body: answer ? JSON.stringify({ name: answer.name, entity_id: answer.entityId }) : undefined,
+  });

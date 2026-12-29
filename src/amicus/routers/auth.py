@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 provider = OIDCProvider(settings)
 
 
-def _set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
+def set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
     response.set_cookie(
         cookie_name(name),
         value,
@@ -37,7 +37,7 @@ def _clear_cookie(response: Response, name: str) -> None:
     )
 
 
-def _no_store(response: Response) -> Response:
+def no_store(response: Response) -> Response:
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
@@ -51,8 +51,8 @@ async def login(session: Session) -> Response:
         url = await provider.authorization_url(state, nonce, verifier)
     except Exception:
         raise HTTPException(503, "The sign-in provider is unavailable.") from None
-    response = _no_store(RedirectResponse(url, status_code=302))
-    _set_cookie(response, "login", binding, 600)
+    response = no_store(RedirectResponse(url, status_code=302))
+    set_cookie(response, "login", binding, 600)
     return response
 
 
@@ -73,12 +73,12 @@ async def callback(request: Request, session: Session) -> Response:
     except Exception:
         raise HTTPException(401, "Sign-in could not be verified.") from None
     if not auth.admitted(claims, settings):
-        response = _no_store(RedirectResponse("/?refused=1", status_code=303))
+        response = no_store(RedirectResponse("/?refused=1", status_code=303))
         _clear_cookie(response, "login")
         return response
     token = await auth.admit_identity(session, claims, settings)
-    response = _no_store(RedirectResponse("/", status_code=303))
-    _set_cookie(response, "session", token, settings.session_hours * 3600)
+    response = no_store(RedirectResponse("/", status_code=303))
+    set_cookie(response, "session", token, settings.session_hours * 3600)
     _clear_cookie(response, "login")
     return response
 
@@ -88,6 +88,6 @@ async def logout(request: Request, session: Session, user: CurrentUser) -> Respo
     token = session_token(request)
     if token:
         await auth.revoke_session(session, token)
-    response = _no_store(JSONResponse({"signed_out": True}))
+    response = no_store(JSONResponse({"signed_out": True}))
     _clear_cookie(response, "session")
     return response

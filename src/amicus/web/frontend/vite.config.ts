@@ -20,6 +20,9 @@ export default defineConfig({
         target: "http://localhost:8000",
         changeOrigin: true,
       },
+      "/oauth": "http://localhost:8000",
+      "/.well-known": "http://localhost:8000",
+      "/mcp": "http://localhost:8000",
     },
   },
 });

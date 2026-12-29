@@ -58,3 +58,22 @@ An agent key works only for its User and Entity, and only while the User's email
 is on the sign-in allowlist and the User can still reach the Entity. Only the
 key's SHA-256 digest is stored. No agent tool can reach keys, connections or
 agent settings.
+
+## OAuth
+
+How an app such as claude.ai connects to `/mcp`, ported from Praystill. Public
+clients with PKCE S256, one scope (`mcp`), identified by a Client ID Metadata
+Document. Approving names the Entity the connection may reach; a connection then
+works like an agent key. Codes, access tokens and refresh tokens are stored only
+as digests. Access tokens last an hour and refresh tokens 90 days from their last
+use; a replayed code or replaced refresh token revokes the connection.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/.well-known/oauth-protected-resource`, also with `/mcp` | The MCP server and its authorization server |
+| GET | `/.well-known/oauth-authorization-server` | The endpoints below and what they support |
+| GET | `/oauth/authorize` | Checks the app, then redirects to the consent page `/connect/{id}`, or to `/connect/error?code=` |
+| POST | `/oauth/token` | Redeems a code or refresh token, form-encoded |
+| GET | `/api/oauth/requests/{id}` | Who is asking, for the consent page. Only the browser that started it: 403 elsewhere, 409 once answered, 410 after 10 minutes |
+| POST | `/api/oauth/requests/{id}/approve` | `{name, entity_id}`: connects the app to one Entity. At most 10 an hour |
+| POST | `/api/oauth/requests/{id}/deny` | Refuses it |

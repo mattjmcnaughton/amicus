@@ -20,6 +20,8 @@
   background: var(--bg);
   color: var(--ink);
   min-height: 100vh;
+  /* Keeps a child's top margin, such as the sign-in screen's, inside the frame. */
+  display: flow-root;
 }
 .am *,
 .am *::before,

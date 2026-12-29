@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { localActions } from "../../features/actions";
-import type { AgentKey, AgentSettings } from "../../features/api";
+import type { AgentSettings } from "../../features/api";
 import { OutsideAgents } from "../../features/settings/OutsideAgents";
 import { Settings } from "../../features/settings/Settings";
 import { Frame } from "../../ui";
-import { entities, members, people } from "../mocks/fixtures";
+import { agentKeys, entities, members, people } from "../mocks/fixtures";
 
 function Stateful(args: Omit<ComponentProps<typeof Settings>, "actions">) {
   const [list, setList] = useState(args.members);
@@ -40,27 +40,6 @@ type Story = StoryObj<typeof meta>;
 export const Owner: Story = {};
 /** A member sees no invite form and can only leave. */
 export const Member: Story = { args: { me: members[1].email } };
-
-const agentKeys: AgentKey[] = [
-  {
-    id: "k1",
-    name: "Amp on my laptop",
-    hint: "Q7xz",
-    kind: "key",
-    client_host: null,
-    created_at: "2026-12-20T15:00:00Z",
-    last_used_at: "2026-12-28T15:00:00Z",
-  },
-  {
-    id: "k2",
-    name: "Claude",
-    hint: "mN2p",
-    kind: "connection",
-    client_host: "claude.example.test",
-    created_at: "2026-12-21T15:00:00Z",
-    last_used_at: null,
-  },
-];
 
 function Agents({ isOwner }: { isOwner: boolean }) {
   const [settings, setSettings] = useState<AgentSettings>({

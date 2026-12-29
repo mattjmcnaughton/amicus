@@ -21,6 +21,7 @@ from amicus.models import (
     Entity,
     EntityMember,
     Expense,
+    OAuthRequest,
     Reimbursement,
     User,
 )
@@ -38,7 +39,15 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
     if settings.environment not in ("development", "test"):
         raise RuntimeError("The synthetic seed loads only in development or test")
     data = json.loads(path.read_text())
-    for model in (Reimbursement, Document, Expense, EntityMember, Entity, User):
+    for model in (
+        OAuthRequest,
+        Reimbursement,
+        Document,
+        Expense,
+        EntityMember,
+        Entity,
+        User,
+    ):
         await session.execute(delete(model))
     for u in data["users"]:
         session.add(User(id=seed_id(u["id"]), email=u["email"]))

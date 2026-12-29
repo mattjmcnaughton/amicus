@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
@@ -15,6 +16,13 @@ def mount_frontend(app: FastAPI) -> None:
     as static files. In development, the frontend dev server runs separately.
     """
     if FRONTEND_DIST.is_dir():
+        # The OAuth consent page is a client route that apps send the browser to.
+        @app.get("/connect/{rest:path}", include_in_schema=False)
+        async def connect_page(rest: str) -> FileResponse:
+            return FileResponse(
+                FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-store"}
+            )
+
         app.mount(
             "/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend"
         )

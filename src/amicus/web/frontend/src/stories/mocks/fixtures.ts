@@ -1,4 +1,5 @@
 // Synthetic data only. Every person, provider, insurer, amount and ID here is invented.
+import type { AgentKey, EntitySummary, OAuthRequest } from "../../features/api";
 import type { Conversation, Coverage, Plan, Provenance } from "../../features/chat/types";
 import type { Expense, Lifecycle, Member } from "../../features/domain";
 
@@ -480,4 +481,41 @@ export const askAcrossExpensesConversation: Conversation = {
       proposal: null,
     },
   ],
+};
+
+/** Outside agents' keys and connected apps (MCP). */
+export const agentKeys: AgentKey[] = [
+  {
+    id: "k1",
+    name: "Amp on my laptop",
+    hint: "Q7xz",
+    kind: "key",
+    client_host: null,
+    created_at: "2026-12-20T15:00:00Z",
+    last_used_at: "2026-12-28T15:00:00Z",
+  },
+  {
+    id: "k2",
+    name: "Claude",
+    hint: "mN2p",
+    kind: "connection",
+    client_host: "claude.example.test",
+    created_at: "2026-12-21T15:00:00Z",
+    last_used_at: null,
+  },
+];
+
+/** The Entities a signed-in User reaches, as /api/session lists them. */
+export const entitySummaries: EntitySummary[] = [
+  { id: "e1", name: "Example Household", role: "owner", people: ["Jordan", "Casey", "Robin"] },
+  { id: "e2", name: "Jordan's own", role: "owner", people: ["Jordan"] },
+];
+
+/** An app's request to connect through OAuth. */
+export const oauthRequest: OAuthRequest = {
+  client_name: "Claude",
+  client_host: "claude.example.test",
+  redirect_host: "claude.example.test",
+  loopback: false,
+  email: "jordan@example.test",
 };

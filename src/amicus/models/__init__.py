@@ -6,10 +6,12 @@ from typing import Any
 
 from sqlalchemy import (
     ARRAY,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -173,6 +175,59 @@ class AgentKey(Base):
     # The refresh token the last refresh replaced: seeing it again means a leak.
     previous_refresh_digest: Mapped[str | None] = mapped_column(String(64), unique=True)
     refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OAuthRequest(Base):
+    """One app's request to connect, bound to the browser that started it.
+
+    The browser holds the binding in a cookie; only its digest is stored, as is
+    the code's. ``user_id`` is the person who answered, ``entity_id`` the
+    Entity they let the app reach, and ``agent_key_id`` the connection its
+    code made.
+    """
+
+    __tablename__ = "oauth_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'denied')"
+            " AND (status = 'pending') = (user_id IS NULL)"
+            " AND (status = 'approved') = (code_digest IS NOT NULL)"
+            " AND (status = 'approved') = (entity_id IS NOT NULL)",
+            name="oauth_requests_status",
+        ),
+        Index("ix_oauth_requests_user_answered", "user_id", "answered_at"),
+        Index("ix_oauth_requests_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    client_id: Mapped[str] = mapped_column(Text)
+    client_name: Mapped[str] = mapped_column(String(60))
+    client_host: Mapped[str] = mapped_column(Text)
+    redirect_uri: Mapped[str] = mapped_column(Text)
+    # Every redirect URI the app lists is loopback: it runs on a computer.
+    loopback: Mapped[bool] = mapped_column(Boolean)
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    state: Mapped[str | None] = mapped_column(Text)
+    binding_digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), server_default="pending")
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    entity_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE")
+    )
+    name: Mapped[str | None] = mapped_column(String(64))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    code_digest: Mapped[str | None] = mapped_column(String(64), unique=True)
+    code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    code_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    agent_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_keys.id", ondelete="CASCADE")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class EntityMember(Base):

@@ -135,7 +135,7 @@ async def authenticate(
             )
         )
     ).first()
-    if found is None or not _allowed(config, found[1].email):
+    if found is None or not user_allowed(config, found[1].email):
         return None
     row, user = found
     entity = await repo.reachable_entity(session, user.id, row.entity_id)
@@ -148,13 +148,14 @@ async def authenticate(
     return row, user, entity
 
 
-def _allowed(config: Settings, email: str) -> bool:
+def user_allowed(config: Settings, email: str | None) -> bool:
     """On the allowlist; in development without sign-in, the dev User."""
     if config.email_allowed(email):
         return True
     return (
         config.environment == "development"
         and bool(config.dev_user_email)
+        and isinstance(email, str)
         and email.casefold() == config.dev_user_email.casefold()
     )
 
