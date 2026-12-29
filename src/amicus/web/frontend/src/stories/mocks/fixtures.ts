@@ -362,3 +362,80 @@ export const coverage: Coverage[] = [
     ],
   },
 ];
+
+/** A phone-camera photo of a receipt (JPEG) turned into a proposed new expense. */
+export const photoReceiptConversation: Conversation = {
+  id: "c-photo",
+  title: "Robin's pharmacy receipt",
+  messages: [
+    {
+      id: "m-photo-1",
+      role: "user",
+      text: "Receipt from the pharmacy for Robin, paid with the FSA card.",
+      document: { id: "doc-RX7K", type: "receipt", label: "receipt-RX7K", pages: 1 },
+      proposal: null,
+    },
+    {
+      id: "m-photo-2",
+      role: "assistant",
+      text: "This is a receipt from Example Parkway Pharmacy for Robin's prescription on Dec 18. The retail price was $64.20, insurance paid $46.20, and the $18.00 copay was paid by FSA card. Check the proposed expense before saving it.",
+      document: null,
+      proposal: {
+        id: "p-photo",
+        kind: "expense_new",
+        status: "proposed",
+        expense_id: null,
+        plan_id: null,
+        document_id: "doc-RX7K",
+        payload: {
+          date: "2026-12-18",
+          patient: "Robin",
+          provider: "Example Parkway Pharmacy",
+          type: "Prescription",
+          category: "rx_generic",
+          coverage: "covered",
+          network_status: "in",
+          billed_amount: 6420,
+          plan_paid: 4620,
+          patient_responsibility: 1800,
+          amount_paid: 1800,
+          payment_method: "fsa",
+        },
+        provenance: {
+          date: { ...prov(1, "12/18/2026 14:02"), document_id: "doc-RX7K" },
+          provider: { ...prov(1, "EXAMPLE PARKWAY PHARMACY"), document_id: "doc-RX7K" },
+          billed_amount: { ...prov(1, "Retail price $64.20"), document_id: "doc-RX7K" },
+          plan_paid: { ...prov(1, "Insurance paid $46.20"), document_id: "doc-RX7K" },
+          patient_responsibility: { ...prov(1, "Copay $18.00"), document_id: "doc-RX7K" },
+          amount_paid: {
+            ...prov(1, "FSA CARD ****0000 $18.00"),
+            confidence: 0.6,
+            document_id: "doc-RX7K",
+          },
+        },
+      },
+    },
+  ],
+};
+
+/** Target behavior: a question across every logged expense. Chat cannot answer this yet. */
+export const askAcrossExpensesConversation: Conversation = {
+  id: "c-ask",
+  title: "What can I still reimburse?",
+  messages: [
+    {
+      id: "m-ask-1",
+      role: "user",
+      text: "What did we spend on care this year, and what can I still reimburse from the HSA?",
+      document: null,
+      proposal: null,
+    },
+    {
+      id: "m-ask-2",
+      role: "assistant",
+      text: "Across 10 expenses this year you paid $1,484.50, and $412.00 has been reimbursed so far.\nStill reimbursable from the HSA: $713.30 over 5 expenses, led by Cobalt Vision Center ($212.30, Sep 22) and Lakeview Pediatric Dental ($186.00, Nov 18). Fernwood Physical Therapy has $115.00 left.\nHarborline Counseling ($180.00, Sep 03) is waiting for its EOB, and Sunrise Allergy Clinic ($80.00, Jun 02) has no receipt yet, so add one before you reimburse it.",
+      document: null,
+      proposal: null,
+    },
+  ],
+};

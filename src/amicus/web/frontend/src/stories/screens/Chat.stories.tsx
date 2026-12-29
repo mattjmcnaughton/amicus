@@ -4,7 +4,11 @@ import { localChatActions } from "../../features/actions";
 import { Chat } from "../../features/chat/Chat";
 import type { Conversation } from "../../features/chat/types";
 import { Frame } from "../../ui";
-import { conversations } from "../mocks/fixtures";
+import {
+  askAcrossExpensesConversation,
+  conversations,
+  photoReceiptConversation,
+} from "../mocks/fixtures";
 
 type Args = Omit<
   ComponentProps<typeof Chat>,
@@ -60,3 +64,14 @@ export const ProposalConfirmed: Story = {
 export const Empty: Story = { args: { conversations: [] } };
 /** The attach menu: documents and plans are live; email forwarding is coming soon. */
 export const AttachMenu: Story = { args: { attachOpen: true } };
+/** A phone-camera photo of a receipt (JPEG) read into a proposed new expense; confirm or edit it. */
+export const ExpenseFromPhoto: Story = {
+  args: { conversations: [photoReceiptConversation, ...conversations] },
+};
+/**
+ * Target behavior, not built yet: a question answered across every logged expense.
+ * Chat on main answers deductible and cost-estimate questions only.
+ */
+export const AskAcrossExpenses: Story = {
+  args: { conversations: [askAcrossExpensesConversation, ...conversations] },
+};
