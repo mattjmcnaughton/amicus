@@ -100,6 +100,25 @@ const visits: Visit[] = [
     ],
   },
   {
+    id: "visit-pt",
+    date: "Oct 21",
+    patient: "Casey",
+    summary: "Physical therapy, Fernwood Physical Therapy",
+    next: "Submit the claim by Apr 19, 2027 (claim filing limit); Fernwood is out of network.",
+    claims: [
+      {
+        provider: "Fernwood Physical Therapy",
+        kind: "Professional",
+        network: "Out-of-network",
+        claimNumber: "",
+        status: ["Not submitted", "miss"],
+        payment: ["Paid", "ok"],
+        paid: 18000,
+        lines: [],
+      },
+    ],
+  },
+  {
     id: "visit-derm",
     date: "Oct 02",
     patient: "Jordan",
@@ -136,8 +155,22 @@ const visitTotal = (v: Visit, k: keyof Omit<Line, "code" | "service">) =>
   sum(v.claims.map((c) => claimTotal(c, k)));
 const known = (c: Claim, n: number) => (c.lines.length ? money(n) : "Not known yet");
 
-function Rollup({ items }: { items: Visit[] }) {
+/** What each level is called. Matt chose to compare these before deciding. */
+interface Terms {
+  visit: string;
+  claim: string;
+  line: string;
+  claimNumber: string;
+}
+
+const PEOPLE = ["Jordan", "Casey", "Robin"];
+/** Per-person in-network deductible progress (synthetic), and the family total. */
+const DEDUCTIBLE = { individual: 150000, family: 300000 };
+
+function Rollup({ items, terms }: { items: Visit[]; terms: Terms }) {
   const [open, setOpen] = useState<Set<string>>(new Set(["visit-er"]));
+  const [person, setPerson] = useState("all");
+  const [query, setQuery] = useState("");
   const toggle = (id: string) =>
     setOpen((s) => {
       const next = new Set(s);
@@ -145,20 +178,71 @@ function Rollup({ items }: { items: Visit[] }) {
       else next.add(id);
       return next;
     });
+  const q = query.trim().toLowerCase();
+  const shown = items.filter(
+    (v) =>
+      (person === "all" || v.patient === person) &&
+      (!q ||
+        v.claims.some(
+          (c) => c.claimNumber.toLowerCase().includes(q) || c.provider.toLowerCase().includes(q),
+        )),
+  );
+  const applied = (p: string) =>
+    sum(items.filter((v) => v.patient === p).map((v) => visitTotal(v, "you")));
   return (
     <section>
       <h1>Log</h1>
       <p className="sub">
-        Proposed: each visit rolls up the claims its providers sent, and each claim its service
-        lines.
+        Proposed: {terms.visit.toLowerCase()} → {terms.claim.toLowerCase()} →{" "}
+        {terms.line.toLowerCase()}.
       </p>
+      <div className="summary">
+        {PEOPLE.map((p) => (
+          <button
+            key={p}
+            type="button"
+            className={person === p ? "on" : ""}
+            onClick={() => setPerson(person === p ? "all" : p)}
+          >
+            <div className="lbl">{p}</div>
+            <div className="big">{money(applied(p))}</div>
+            <div className="lbl">
+              you owe · deductible {money(Math.min(applied(p), DEDUCTIBLE.individual))} of{" "}
+              {money(DEDUCTIBLE.individual)}
+            </div>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={person === "all" ? "on" : ""}
+          onClick={() => setPerson("all")}
+        >
+          <div className="lbl">Family</div>
+          <div className="big">{money(sum(PEOPLE.map(applied)))}</div>
+          <div className="lbl">
+            you owe · deductible {money(Math.min(sum(PEOPLE.map(applied)), DEDUCTIBLE.family))} of{" "}
+            {money(DEDUCTIBLE.family)}
+          </div>
+        </button>
+      </div>
+      <div className="toolbar" style={{ marginBottom: 10 }}>
+        <input
+          aria-label={`Search by ${terms.claimNumber.toLowerCase()} or provider`}
+          placeholder={`Search ${terms.claimNumber.toLowerCase()} or provider`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          style={{ minWidth: 280 }}
+        />
+      </div>
       <div className="tablewrap">
         <table>
           <thead>
             <tr>
               <th>Date of service</th>
               <th>Patient</th>
-              <th>Visit, claim or service line</th>
+              <th>
+                {terms.visit}, {terms.claim.toLowerCase()} or {terms.line.toLowerCase()}
+              </th>
               <th className="num">Billed amount</th>
               <th className="num">Allowed amount</th>
               <th className="num">Plan paid</th>
@@ -168,9 +252,22 @@ function Rollup({ items }: { items: Visit[] }) {
             </tr>
           </thead>
           <tbody>
-            {items.map((v) => (
-              <VisitRows key={v.id} v={v} open={open.has(v.id)} onToggle={() => toggle(v.id)} />
+            {shown.map((v) => (
+              <VisitRows
+                key={v.id}
+                v={v}
+                terms={terms}
+                open={open.has(v.id) || !!q}
+                onToggle={() => toggle(v.id)}
+              />
             ))}
+            {shown.length === 0 && (
+              <tr>
+                <td colSpan={9} className="muted">
+                  Nothing matches.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -178,8 +275,19 @@ function Rollup({ items }: { items: Visit[] }) {
   );
 }
 
-function VisitRows({ v, open, onToggle }: { v: Visit; open: boolean; onToggle: () => void }) {
+function VisitRows({
+  v,
+  terms,
+  open,
+  onToggle,
+}: {
+  v: Visit;
+  terms: Terms;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const processed = v.claims.filter((c) => c.status[0] === "Processed").length;
+  const plural = (n: number) => `${n} ${terms.claim.toLowerCase()}${n === 1 ? "" : "s"}`;
   return (
     <>
       <tr
@@ -201,7 +309,7 @@ function VisitRows({ v, open, onToggle }: { v: Visit; open: boolean; onToggle: (
         <td className="wrap">
           {v.summary}
           <div className="lbl">
-            {v.claims.length} claim{v.claims.length === 1 ? "" : "s"} · {v.next}
+            {plural(v.claims.length)} · {v.next}
           </div>
         </td>
         <td className="num">{money(visitTotal(v, "billed"))}</td>
@@ -215,12 +323,32 @@ function VisitRows({ v, open, onToggle }: { v: Visit; open: boolean; onToggle: (
           </Chip>
         </td>
       </tr>
-      {open && v.claims.map((c) => <ClaimRows key={c.provider} c={c} />)}
+      {open && v.claims.map((c) => <ClaimRows key={c.provider} c={c} terms={terms} />)}
     </>
   );
 }
 
-function ClaimRows({ c }: { c: Claim }) {
+function ClaimNumber({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  if (!value) return <span className="muted">{label}: add from the EOB</span>;
+  return (
+    <span>
+      {label}: <code style={{ fontWeight: 600 }}>{value}</code>{" "}
+      <button
+        type="button"
+        className="linkish"
+        onClick={async () => {
+          await navigator.clipboard?.writeText(value);
+          setCopied(true);
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </span>
+  );
+}
+
+function ClaimRows({ c, terms }: { c: Claim; terms: Terms }) {
   return (
     <>
       <tr>
@@ -229,8 +357,10 @@ function ClaimRows({ c }: { c: Claim }) {
         <td className="wrap" style={{ paddingLeft: 24 }}>
           {c.provider}
           <div className="lbl">
-            {c.kind} claim · {c.network}
-            {c.claimNumber ? ` · ${c.claimNumber}` : ""}
+            {c.kind} {terms.claim.toLowerCase()} · {c.network}
+          </div>
+          <div className="lbl">
+            <ClaimNumber value={c.claimNumber} label={terms.claimNumber} />
           </div>
         </td>
         <td className="num">{known(c, claimTotal(c, "billed"))}</td>
@@ -274,8 +404,35 @@ const meta = {
       </Frame>
     ),
   ],
-  args: { items: visits },
+  args: {
+    items: visits,
+    terms: { visit: "Visit", claim: "Claim", line: "Service", claimNumber: "Claim number" },
+  },
 } satisfies Meta<typeof Rollup>;
 export default meta;
+type Story = StoryObj<typeof meta>;
 
-export const VisitsClaimsAndServiceLines: StoryObj<typeof meta> = {};
+/** Recommended: the words on an EOB and in the insurer's portal. */
+export const VisitClaimService: Story = {};
+/** The clinical and X12 words: accurate, but the insurer's portal rarely says "encounter". */
+export const EncounterClaimLineItem: Story = {
+  args: {
+    terms: {
+      visit: "Encounter",
+      claim: "Claim",
+      line: "Line item",
+      claimNumber: "Claim number",
+    },
+  },
+};
+/** Plain words: friendly, but "bill" blurs a provider's statement with the claim to the plan. */
+export const AppointmentBillCharge: Story = {
+  args: {
+    terms: {
+      visit: "Appointment",
+      claim: "Bill",
+      line: "Charge",
+      claimNumber: "Claim number",
+    },
+  },
+};
