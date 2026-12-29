@@ -1,0 +1,55 @@
+/*
+ * Design tokens, matching docs/product/design.md (Tokens). tailwind.config.ts maps
+ * each one to utilities. Every colour is light-dark(day, night) and resolves where
+ * it is used, so the nearest .kit element's color-scheme picks the theme: the
+ * system's unless data-theme says light or dark.
+ */
+:root {
+  --color-ground: light-dark(#f6f5f1, #121715);
+  --color-ground-deep: light-dark(#eceae3, #252d29);
+  --color-card: light-dark(#ffffff, #1a211e);
+  --color-ink: light-dark(#1d2321, #e7ece8);
+  --color-muted: light-dark(#535d59, #bcc5bf);
+  --color-faint: light-dark(#66706c, #a8b2ac);
+  --color-line: light-dark(#e3e1da, #2a322e);
+  --color-line-strong: light-dark(#c6c5bc, #3c4641);
+  /* The boundary of anything typed into: 3:1 against the ground and a card. */
+  --color-edge: light-dark(#868b83, #6e7872);
+  /* The one accent: act, and settled in your favour. */
+  --color-pine: light-dark(#1f6f5c, #2a7f69);
+  --color-pine-strong: light-dark(#17574a, #8fd9bd);
+  --color-pine-soft: light-dark(#e3f1ec, #19302a);
+  --color-on-pine: #ffffff;
+  /* Waiting on someone else, or due soon. */
+  --color-honey: light-dark(#855000, #e2b464);
+  --color-honey-soft: light-dark(#fbf0dc, #2c2414);
+  /* Money at risk, something Amicus failed to do, and deleting. */
+  --color-danger: light-dark(#a23a2a, #f08a80);
+  --color-danger-soft: light-dark(#f8e3df, #2e1917);
+  /* For your information; nothing to do. */
+  --color-sky: light-dark(#2c5d9e, #8fbbe2);
+  --color-sky-soft: light-dark(#e4ecf7, #18242f);
+  /* The assistant: what it proposes and has not been confirmed. */
+  --color-plum: light-dark(#5f4b9b, #bcaaec);
+  --color-plum-soft: light-dark(#efe9f8, #262039);
+  /* Does not apply. */
+  --color-stone-soft: light-dark(#ecebe5, #222826);
+  --color-scrim: light-dark(rgb(29 35 33 / 0.42), rgb(0 0 0 / 0.55));
+
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  /* A card is a hairline on the ground, no lift; only sheets, menus and the dock float. */
+  --shadow-soft: 0 0 0 1px var(--color-line);
+  --shadow-dock: 0 0 0 1px var(--color-line), 0 12px 32px -12px
+    light-dark(rgb(29 35 33 / 0.28), rgb(0 0 0 / 0.7));
+  --shadow-pop: 0 0 0 1px var(--color-line), 0 18px 48px -14px
+    light-dark(rgb(29 35 33 / 0.35), rgb(0 0 0 / 0.75));
+  --shadow-sheet: 0 -10px 40px -10px light-dark(rgb(29 35 33 / 0.35), rgb(0 0 0 / 0.8));
+
+  /* Motion: quick and settled, never bouncy. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), 0.25rem);
+}

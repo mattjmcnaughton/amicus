@@ -1,0 +1,110 @@
+/*
+ * What the kit needs beyond Tailwind utilities: the typeface, the root's ground
+ * and type, the focus ring, and a sheet's motion. Everything sits under .kit, so
+ * screens still on ui/amicus.css are untouched until they move over.
+ */
+@import "./tokens.css";
+
+/* Figtree, the face Accanto and Koach use, under the SIL OFL (fonts/OFL.txt). */
+@font-face {
+  font-family: "Figtree";
+  src: url("./fonts/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.kit {
+  color-scheme: light dark;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+.kit[data-theme="light"] {
+  color-scheme: light;
+}
+.kit[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+.kit :focus-visible {
+  outline: 2px solid var(--color-pine);
+  outline-offset: 2px;
+}
+.kit input:focus-visible,
+.kit select:focus-visible,
+.kit textarea:focus-visible {
+  outline-offset: 0;
+}
+
+/* A control drawn smaller than 44 points still answers a 44-point tap. */
+.kit .tap-44 {
+  position: relative;
+}
+.kit .tap-44::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  transform: translate(-50%, -50%);
+}
+
+/* A sheet rises from the bottom on a phone and settles in place from md up;
+ * its scrim fades in under it. */
+.kit dialog.kit-sheet[open] {
+  animation: kit-sheet-rise 0.26s var(--ease-out);
+}
+.kit dialog.kit-sheet::backdrop {
+  background: var(--color-scrim);
+  animation: kit-scrim-in 0.2s ease-out;
+}
+@media (min-width: 768px) {
+  .kit dialog.kit-sheet[open] {
+    animation-name: kit-sheet-pop;
+  }
+}
+@keyframes kit-sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes kit-sheet-pop {
+  from {
+    transform: translateY(0.5rem);
+    opacity: 0;
+  }
+}
+@keyframes kit-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.kit .kit-skeleton {
+  animation: kit-pulse 1.4s ease-in-out infinite;
+}
+@keyframes kit-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit *,
+  .kit *::before,
+  .kit *::after,
+  .kit ::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
