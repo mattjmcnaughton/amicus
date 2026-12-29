@@ -150,3 +150,23 @@ def test_a_recorded_denial_puts_the_claim_on_hold_until_appealed(client):
     cleared = client.delete(f"{EXPENSES}/{sunrise}/claim").json()
     assert cleared["claim"] is None
     assert cleared["lifecycle"]["reimbursement"] == "missing_document"
+
+
+def test_renaming_a_person_follows_their_expenses_and_removing_needs_none(client):
+    people = f"/api/entities/{HOUSEHOLD}/people"
+    assert client.post(people, json={"name": "robin"}).status_code == 409
+    assert client.post(people, json={"name": "Sam"}).json() == [
+        "Jordan",
+        "Casey",
+        "Robin",
+        "Sam",
+    ]
+    renamed = client.put(f"{people}/Robin", json={"name": "Robin Example"})
+    assert renamed.json() == ["Jordan", "Casey", "Robin Example", "Sam"]
+    patients = {v["patient"] for v in client.get(EXPENSES).json()}
+    assert "Robin" not in patients and "Robin Example" in patients
+
+    in_use = client.delete(f"{people}/Robin Example")
+    assert in_use.status_code == 409
+    assert client.delete(f"{people}/Sam").json() == ["Jordan", "Casey", "Robin Example"]
+    assert client.delete(f"{people}/Nobody").status_code == 404

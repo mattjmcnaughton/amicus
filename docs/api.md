@@ -25,6 +25,8 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | POST | `/api/entities/{id}/expenses/{expense_id}/reimbursements` | `{date, source: hsa\|fsa\|insurance, amount, pending}`; 422 `reimbursement_exceeds_paid` or `paid_from_account` |
 | DELETE | `/api/entities/{id}/expenses/{expense_id}/reimbursements/{rid}` | Remove a reimbursement |
 | PUT, DELETE | `/api/entities/{id}/expenses/{expense_id}/claim` | Record or remove the claim (`status`, `claim_number`, `filed_by`, dates, `denial_reason`); each expense also returns `lifecycle` with its claim, payment and reimbursement status and next step |
+| POST | `/api/entities/{id}/people` | `{name}`: add a patient (409 `person_exists`, case-insensitive) |
+| PUT, DELETE | `/api/entities/{id}/people/{name}` | Rename everywhere (expenses and plan coverage), or remove a patient no expense or plan names (409 `person_in_use`) |
 | GET, POST | `/api/entities/{id}/members` | List; the owner adds a member by email (403 for members) |
 | DELETE | `/api/entities/{id}/members/{user_id}` | The owner removes a member, or a member leaves |
 | GET, PUT, DELETE | `/api/model-key` | The User's own OpenRouter key: PUT `{key}` checks it with OpenRouter and stores it encrypted; responses carry only its last four characters (`hint`) |

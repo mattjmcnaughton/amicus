@@ -94,7 +94,7 @@ export function Settings({
           )}
           {error && <p className="err">{error}</p>}
           <h2 style={{ marginTop: 16 }}>Patients</h2>
-          <p className="muted">{people.join(" · ")}</p>
+          <People people={people} actions={actions} />
           <h2 style={{ marginTop: 16 }}>Coverage</h2>
           {plans.length === 0 ? (
             <p className="muted">
@@ -186,5 +186,106 @@ export function Settings({
           </div>
         ))}
     </section>
+  );
+}
+
+/** The people expenses are for: names on the Entity, not logins. */
+function People({ people, actions }: { people: string[]; actions: Actions }) {
+  const [adding, setAdding] = useState("");
+  const [editing, setEditing] = useState<string>();
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const run = async (write: () => Promise<void>, done: () => void) => {
+    setError("");
+    try {
+      await write();
+      done();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    }
+  };
+  const taken = (n: string) => people.some((p) => p.toLowerCase() === n.trim().toLowerCase());
+
+  return (
+    <>
+      <ul className="clean">
+        {people.map((p) =>
+          editing === p ? (
+            <li key={p}>
+              <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+              <span className="toolbar">
+                <button type="button" className="btn ghost" onClick={() => setEditing(undefined)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!name.trim() || (name.trim() !== p && taken(name))}
+                  onClick={() =>
+                    run(
+                      () => actions.renamePerson(p, name.trim()),
+                      () => setEditing(undefined),
+                    )
+                  }
+                >
+                  Save
+                </button>
+              </span>
+            </li>
+          ) : (
+            <li key={p}>
+              <span>{p}</span>
+              <span className="toolbar">
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => {
+                    setEditing(p);
+                    setName(p);
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() =>
+                    run(
+                      () => actions.removePerson(p),
+                      () => {},
+                    )
+                  }
+                >
+                  Remove
+                </button>
+              </span>
+            </li>
+          ),
+        )}
+      </ul>
+      <div className="toolbar" style={{ marginTop: 8 }}>
+        <input
+          aria-label="New patient"
+          placeholder="Add a patient"
+          value={adding}
+          onChange={(e) => setAdding(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn ghost"
+          disabled={!adding.trim() || taken(adding)}
+          onClick={() =>
+            run(
+              () => actions.addPerson(adding.trim()),
+              () => setAdding(""),
+            )
+          }
+        >
+          Add patient
+        </button>
+      </div>
+      <p className="muted">Renaming changes the name on every expense and plan.</p>
+      {error && <p className="err">{error}</p>}
+    </>
   );
 }

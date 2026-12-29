@@ -268,6 +268,10 @@ export function apiActions(entityId: string, changed: () => Promise<unknown>): A
             }),
           )
         : write(`/expenses/${expenseId}/claim`, "DELETE"),
+    addPerson: (name) => write("/people", "POST", JSON.stringify({ name })),
+    renamePerson: (name, to) =>
+      write(`/people/${encodeURIComponent(name)}`, "PUT", JSON.stringify({ name: to })),
+    removePerson: (name) => write(`/people/${encodeURIComponent(name)}`, "DELETE"),
     addMember: (email) => write("/members", "POST", JSON.stringify({ email })),
     removeMember: (userId) => write(`/members/${userId}`, "DELETE"),
   };

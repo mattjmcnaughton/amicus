@@ -101,6 +101,31 @@ async def clear_claim(
     return await ledger.clear_claim(session, user, entity_id, expense_id)
 
 
+@router.post(ENTITY + "/people", status_code=201)
+async def add_person(
+    entity_id: uuid.UUID, body: dtos.PersonIn, session: Session, user: CurrentUser
+) -> list[str]:
+    return await ledger.add_person(session, user, entity_id, body.name)
+
+
+@router.put(ENTITY + "/people/{name}")
+async def rename_person(
+    entity_id: uuid.UUID,
+    name: str,
+    body: dtos.PersonIn,
+    session: Session,
+    user: CurrentUser,
+) -> list[str]:
+    return await ledger.rename_person(session, user, entity_id, name, body.name)
+
+
+@router.delete(ENTITY + "/people/{name}")
+async def remove_person(
+    entity_id: uuid.UUID, name: str, session: Session, user: CurrentUser
+) -> list[str]:
+    return await ledger.remove_person(session, user, entity_id, name)
+
+
 @router.get(ENTITY + "/members")
 async def list_members(
     entity_id: uuid.UUID, session: Session, user: CurrentUser

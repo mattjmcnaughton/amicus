@@ -7,7 +7,15 @@ import { entities, members, people } from "../mocks/fixtures";
 
 function Stateful(args: Omit<ComponentProps<typeof Settings>, "actions">) {
   const [list, setList] = useState(args.members);
-  return <Settings {...args} members={list} actions={localActions(() => {}, setList)} />;
+  const [names, setNames] = useState(args.people);
+  return (
+    <Settings
+      {...args}
+      members={list}
+      people={names}
+      actions={localActions(() => {}, setList, setNames)}
+    />
+  );
 }
 
 const meta = {

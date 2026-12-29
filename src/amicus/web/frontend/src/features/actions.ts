@@ -9,6 +9,9 @@ export interface Actions {
   addReimbursement(expenseId: string, r: Omit<Reimbursement, "id">): Promise<void>;
   /** Records or updates the expense's claim; null removes it. */
   setClaim(expenseId: string, claim: Claim | null): Promise<void>;
+  addPerson(name: string): Promise<void>;
+  renamePerson(name: string, to: string): Promise<void>;
+  removePerson(name: string): Promise<void>;
   addMember(email: string): Promise<void>;
   removeMember(userId: string): Promise<void>;
 }
@@ -31,6 +34,7 @@ const UNKNOWN_STAGE: Lifecycle = {
 export function localActions(
   setExpenses: (f: (vs: Expense[]) => Expense[]) => void,
   setMembers: (f: (ms: Member[]) => Member[]) => void = () => {},
+  setPeople: (f: (ps: string[]) => string[]) => void = () => {},
 ): Actions {
   return {
     async addExpense(v) {
@@ -65,6 +69,16 @@ export function localActions(
       setExpenses((vs) =>
         vs.map((x) => (x.id === expenseId ? { ...x, claim, lifecycle: UNKNOWN_STAGE } : x)),
       );
+    },
+    async addPerson(name) {
+      setPeople((ps) => [...ps, name]);
+    },
+    async renamePerson(name, to) {
+      setPeople((ps) => ps.map((p) => (p === name ? to : p)));
+      setExpenses((vs) => vs.map((x) => (x.patient === name ? { ...x, patient: to } : x)));
+    },
+    async removePerson(name) {
+      setPeople((ps) => ps.filter((p) => p !== name));
     },
     async addMember(email) {
       setMembers((ms) => [...ms, { userId: newId("u"), email, role: "member" }]);

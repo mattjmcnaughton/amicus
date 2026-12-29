@@ -4,13 +4,22 @@ import datetime as dt
 import uuid
 from typing import Literal, cast
 
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus import dtos
-from amicus.models import Claim, Entity, EntityMember, Expense, Reimbursement, User
+from amicus.models import (
+    Claim,
+    Entity,
+    EntityMember,
+    Expense,
+    Plan,
+    Reimbursement,
+    User,
+)
 from amicus.repositories import ledger as repo
 from amicus.services import lifecycle, plans
-from amicus.services.errors import ForbiddenError, NotFoundError
+from amicus.services.errors import ForbiddenError, NotFoundError, RejectionError
 from amicus.services.rules import check_reimbursement, check_visit_amounts
 
 
@@ -204,6 +213,73 @@ async def clear_claim(
     expense.claim = None
     await session.commit()
     return await _out(session, expense)
+
+
+def _person_taken(entity: Entity, name: str) -> None:
+    if name.casefold() in (p.casefold() for p in entity.people):
+        raise RejectionError(
+            "person_exists", "This Entity already has a person with that name.", 409
+        )
+
+
+async def add_person(
+    session: AsyncSession, user: User, entity_id: uuid.UUID, name: str
+) -> list[str]:
+    entity = await entity_for(session, user, entity_id)
+    name = name.strip()
+    _person_taken(entity, name)
+    entity.people = [*entity.people, name]
+    await session.commit()
+    return entity.people
+
+
+async def rename_person(
+    session: AsyncSession, user: User, entity_id: uuid.UUID, old: str, new: str
+) -> list[str]:
+    """Renames the person everywhere: the Entity, its expenses and its plans."""
+    entity = await entity_for(session, user, entity_id)
+    new = new.strip()
+    if old not in entity.people:
+        raise NotFoundError()
+    if new != old:
+        _person_taken(entity, new)
+    entity.people = [new if p == old else p for p in entity.people]
+    await session.execute(
+        update(Expense)
+        .where(Expense.entity_id == entity.id, Expense.patient == old)
+        .values(patient=new)
+    )
+    for plan in await session.scalars(select(Plan).where(Plan.entity_id == entity.id)):
+        if old in plan.covered_members:
+            plan.covered_members = [
+                new if p == old else p for p in plan.covered_members
+            ]
+    await session.commit()
+    return entity.people
+
+
+async def remove_person(
+    session: AsyncSession, user: User, entity_id: uuid.UUID, name: str
+) -> list[str]:
+    """Removes a person no expense or plan names; rename instead to keep records."""
+    entity = await entity_for(session, user, entity_id)
+    if name not in entity.people:
+        raise NotFoundError()
+    used = await session.scalar(
+        select(Expense.id).where(
+            Expense.entity_id == entity.id, Expense.patient == name
+        )
+    )
+    plans_of = await session.scalars(select(Plan).where(Plan.entity_id == entity.id))
+    if used or any(name in p.covered_members for p in plans_of):
+        raise RejectionError(
+            "person_in_use",
+            "Expenses or plans name this person. Rename them instead.",
+            409,
+        )
+    entity.people = [p for p in entity.people if p != name]
+    await session.commit()
+    return entity.people
 
 
 async def list_members(

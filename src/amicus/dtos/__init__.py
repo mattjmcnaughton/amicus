@@ -138,6 +138,12 @@ class SessionOut(BaseModel):
     csrf_token: str | None = None
 
 
+class PersonIn(BaseModel):
+    """A patient on the Entity: a name, not a login."""
+
+    name: str = Field(min_length=1, max_length=100, pattern=r"\S")
+
+
 class MemberIn(BaseModel):
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=320)
 
