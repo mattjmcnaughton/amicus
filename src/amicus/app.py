@@ -9,10 +9,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from amicus.auth import check_dev_identity
+from amicus.auth import check_dev_identity, check_sign_in
 from amicus.config import settings
 from amicus.logging import configure_logging
-from amicus.routers import chat, health, ledger
+from amicus.routers import auth, chat, health, ledger
 from amicus.services import llm
 from amicus.services.errors import RejectionError
 from amicus.web.serve import mount_frontend
@@ -34,6 +34,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     check_dev_identity(settings)
+    check_sign_in(settings)
     llm.check_startup()
     app = FastAPI(
         title="amicus",
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(ledger.router)
     app.include_router(chat.router)
 

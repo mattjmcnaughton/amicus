@@ -573,3 +573,21 @@
   padding: 8px 12px;
   margin: 8px 0;
 }
+
+.am main.sign-in {
+  max-width: 440px;
+  margin: 14vh auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.sign-in .err,
+.sign-in .sub {
+  margin: 0;
+}
+.banner .linkish {
+  color: inherit;
+  margin-left: 12px;
+}

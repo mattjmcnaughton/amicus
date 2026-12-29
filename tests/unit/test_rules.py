@@ -45,3 +45,27 @@ def test_dev_identity_only_in_development():
         check_dev_identity(
             Settings(environment="production", dev_user_email="a@example.test")
         )
+
+
+def test_production_refuses_to_start_without_sign_in():
+    from amicus.auth import check_sign_in
+
+    ready = dict(
+        environment="production",
+        browser_origin="https://amicus.example.test",
+        browser_csrf_secret="x" * 32,
+        oidc_issuer="https://issuer.example.test/",
+        oidc_client_id="client",
+        oidc_allowed_emails=["jordan@example.test"],
+    )
+    check_sign_in(Settings(**ready))
+    check_sign_in(Settings(environment="development"))
+    for missing in ("oidc_issuer", "oidc_allowed_emails", "browser_csrf_secret"):
+        with pytest.raises(RuntimeError):
+            check_sign_in(
+                Settings(**{**ready, missing: Settings().model_dump()[missing]})
+            )
+    with pytest.raises(RuntimeError):
+        check_sign_in(
+            Settings(**{**ready, "browser_origin": "http://amicus.example.test"})
+        )

@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -19,9 +19,19 @@ class Settings(BaseSettings):
 
     # Production unless set otherwise, so dev-only shortcuts stay off by default.
     environment: Literal["development", "test", "production"] = "production"
-    # Real sign-in is deferred. In development every request acts as this
-    # synthetic User; the app refuses to start with it outside development.
+    # In development without sign-in, every request acts as this synthetic
+    # User; the app refuses to start with it outside development.
     dev_user_email: str = ""
+
+    # Sign-in: OIDC (Auth0) code flow with PKCE. Only a verified email on the
+    # allowlist gets a session. BROWSER_ORIGIN is the app's public origin.
+    browser_origin: str = ""
+    browser_csrf_secret: SecretStr = SecretStr("")
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: SecretStr = SecretStr("")
+    oidc_allowed_emails: list[str] = []
+    session_hours: int = 24 * 30
 
     # "stub" is the deterministic test model: nothing leaves Amicus. Anything
     # else is an OpenRouter model id, called on the User's own key and routed
@@ -38,6 +48,22 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 10 * 1024 * 1024
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
+    @field_validator("oidc_allowed_emails")
+    @classmethod
+    def _normalize_emails(cls, emails: list[str]) -> list[str]:
+        return [email.strip().casefold() for email in emails if email.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    def email_allowed(self, email: object) -> bool:
+        """Whether `email` is on the allowlist. Email case never matters."""
+        return (
+            isinstance(email, str)
+            and email.strip().casefold() in self.oidc_allowed_emails
+        )
 
 
 settings = Settings()

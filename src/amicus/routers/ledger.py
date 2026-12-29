@@ -2,11 +2,12 @@
 
 import uuid
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 
 from amicus import dtos
-from amicus.auth import CurrentUser, Session
-from amicus.services import ledger
+from amicus.auth import CurrentUser, Session, session_token
+from amicus.config import settings
+from amicus.services import auth, ledger
 
 router = APIRouter(prefix="/api", tags=["ledger"])
 ENTITY = "/entities/{entity_id}"
@@ -14,8 +15,15 @@ EXPENSE = ENTITY + "/expenses/{expense_id}"
 
 
 @router.get("/session")
-async def get_session_info(session: Session, user: CurrentUser) -> dtos.SessionOut:
-    return await ledger.session_for(session, user)
+async def get_session_info(
+    request: Request, response: Response, session: Session, user: CurrentUser
+) -> dtos.SessionOut:
+    response.headers["Cache-Control"] = "no-store"
+    out = await ledger.session_for(session, user)
+    token = session_token(request)
+    if token:
+        out.csrf_token = auth.csrf_token(token, settings)
+    return out
 
 
 @router.get(ENTITY + "/expenses")

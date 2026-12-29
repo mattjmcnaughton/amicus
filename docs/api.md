@@ -4,19 +4,27 @@ Amounts are integer cents. `plan_paid: null` means not known yet, never zero. Fi
 [the glossary](glossary.md): CMS uniform glossary, EOB and IRS terms.
 Errors are `{code, message}` with fixed text; they never echo submitted values.
 
-Real sign-in is deferred. With `ENVIRONMENT=development` and `DEV_USER_EMAIL` set,
-every request acts as that seeded synthetic User; any other environment answers
-`401 not_signed_in`, and the app refuses to start with `DEV_USER_EMAIL` outside
-development.
+Sign-in is OIDC (Auth0) with PKCE. Only a verified email on `OIDC_ALLOWED_EMAILS`
+gets a session; the cookie holds a random token and the database only its digest.
+Writes from a signed-in browser need `Origin` equal to `BROWSER_ORIGIN` and the
+`X-CSRF-Token` from `/api/session`, or answer 403. A User's first sign-in claims a
+User added by email who never signed in; a new User gets one Entity of their own.
+With `ENVIRONMENT=development` and `DEV_USER_EMAIL` set, requests without a session
+act as that seeded synthetic User. Everything except health and sign-in answers
+`401 not_signed_in` without a session (a test walks every operation). Production
+refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/healthz`, `/readyz` | Liveness; readiness checks the database |
-| GET | `/api/session` | The User's email and reachable Entities with role and people |
+| GET | `/api/auth/login`, `/api/auth/callback` | Start sign-in, and the issuer's redirect back |
+| POST | `/api/auth/logout` | End the browser session |
+| GET | `/api/session` | The User's email, reachable Entities with role and people, and `csrf_token` |
 | GET, POST | `/api/entities/{id}/expenses` | List (newest first) or create an expense |
 | PUT, DELETE | `/api/entities/{id}/expenses/{expense_id}` | Edit or delete; an edit may not drop `amount_paid` below what is reimbursed |
 | POST | `/api/entities/{id}/expenses/{expense_id}/reimbursements` | `{date, source: hsa\|fsa\|insurance, amount, pending}`; 422 `reimbursement_exceeds_paid` or `paid_from_account` |
 | DELETE | `/api/entities/{id}/expenses/{expense_id}/reimbursements/{rid}` | Remove a reimbursement |
+| PUT, DELETE | `/api/entities/{id}/expenses/{expense_id}/claim` | Record or remove the claim (`status`, `claim_number`, `filed_by`, dates, `denial_reason`); each expense also returns `lifecycle` with its claim, payment and reimbursement status and next step |
 | GET, POST | `/api/entities/{id}/members` | List; the owner adds a member by email (403 for members) |
 | DELETE | `/api/entities/{id}/members/{user_id}` | The owner removes a member, or a member leaves |
 | GET, PUT, DELETE | `/api/model-key` | The User's own OpenRouter key: PUT `{key}` checks it with OpenRouter and stores it encrypted; responses carry only its last four characters (`hint`) |

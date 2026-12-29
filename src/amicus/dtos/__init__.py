@@ -133,6 +133,9 @@ class EntityOut(BaseModel):
 class SessionOut(BaseModel):
     email: str
     entities: list[EntityOut]
+    # Writes from a signed-in browser send this as X-CSRF-Token. None for the
+    # development identity, which has no session cookie.
+    csrf_token: str | None = None
 
 
 class MemberIn(BaseModel):

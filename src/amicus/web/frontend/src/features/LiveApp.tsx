@@ -14,6 +14,7 @@ import {
   getModelKey,
   getPlans,
   getSession,
+  signOut,
   getExpenses,
   removeModelKey,
   saveModelKey,
@@ -52,15 +53,26 @@ export function LiveApp() {
 
   if (session.isError) {
     const signedOut = session.error instanceof ApiError && session.error.status === 401;
+    const refused = new URLSearchParams(window.location.search).has("refused");
     return (
       <Frame>
-        <main>
+        <main className="sign-in">
           <h1>Amicus</h1>
-          <p className="sub">
-            {signedOut
-              ? "Not signed in. Sign-in comes in a later slice; in development, set DEV_USER_EMAIL."
-              : "Amicus could not be reached. Try again."}
-          </p>
+          {signedOut ? (
+            <>
+              <p className="sub">Track health expenses, claims and reimbursements.</p>
+              {refused && (
+                <p className="err">
+                  That account isn't allowed to use Amicus. Sign in with an allowed, verified email.
+                </p>
+              )}
+              <a className="btn" href="/api/auth/login">
+                Sign in
+              </a>
+            </>
+          ) : (
+            <p className="sub">Amicus could not be reached. Try again.</p>
+          )}
         </main>
       </Frame>
     );
@@ -92,7 +104,11 @@ export function LiveApp() {
   return (
     <Frame>
       <Header
-        banner={`Development build · synthetic data only · acting as ${session.data.email}`}
+        banner={
+          session.data.csrf_token
+            ? `Signed in as ${session.data.email}`
+            : `Development build · synthetic data only · acting as ${session.data.email}`
+        }
         entities={entities}
         entity={id}
         onEntity={(e) => {
@@ -101,7 +117,20 @@ export function LiveApp() {
         }}
         screen={screen}
         onScreen={setScreen}
-      />
+      >
+        {session.data.csrf_token && (
+          <button
+            type="button"
+            className="linkish"
+            onClick={async () => {
+              await signOut();
+              window.location.assign("/");
+            }}
+          >
+            Sign out
+          </button>
+        )}
+      </Header>
       <main>
         {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
         {screen === "chat" && (

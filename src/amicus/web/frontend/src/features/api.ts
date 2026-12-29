@@ -32,7 +32,11 @@ export interface EntitySummary {
 export interface SessionInfo {
   email: string;
   entities: EntitySummary[];
+  /** Sent as X-CSRF-Token on writes; null for the development identity. */
+  csrf_token: string | null;
 }
+
+let csrfToken: string | null = null;
 
 /** A refused request. `message` is the server's fixed text, safe to show. */
 export class ApiError extends Error {
@@ -45,11 +49,10 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const json = typeof init?.body === "string";
-  const res = await fetch(path, {
-    ...init,
-    headers: json ? { "Content-Type": "application/json" } : undefined,
-  });
+  const headers: Record<string, string> = {};
+  if (typeof init?.body === "string") headers["Content-Type"] = "application/json";
+  if (init?.method && init.method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const res = await fetch(path, { ...init, credentials: "same-origin", headers });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new ApiError(res.status, body.message ?? "Something went wrong. Try again.");
@@ -153,7 +156,14 @@ const fromExpense = (v: ExpenseInput) =>
     note: v.note ?? "",
   });
 
-export const getSession = () => call<SessionInfo>("/api/session");
+export const getSession = async () => {
+  const session = await call<SessionInfo>("/api/session");
+  csrfToken = session.csrf_token;
+  return session;
+};
+
+/** Ends the browser session; the page then shows the sign-in screen. */
+export const signOut = () => call("/api/auth/logout", { method: "POST" });
 
 export const getExpenses = async (entityId: string) =>
   (await call<ApiExpense[]>(`/api/entities/${entityId}/expenses`)).map(toExpense);
