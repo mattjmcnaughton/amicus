@@ -62,6 +62,17 @@ def test_an_eob_updates_the_logged_visit_only_once_confirmed(client):
     assert (after["patient_responsibility"], after["amount_paid"]) == (9000, 18000)
     assert sorted(d["type"] for d in after["documents"]) == ["eob", "receipt"]
     assert [r["amount"] for r in after["reimbursements"]] == [9000]
+    # The EOB means the plan processed the claim; the plan's check to Casey
+    # brings the $180.00 paid down to the $90.00 owed.
+    assert after["claim"]["status"] == "processed"
+    assert after["claim"]["claim_number"] == "SYN-CLM-55021"
+    stage = after["lifecycle"]
+    assert (stage["claim"], stage["payment"], stage["owed"]) == (
+        "processed",
+        "paid",
+        9000,
+    )
+    assert stage["reimbursement"] == "submitted"
 
     again = client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
     assert again.status_code == 409

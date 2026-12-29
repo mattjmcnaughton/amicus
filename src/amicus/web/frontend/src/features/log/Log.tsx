@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Chip, Soon, StatusChip } from "../../ui";
+import { Chip, Soon } from "../../ui";
 import type { Actions } from "../actions";
 import type { Coverage } from "../chat/types";
 import { CoverageCards } from "../plans/CoverageCards";
 import {
+  CLAIM_LABELS,
+  type Claim,
   type Filter,
   type CoverageKind,
   type NetworkStatus,
@@ -11,14 +13,14 @@ import {
   type ReimbursementSource,
   type Expense,
   type ExpenseInput,
+  REIMBURSEMENT_LABELS,
   SOURCE_LABELS,
   matches,
   money,
   parseMoney,
-  reimbursed,
   remaining,
+  paymentLabel,
   shortDate,
-  status,
   totals,
 } from "../domain";
 
@@ -83,17 +85,23 @@ export function Log({
       note: `${plural(t.count("all"))} · ${money(t.reimbursed)} reimbursed`,
     },
     {
-      f: "hsa",
-      label: "HSA reimbursable now",
-      value: money(t.hsa),
-      note: "documented, eligible, not yet reimbursed",
+      f: "insurance",
+      label: "Waiting on insurance",
+      value: String(t.count("insurance")),
+      note: "not submitted, not processed, denied or appealed",
     },
-    { f: "eob", label: "Waiting for EOB", value: money(t.eob), note: plural(t.count("eob")) },
+    { f: "owe", label: "You owe", value: money(t.owe), note: plural(t.count("owe")) },
+    {
+      f: "reimburse",
+      label: "Ready to reimburse",
+      value: money(t.reimburse),
+      note: "paid, eligible and documented",
+    },
     {
       f: "missing",
-      label: "Missing receipt",
-      value: money(t.missing),
-      note: plural(t.count("missing")),
+      label: "Missing documents",
+      value: String(t.count("missing")),
+      note: "itemized receipt, bill or EOB needed",
     },
   ];
 
@@ -165,15 +173,17 @@ export function Log({
               <th className="num">Billed amount</th>
               <th className="num">Plan paid</th>
               <th className="num">Amount paid</th>
-              <th>Payment method</th>
-              <th className="num">Reimbursed</th>
               <th>Docs</th>
-              <th>Status</th>
+              <th>Claim</th>
+              <th>Payment</th>
+              <th>Reimbursement</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((v) => {
-              const reimbursable = v.paymentMethod !== "HSA" && v.paymentMethod !== "FSA";
+              const [claimText, claimTone] = CLAIM_LABELS[v.lifecycle.claim];
+              const [payText, payTone] = paymentLabel(v);
+              const [reimText, reimTone] = REIMBURSEMENT_LABELS[v.lifecycle.reimbursement];
               const toggle = () => setSel(sel === v.id ? undefined : v.id);
               return (
                 <tr
@@ -202,15 +212,17 @@ export function Log({
                       : money(v.planPaid)}
                   </td>
                   <td className="num">{money(v.amountPaid)}</td>
-                  <td>{v.paymentMethod}</td>
-                  <td className="num">
-                    {reimbursable ? (reimbursed(v) ? money(reimbursed(v)) : "—") : "n/a"}
-                  </td>
                   <td className={v.documents.length ? "" : "muted"}>
                     {v.documents.length ? `📄 ${v.documents.length}` : "none"}
                   </td>
                   <td>
-                    <StatusChip status={status(v)} />
+                    <Chip tone={claimTone}>{claimText}</Chip>
+                  </td>
+                  <td>
+                    <Chip tone={payTone}>{payText}</Chip>
+                  </td>
+                  <td title={v.lifecycle.nextStep}>
+                    <Chip tone={reimTone}>{reimText}</Chip>
                   </td>
                 </tr>
               );
@@ -465,6 +477,10 @@ function ExpenseDetail({
         )}
       </div>
       {del.error && <p className="err">{del.error}</p>}
+      <p className="next-step">
+        <strong>Next step:</strong> {v.lifecycle.nextStep}
+      </p>
+      <ClaimPanel expense={v} actions={actions} />
       <div className="split">
         <div className="kv">
           <div>Source</div>
@@ -600,6 +616,129 @@ function ExpenseDetail({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+const CLAIM_STATUSES: Claim["status"][] = [
+  "not_submitted",
+  "submitted",
+  "processed",
+  "denied",
+  "appealed",
+];
+
+/** The claim to the plan: inferred until someone records it, then as recorded. */
+function ClaimPanel({ expense: v, actions }: { expense: Expense; actions: Actions }) {
+  const [open, setOpen] = useState(false);
+  const blank: Claim = {
+    status: v.lifecycle.claim === "no_claim" ? "not_submitted" : v.lifecycle.claim,
+    claimNumber: "",
+    filedBy: v.networkStatus === "Out-of-network" ? "member" : "provider",
+    submittedOn: null,
+    processedOn: null,
+    denialReason: "",
+  };
+  const [c, setC] = useState<Claim>(v.claim ?? blank);
+  const save = useSubmit();
+  if (v.coverage !== "Covered") return null;
+  const set = (k: keyof Claim) => (e: { target: { value: string } }) =>
+    setC({ ...c, [k]: e.target.value || (k.endsWith("On") ? null : "") });
+
+  return (
+    <div style={{ margin: "8px 0 12px" }}>
+      <div className="toolbar">
+        <span className="grow">
+          Claim:{" "}
+          <Chip tone={CLAIM_LABELS[v.lifecycle.claim][1]}>
+            {CLAIM_LABELS[v.lifecycle.claim][0]}
+          </Chip>
+          {v.claim?.claimNumber && <span className="muted"> · {v.claim.claimNumber}</span>}
+          {!v.claim && <span className="muted"> · inferred, not recorded</span>}
+          {v.lifecycle.due && <span className="muted"> · due {shortDate(v.lifecycle.due)}</span>}
+        </span>
+        {!open && (
+          <button type="button" className="btn ghost" onClick={() => setOpen(true)}>
+            {v.claim ? "Edit claim" : "Record claim"}
+          </button>
+        )}
+      </div>
+      {open && (
+        <>
+          <div className="form">
+            <label>
+              Status
+              <select value={c.status} onChange={set("status")}>
+                {CLAIM_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {CLAIM_LABELS[s][0]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Claim number
+              <input value={c.claimNumber} onChange={set("claimNumber")} />
+            </label>
+            <label>
+              Filed by
+              <select value={c.filedBy} onChange={set("filedBy")}>
+                <option value="provider">Provider</option>
+                <option value="member">Member</option>
+              </select>
+            </label>
+            <label>
+              Submitted on
+              <input type="date" value={c.submittedOn ?? ""} onChange={set("submittedOn")} />
+            </label>
+            <label>
+              Processed on
+              <input type="date" value={c.processedOn ?? ""} onChange={set("processedOn")} />
+            </label>
+            {c.status === "denied" && (
+              <label>
+                Denial reason
+                <input value={c.denialReason} onChange={set("denialReason")} />
+              </label>
+            )}
+          </div>
+          {save.error && <p className="err">{save.error}</p>}
+          <div className="toolbar" style={{ marginTop: 10 }}>
+            {v.claim && (
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={save.busy}
+                onClick={() =>
+                  save.run(
+                    () => actions.setClaim(v.id, null),
+                    () => setOpen(false),
+                  )
+                }
+              >
+                Remove claim
+              </button>
+            )}
+            <span className="grow" />
+            <button type="button" className="btn ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={save.busy}
+              onClick={() =>
+                save.run(
+                  () => actions.setClaim(v.id, c),
+                  () => setOpen(false),
+                )
+              }
+            >
+              Save claim
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

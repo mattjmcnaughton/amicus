@@ -1,6 +1,6 @@
 // Synthetic data only. Every person, provider, insurer, amount and ID here is invented.
 import type { Conversation, Coverage, Plan, Provenance } from "../../features/chat/types";
-import type { Member, Expense } from "../../features/domain";
+import type { Expense, Lifecycle, Member } from "../../features/domain";
 
 export const entities = ["Example Household", "Jordan's own"];
 export const people = ["Jordan", "Casey", "Robin"];
@@ -11,7 +11,47 @@ export const members: Member[] = [
 
 const doc = (id: string, type: "Bill" | "Receipt" | "EOB" = "Bill") => ({ id, type });
 
-export const expenses: Expense[] = [
+/** What the server works out for each seeded expense (see services/lifecycle.py). */
+const stage = (
+  claim: Lifecycle["claim"],
+  payment: Lifecycle["payment"],
+  reimbursement: Lifecycle["reimbursement"],
+  amount: number | null,
+  nextStep: string,
+  due: string | null = null,
+): Pick<Expense, "claim" | "lifecycle"> => ({
+  claim: null,
+  lifecycle: { claim, payment, reimbursement, owed: null, amount, nextStep, due },
+});
+const REIMBURSE = (amount: string) =>
+  `Reimburse ${amount}: an HSA distribution can be now or later, while an FSA reimbursement must be filed before the plan's deadline.`;
+const STAGES: Record<string, Pick<Expense, "claim" | "lifecycle">> = {
+  v01: stage("processed", "paid", "ready", 10500, REIMBURSE("$105.00")),
+  v02: stage("processed", "balance_due", "eligible_once_paid", 6000, "Pay the $60.00 balance."),
+  v03: stage("processed", "paid", "partly_received", 11500, REIMBURSE("$115.00")),
+  v04: stage("processed", "paid", "not_eligible", null, "Nothing to do."),
+  v05: stage("no_claim", "paid", "ready", 21230, REIMBURSE("$212.30")),
+  v06: stage(
+    "not_submitted",
+    "paid",
+    "insurance_first",
+    null,
+    "Submit a claim to the plan with the itemized bill or superbill by Mar 02, 2027 (claim filing limit).",
+    "2027-03-02",
+  ),
+  v07: stage("processed", "paid", "not_eligible", null, "Nothing to do."),
+  v08: stage("processed", "paid", "received", 27200, "Nothing to do."),
+  v09: stage(
+    "processed",
+    "paid",
+    "missing_document",
+    8000,
+    "Upload an itemized receipt, bill or EOB; a card slip doesn't show the service.",
+  ),
+  v10: stage("no_claim", "paid", "ready", 9500, REIMBURSE("$95.00")),
+};
+
+const seeded: Omit<Expense, "claim" | "lifecycle">[] = [
   {
     id: "v01",
     date: "2026-11-24",
@@ -38,7 +78,8 @@ export const expenses: Expense[] = [
     coverage: "Covered",
     billedAmount: 31000,
     planPaid: 12400,
-    amountPaid: 18600,
+    patientResponsibility: 18600,
+    amountPaid: 12600,
     paymentMethod: "Card",
     documents: [doc("doc-7Q2K")],
     reimbursements: [],
@@ -164,6 +205,7 @@ export const expenses: Expense[] = [
     reimbursements: [],
   },
 ];
+export const expenses: Expense[] = seeded.map((v) => ({ ...v, ...STAGES[v.id] }));
 
 const prov = (page: number, quote: string, status: Provenance["status"] = "proposed") => ({
   document_id: "doc-EOB1",
@@ -439,119 +481,3 @@ export const askAcrossExpensesConversation: Conversation = {
     },
   ],
 };
-
-/** Proposed expense lifecycle: one row per expense, with its three statuses and next step. */
-export type Tone = "ok" | "wait" | "miss" | "info" | "grey";
-export interface LifecycleRow {
-  id: string;
-  date: string;
-  patient: string;
-  provider: string;
-  service: string;
-  claim: [string, Tone];
-  payment: [string, Tone];
-  reimbursement: [string, Tone];
-  next: string;
-}
-
-export const lifecycleRows: LifecycleRow[] = [
-  {
-    id: "l1",
-    date: "Dec 02",
-    patient: "Jordan",
-    provider: "Willowbrook Dermatology",
-    service: "Specialist visit",
-    claim: ["Submitted by provider", "wait"],
-    payment: ["Wait for EOB", "grey"],
-    reimbursement: ["Not yet", "grey"],
-    next: "No EOB yet. If none by Jan 01, check the claim with Example Mutual Health.",
-  },
-  {
-    id: "l2",
-    date: "Nov 18",
-    patient: "Casey",
-    provider: "Example Parkway Imaging",
-    service: "MRI",
-    claim: ["Processed", "ok"],
-    payment: ["Balance due $412.00", "miss"],
-    reimbursement: ["Eligible once paid", "info"],
-    next: "The bill matches the EOB's patient responsibility. Pay $412.00.",
-  },
-  {
-    id: "l3",
-    date: "Nov 09",
-    patient: "Jordan",
-    provider: "Willowbrook Family Medicine",
-    service: "Annual check-up (preventive)",
-    claim: ["Processed", "ok"],
-    payment: ["Check before paying", "wait"],
-    reimbursement: ["Not yet", "grey"],
-    next: "In-network preventive care is usually $0, but the EOB shows $45.00. Ask about the coding.",
-  },
-  {
-    id: "l4",
-    date: "Oct 27",
-    patient: "Robin",
-    provider: "Lakeside Physical Therapy",
-    service: "Physical therapy (out-of-network)",
-    claim: ["Not submitted", "miss"],
-    payment: ["Paid $180.00", "ok"],
-    reimbursement: ["Insurance first", "info"],
-    next: "Submit a claim with the superbill to Example Mutual Health by Apr 25, 2027 (claim filing limit).",
-  },
-  {
-    id: "l5",
-    date: "Oct 14",
-    patient: "Robin",
-    provider: "Example Urgent Care",
-    service: "Urgent care",
-    claim: ["Denied", "miss"],
-    payment: ["On hold", "grey"],
-    reimbursement: ["Not yet", "grey"],
-    next: "Appeal by Apr 12, 2027 (180-day internal appeal), or ask why it was denied.",
-  },
-  {
-    id: "l6",
-    date: "Sep 30",
-    patient: "Casey",
-    provider: "Cedar Street Pharmacy",
-    service: "Prescription",
-    claim: ["Processed at pharmacy", "ok"],
-    payment: ["Paid $30.00", "ok"],
-    reimbursement: ["Ready to submit", "ok"],
-    next: "Take a $30.00 HSA distribution now, or keep the receipt and reimburse later.",
-  },
-  {
-    id: "l7",
-    date: "Sep 12",
-    patient: "Casey",
-    provider: "Cobalt Vision Center",
-    service: "Eye exam",
-    claim: ["No claim (self-pay)", "grey"],
-    payment: ["Paid $95.00", "ok"],
-    reimbursement: ["Missing itemized receipt", "miss"],
-    next: "Upload the itemized receipt; a card slip doesn't show the service.",
-  },
-  {
-    id: "l8",
-    date: "Aug 21",
-    patient: "Jordan",
-    provider: "Lakeview Dental",
-    service: "Dental cleaning",
-    claim: ["Processed", "ok"],
-    payment: ["Paid from FSA", "ok"],
-    reimbursement: ["Not eligible (paid from FSA)", "grey"],
-    next: "Nothing to do.",
-  },
-  {
-    id: "l9",
-    date: "Jul 08",
-    patient: "Robin",
-    provider: "Fernwood Pediatrics",
-    service: "Sick visit",
-    claim: ["Processed", "ok"],
-    payment: ["Paid $60.00", "ok"],
-    reimbursement: ["Received $60.00", "ok"],
-    next: "Done.",
-  },
-];

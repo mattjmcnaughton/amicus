@@ -1,5 +1,5 @@
 import type { ChatActions, Conversation } from "./chat/types";
-import type { Member, Reimbursement, Expense, ExpenseInput } from "./domain";
+import type { Claim, Expense, ExpenseInput, Lifecycle, Member, Reimbursement } from "./domain";
 
 /** Writes the screens make. Each rejects with an Error whose message is safe to show. */
 export interface Actions {
@@ -7,12 +7,25 @@ export interface Actions {
   updateExpense(id: string, v: ExpenseInput): Promise<void>;
   deleteExpense(id: string): Promise<void>;
   addReimbursement(expenseId: string, r: Omit<Reimbursement, "id">): Promise<void>;
+  /** Records or updates the expense's claim; null removes it. */
+  setClaim(expenseId: string, claim: Claim | null): Promise<void>;
   addMember(email: string): Promise<void>;
   removeMember(userId: string): Promise<void>;
 }
 
 let next = 0;
 const newId = (prefix: string) => `${prefix}-local-${++next}`;
+
+/** Storybook has no server to work out statuses, so a new or changed expense shows this. */
+const UNKNOWN_STAGE: Lifecycle = {
+  claim: "submitted",
+  payment: "wait_for_eob",
+  reimbursement: "insurance_first",
+  owed: null,
+  amount: null,
+  nextStep: "(Storybook) The server works out this expense's statuses.",
+  due: null,
+};
 
 /** In-memory writes for Storybook, with the same rules the API enforces. */
 export function localActions(
@@ -21,7 +34,17 @@ export function localActions(
 ): Actions {
   return {
     async addExpense(v) {
-      setExpenses((vs) => [{ ...v, id: newId("v"), documents: [], reimbursements: [] }, ...vs]);
+      setExpenses((vs) => [
+        {
+          ...v,
+          id: newId("v"),
+          documents: [],
+          reimbursements: [],
+          claim: null,
+          lifecycle: UNKNOWN_STAGE,
+        },
+        ...vs,
+      ]);
     },
     async updateExpense(id, v) {
       setExpenses((vs) => vs.map((x) => (x.id === id ? { ...x, ...v } : x)));
@@ -36,6 +59,11 @@ export function localActions(
             ? { ...x, reimbursements: [...x.reimbursements, { ...r, id: newId("r") }] }
             : x,
         ),
+      );
+    },
+    async setClaim(expenseId, claim) {
+      setExpenses((vs) =>
+        vs.map((x) => (x.id === expenseId ? { ...x, claim, lifecycle: UNKNOWN_STAGE } : x)),
       );
     },
     async addMember(email) {

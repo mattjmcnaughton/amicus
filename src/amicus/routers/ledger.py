@@ -75,6 +75,24 @@ async def delete_reimbursement(
     )
 
 
+@router.put(EXPENSE + "/claim")
+async def set_claim(
+    entity_id: uuid.UUID,
+    expense_id: uuid.UUID,
+    body: dtos.ClaimIn,
+    session: Session,
+    user: CurrentUser,
+) -> dtos.ExpenseOut:
+    return await ledger.set_claim(session, user, entity_id, expense_id, body)
+
+
+@router.delete(EXPENSE + "/claim")
+async def clear_claim(
+    entity_id: uuid.UUID, expense_id: uuid.UUID, session: Session, user: CurrentUser
+) -> dtos.ExpenseOut:
+    return await ledger.clear_claim(session, user, entity_id, expense_id)
+
+
 @router.get(ENTITY + "/members")
 async def list_members(
     entity_id: uuid.UUID, session: Session, user: CurrentUser

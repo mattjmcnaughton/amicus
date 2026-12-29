@@ -98,6 +98,10 @@ def test_members_share_the_log_and_others_cannot_reach_it(client):
     lee = own[0]["id"]
     assert reimburse(client, FERNWOOD, 100).status_code == 404
     assert client.delete(f"/api/entities/{lee}/expenses/{FERNWOOD}").status_code == 404
+    claim = {"status": "denied"}
+    assert client.put(f"{EXPENSES}/{FERNWOOD}/claim", json=claim).status_code == 404
+    lee_claim = f"/api/entities/{lee}/expenses/{FERNWOOD}/claim"
+    assert client.put(lee_claim, json=claim).status_code == 404
 
     client.act_as(JORDAN)
     added = client.post(f"/api/entities/{HOUSEHOLD}/members", json={"email": OUTSIDER})
@@ -122,3 +126,27 @@ def test_signed_out_requests_are_refused(client):
 def test_health_checks(client):
     assert client.get("/healthz").json() == {"status": "ok"}
     assert client.get("/readyz").json() == {"status": "ready"}
+
+
+def test_a_recorded_denial_puts_the_claim_on_hold_until_appealed(client):
+    sunrise = seed_id("v09")  # in-network, no documents
+    before = next(v for v in client.get(EXPENSES).json() if v["id"] == str(sunrise))
+    assert before["claim"] is None
+    assert before["lifecycle"]["claim"] == "processed"  # inferred from plan paid
+
+    denied = client.put(
+        f"{EXPENSES}/{sunrise}/claim",
+        json={
+            "status": "denied",
+            "claim_number": "SYN-CLM-00917",
+            "processed_on": "2026-07-01",
+        },
+    ).json()
+    assert denied["claim"]["claim_number"] == "SYN-CLM-00917"
+    assert denied["lifecycle"]["claim"] == "denied"
+    assert denied["lifecycle"]["reimbursement"] == "insurance_first"
+    assert "appeal" in denied["lifecycle"]["next_step"]
+
+    cleared = client.delete(f"{EXPENSES}/{sunrise}/claim").json()
+    assert cleared["claim"] is None
+    assert cleared["lifecycle"]["reimbursement"] == "missing_document"

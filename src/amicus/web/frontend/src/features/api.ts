@@ -16,8 +16,10 @@ import type {
   NetworkStatus,
   PaymentMethod,
   ReimbursementSource,
+  Claim,
   Expense,
   ExpenseInput,
+  Lifecycle,
 } from "./domain";
 
 export interface EntitySummary {
@@ -91,7 +93,17 @@ interface ApiExpense {
   patient_responsibility: number | null;
   amount_paid: number;
   payment_method: string;
+  qualified_medical_expense: boolean;
   note: string;
+  claim: {
+    status: Claim["status"];
+    claim_number: string;
+    filed_by: Claim["filedBy"];
+    submitted_on: string | null;
+    processed_on: string | null;
+    denial_reason: string;
+  } | null;
+  lifecycle: Omit<Lifecycle, "nextStep"> & { next_step: string };
   documents: { id: string; type: string; label: string }[];
   reimbursements: { id: string; date: string; source: string; amount: number; pending: boolean }[];
 }
@@ -110,7 +122,17 @@ const toExpense = (v: ApiExpense): Expense => ({
   patientResponsibility: v.patient_responsibility,
   amountPaid: v.amount_paid,
   paymentMethod: PAYMENT_METHODS[v.payment_method],
+  qualifiedMedicalExpense: v.qualified_medical_expense,
   note: v.note,
+  claim: v.claim && {
+    status: v.claim.status,
+    claimNumber: v.claim.claim_number,
+    filedBy: v.claim.filed_by,
+    submittedOn: v.claim.submitted_on,
+    processedOn: v.claim.processed_on,
+    denialReason: v.claim.denial_reason,
+  },
+  lifecycle: { ...v.lifecycle, nextStep: v.lifecycle.next_step },
   documents: v.documents.map((d) => ({ id: d.label, type: DOCUMENT[d.type] })),
   reimbursements: v.reimbursements.map((r) => ({ ...r, source: SOURCE[r.source] })),
 });
@@ -127,6 +149,7 @@ const fromExpense = (v: ExpenseInput) =>
     plan_paid: v.planPaid,
     amount_paid: v.amountPaid,
     payment_method: key(PAYMENT_METHODS, v.paymentMethod),
+    qualified_medical_expense: v.qualifiedMedicalExpense ?? true,
     note: v.note ?? "",
   });
 
@@ -220,6 +243,21 @@ export function apiActions(entityId: string, changed: () => Promise<unknown>): A
         "POST",
         JSON.stringify({ ...r, source: key(SOURCE, r.source) }),
       ),
+    setClaim: (expenseId, c) =>
+      c
+        ? write(
+            `/expenses/${expenseId}/claim`,
+            "PUT",
+            JSON.stringify({
+              status: c.status,
+              claim_number: c.claimNumber,
+              filed_by: c.filedBy,
+              submitted_on: c.submittedOn,
+              processed_on: c.processedOn,
+              denial_reason: c.denialReason,
+            }),
+          )
+        : write(`/expenses/${expenseId}/claim`, "DELETE"),
     addMember: (email) => write("/members", "POST", JSON.stringify({ email })),
     removeMember: (userId) => write(`/members/${userId}`, "DELETE"),
   };

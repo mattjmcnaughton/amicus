@@ -12,6 +12,7 @@ from datetime import date
 from amicus.services.extraction_schema import (
     Evidence,
     ExtractedAccumulator,
+    ExtractedClaim,
     ExtractedCostShare,
     ExtractedDeadline,
     ExtractedExpense,
@@ -141,6 +142,9 @@ def _visit(r: _Reader, kind: str) -> ExtractedExpense:
             ):
                 money(field, row, offset)
         v.type, v.category = "Therapy", "mental_health_outpatient"
+        if hit := r.find(r"Claim number: (\S+)"):
+            v.claim = ExtractedClaim(claim_number=hit[2].group(1))
+            ev["claim"] = _ev(hit[0], hit[1])
         if hit := r.find(r"Payment of (\$[\d,.]+) was sent by check to the member"):
             amount = cents(hit[2].group(1))
             if amount:

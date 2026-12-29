@@ -48,6 +48,9 @@ PLAN_TYPES = ("hmo", "ppo", "epo", "pos", "other")
 TIERS = ("in", "out", "preferred")
 OON_BASES = ("medicare_pct", "ucr", "plan_allowed", "none", "unknown")
 DEADLINE_KINDS = ("claim_filing_limit", "internal_appeal", "external_review")
+# A claim (CMS) is the request to the plan for payment. Adjudicated is "processed".
+CLAIM_STATUSES = ("not_submitted", "submitted", "processed", "denied", "appealed")
+CLAIM_FILERS = ("provider", "member")
 
 # Provenance, per extracted field: {field: {document_id, page, quote, confidence,
 # status}} with status one of proposed, confirmed, edited.
@@ -136,7 +139,14 @@ class Expense(Base):
     patient_responsibility: Mapped[int | None] = mapped_column(Integer)
     deductible_applied: Mapped[int | None] = mapped_column(Integer)
     category: Mapped[str | None] = mapped_column(String(40))
+    # A qualified medical expense (IRS 502), which an HSA or FSA may reimburse.
+    qualified_medical_expense: Mapped[bool] = mapped_column(
+        default=True, server_default="true"
+    )
 
+    claim: Mapped["Claim | None"] = relationship(
+        cascade="all, delete-orphan", lazy="selectin"
+    )
     documents: Mapped[list["Document"]] = relationship(
         cascade="all, delete-orphan", order_by="Document.id", lazy="selectin"
     )
@@ -172,6 +182,27 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Claim(Base):
+    """The request to the plan for an expense (CMS "Claim"). One per expense for now."""
+
+    __tablename__ = "claims"
+    __table_args__ = (
+        _one_of("status", CLAIM_STATUSES),
+        _one_of("filed_by", CLAIM_FILERS),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    expense_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("expenses.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[str] = mapped_column(String(20))
+    claim_number: Mapped[str] = mapped_column(String(50), default="")
+    filed_by: Mapped[str] = mapped_column(String(20), default="provider")
+    submitted_on: Mapped[date | None] = mapped_column(Date)
+    processed_on: Mapped[date | None] = mapped_column(Date)
+    denial_reason: Mapped[str] = mapped_column(Text, default="")
 
 
 class Reimbursement(Base):

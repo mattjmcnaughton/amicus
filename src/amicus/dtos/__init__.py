@@ -66,13 +66,61 @@ class ExpenseIn(BaseModel):
     patient_responsibility: int | None = OptionalCents
     amount_paid: int = Cents
     payment_method: PaymentMethod
+    qualified_medical_expense: bool = True
     note: str = Field(default="", max_length=2000)
+
+
+ClaimStatus = Literal["not_submitted", "submitted", "processed", "denied", "appealed"]
+
+
+class ClaimIn(BaseModel):
+    """The request to the plan for this expense (CMS "Claim")."""
+
+    status: ClaimStatus
+    claim_number: str = Field(default="", max_length=50)
+    filed_by: Literal["provider", "member"] = "provider"
+    submitted_on: date | None = None
+    processed_on: date | None = None
+    denial_reason: str = Field(default="", max_length=2000)
+
+
+class LifecycleOut(BaseModel):
+    """Where the expense stands, computed by the server. See services/lifecycle.py."""
+
+    claim: Literal[
+        "no_claim", "not_submitted", "submitted", "processed", "denied", "appealed"
+    ]
+    payment: Literal[
+        "wait_for_eob",
+        "balance_due",
+        "check_before_paying",
+        "paid",
+        "nothing_owed",
+        "overpaid",
+        "on_hold",
+    ]
+    reimbursement: Literal[
+        "not_eligible",
+        "insurance_first",
+        "eligible_once_paid",
+        "missing_document",
+        "ready",
+        "submitted",
+        "partly_received",
+        "received",
+    ]
+    owed: int | None
+    amount: int | None
+    next_step: str
+    due: date | None
 
 
 class ExpenseOut(ExpenseIn):
     id: uuid.UUID
     documents: list[DocumentOut]
     reimbursements: list[ReimbursementOut]
+    claim: ClaimIn | None
+    lifecycle: LifecycleOut
 
 
 class EntityOut(BaseModel):

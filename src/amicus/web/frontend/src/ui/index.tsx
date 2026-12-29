@@ -1,20 +1,5 @@
 import type { ReactNode } from "react";
-import type { Status } from "../features/domain";
 import "./amicus.css";
-
-const tone: Record<Status, string> = {
-  "HSA eligible": "ok",
-  Reimbursed: "ok",
-  "Partly reimbursed": "info",
-  "Waiting for EOB": "wait",
-  "Missing receipt": "miss",
-  "Paid from HSA": "grey",
-  "Paid from FSA": "grey",
-};
-
-export function StatusChip({ status }: { status: Status }) {
-  return <span className={`chip ${tone[status]}`}>{status}</span>;
-}
 
 export function Chip({ tone = "grey", children }: { tone?: string; children: ReactNode }) {
   return <span className={`chip ${tone}`}>{children}</span>;

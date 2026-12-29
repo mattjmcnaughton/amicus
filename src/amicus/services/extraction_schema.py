@@ -30,6 +30,17 @@ class ExtractedReimbursement(BaseModel):
     pending: bool = True
 
 
+class ExtractedClaim(BaseModel):
+    """The claim an EOB reports on (CMS "Claim")."""
+
+    claim_number: str | None = None
+    status: Literal["processed", "denied"] = "processed"
+    processed_on: dt.date | None = Field(
+        default=None, description="The date the plan processed the claim"
+    )
+    denial_reason: str | None = None
+
+
 class ExtractedExpense(BaseModel):
     date: dt.date | None = None
     patient: str | None = Field(default=None, description="First name of the patient")
@@ -49,6 +60,9 @@ class ExtractedExpense(BaseModel):
     payment_method: Literal["card", "cash", "hsa", "fsa", "insurance"] | None = None
     reimbursement: ExtractedReimbursement | None = Field(
         default=None, description="Money the plan paid to the member, if any"
+    )
+    claim: ExtractedClaim | None = Field(
+        default=None, description="From an EOB: the claim it reports on"
     )
     evidence: Evidenced = Field(default_factory=dict)
 

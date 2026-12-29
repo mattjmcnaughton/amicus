@@ -29,9 +29,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const AllExpenses: Story = {};
-export const HsaReimbursable: Story = { args: { filter: "hsa" } };
-export const WaitingForEob: Story = { args: { filter: "eob" } };
-export const MissingReceipt: Story = { args: { filter: "missing" } };
+export const WaitingOnInsurance: Story = { args: { filter: "insurance" } };
+export const YouOwe: Story = { args: { filter: "owe" } };
+export const ReadyToReimburse: Story = { args: { filter: "reimburse" } };
+export const MissingDocuments: Story = { args: { filter: "missing" } };
 /** A partly reimbursed expense: record another reimbursement, capped at what was paid. */
 export const ExpenseDetail: Story = { args: { selectedId: "v03" } };
 export const Empty: Story = { args: { expenses: [] } };

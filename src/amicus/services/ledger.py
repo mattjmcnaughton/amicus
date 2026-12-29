@@ -1,13 +1,15 @@
 """Expenses, reimbursements and Entity members for the signed-in User."""
 
+import datetime as dt
 import uuid
-from typing import Literal
+from typing import Literal, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus import dtos
-from amicus.models import Entity, EntityMember, Expense, Reimbursement, User
+from amicus.models import Claim, Entity, EntityMember, Expense, Reimbursement, User
 from amicus.repositories import ledger as repo
+from amicus.services import lifecycle, plans
 from amicus.services.errors import ForbiddenError, NotFoundError
 from amicus.services.rules import check_reimbursement, check_visit_amounts
 
@@ -34,15 +36,69 @@ async def session_for(session: AsyncSession, user: User) -> dtos.SessionOut:
     )
 
 
-def visit_out(v: Expense) -> dtos.ExpenseOut:
-    return dtos.ExpenseOut.model_validate(v, from_attributes=True)
+def today() -> dt.date:
+    """Today's date; tests replace it to check deadlines on fixed dates."""
+    return dt.date.today()
+
+
+def facts(v: Expense) -> lifecycle.ExpenseFacts:
+    return lifecycle.ExpenseFacts(
+        date=v.date,
+        coverage=v.coverage,
+        network_status=v.network_status,
+        category=v.category,
+        billed_amount=v.billed_amount,
+        allowed_amount=v.allowed_amount,
+        plan_paid=v.plan_paid,
+        patient_responsibility=v.patient_responsibility,
+        amount_paid=v.amount_paid,
+        payment_method=v.payment_method,
+        qualified_medical_expense=v.qualified_medical_expense,
+        document_types=frozenset(d.type for d in v.documents),
+        reimbursed=sum(r.amount for r in v.reimbursements),
+        insurance_reimbursed=sum(
+            r.amount for r in v.reimbursements if r.source == "insurance"
+        ),
+        reimbursement_pending=any(r.pending for r in v.reimbursements),
+        claim_status=cast("lifecycle.ClaimStatus", v.claim.status) if v.claim else None,
+        claim_submitted_on=v.claim.submitted_on if v.claim else None,
+        claim_processed_on=v.claim.processed_on if v.claim else None,
+    )
+
+
+def deadlines(all_plans: list[plans.Plan], v: Expense) -> lifecycle.Deadlines:
+    plan = plans.confirmed_for(all_plans, v.patient, v.date)
+    windows = {d.kind: d.window_days for d in plan.deadlines} if plan else {}
+    return lifecycle.Deadlines(
+        claim_filing_limit=windows.get("claim_filing_limit"),
+        internal_appeal=windows.get("internal_appeal"),
+    )
+
+
+def visit_out(v: Expense, all_plans: list[plans.Plan]) -> dtos.ExpenseOut:
+    stage = lifecycle.lifecycle(facts(v), deadlines(all_plans, v), today())
+    return dtos.ExpenseOut.model_validate(
+        {
+            **{c: getattr(v, c) for c in dtos.ExpenseOut.model_fields if hasattr(v, c)},
+            "claim": v.claim
+            and dtos.ClaimIn.model_validate(v.claim, from_attributes=True),
+            "lifecycle": dtos.LifecycleOut.model_validate(stage, from_attributes=True),
+        },
+        from_attributes=True,
+    )
+
+
+async def _out(session: AsyncSession, expense: Expense) -> dtos.ExpenseOut:
+    await session.refresh(expense, ["documents", "reimbursements", "claim"])
+    return visit_out(expense, await plans.plans_of(session, expense.entity_id))
 
 
 async def list_visits(
     session: AsyncSession, user: User, entity_id: uuid.UUID
 ) -> list[dtos.ExpenseOut]:
     entity = await entity_for(session, user, entity_id)
-    return [visit_out(v) for v in await repo.expenses(session, entity.id)]
+    all_plans = await plans.plans_of(session, entity.id)
+    return [visit_out(v, all_plans) for v in await repo.expenses(session, entity.id)]
 
 
 async def _visit(
@@ -62,8 +118,7 @@ async def create_visit(
     expense = Expense(entity_id=entity.id, **data.model_dump())
     session.add(expense)
     await session.commit()
-    await session.refresh(expense, ["documents", "reimbursements"])
-    return visit_out(expense)
+    return await _out(session, expense)
 
 
 async def update_visit(
@@ -81,8 +136,7 @@ async def update_visit(
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(expense, key, value)
     await session.commit()
-    await session.refresh(expense, ["documents", "reimbursements"])
-    return visit_out(expense)
+    return await _out(session, expense)
 
 
 async def delete_visit(
@@ -107,8 +161,7 @@ async def add_reimbursement(
     )
     expense.reimbursements.append(Reimbursement(**data.model_dump()))
     await session.commit()
-    await session.refresh(expense, ["documents", "reimbursements"])
-    return visit_out(expense)
+    return await _out(session, expense)
 
 
 async def delete_reimbursement(
@@ -124,8 +177,33 @@ async def delete_reimbursement(
         raise NotFoundError()
     expense.reimbursements.remove(found)
     await session.commit()
-    await session.refresh(expense, ["documents", "reimbursements"])
-    return visit_out(expense)
+    return await _out(session, expense)
+
+
+async def set_claim(
+    session: AsyncSession,
+    user: User,
+    entity_id: uuid.UUID,
+    expense_id: uuid.UUID,
+    data: dtos.ClaimIn,
+) -> dtos.ExpenseOut:
+    expense = await _visit(session, user, entity_id, expense_id)
+    if expense.claim is None:
+        expense.claim = Claim(**data.model_dump())
+    else:
+        for key, value in data.model_dump().items():
+            setattr(expense.claim, key, value)
+    await session.commit()
+    return await _out(session, expense)
+
+
+async def clear_claim(
+    session: AsyncSession, user: User, entity_id: uuid.UUID, expense_id: uuid.UUID
+) -> dtos.ExpenseOut:
+    expense = await _visit(session, user, entity_id, expense_id)
+    expense.claim = None
+    await session.commit()
+    return await _out(session, expense)
 
 
 async def list_members(

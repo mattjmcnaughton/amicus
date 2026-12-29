@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus import dtos
 from amicus.models import (
+    Claim,
     Conversation,
     Document,
     Entity,
@@ -366,6 +367,7 @@ async def confirm(
     edits = {k: v for k, v in edits.items() if k in EXPENSE_FIELDS}
     values = {**proposal.payload, **edits}
     reimbursement = values.pop("reimbursement", None)
+    claim = values.pop("claim", None)
     document = (
         await session.get(Document, proposal.document_id)
         if proposal.document_id
@@ -418,6 +420,17 @@ async def confirm(
         )
     if document is not None:
         document.expense_id = expense.id
+    if claim or (document is not None and document.type == "eob"):
+        # An EOB means the plan processed (adjudicated) the claim.
+        await session.refresh(expense, ["claim"])
+        found = claim or {}
+        record = expense.claim or Claim(status="processed")
+        record.status = found.get("status", "processed")
+        record.claim_number = found.get("claim_number") or record.claim_number or ""
+        if found.get("processed_on"):
+            record.processed_on = dt.date.fromisoformat(found["processed_on"])
+        record.denial_reason = found.get("denial_reason") or ""
+        expense.claim = record
     provenance = {}
     for name, entry in (proposal.provenance or {}).items():
         provenance[name] = {

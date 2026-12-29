@@ -1,29 +1,24 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { Status } from "../../features/domain";
-import { Frame, Soon, StatusChip } from "../../ui";
+import { CLAIM_LABELS, REIMBURSEMENT_LABELS } from "../../features/domain";
+import { Chip, Frame, Soon } from "../../ui";
 
 const meta = { title: "Kit", parameters: { layout: "padded" } } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const statuses: Status[] = [
-  "HSA eligible",
-  "Partly reimbursed",
-  "Reimbursed",
-  "Waiting for EOB",
-  "Missing receipt",
-  "Paid from HSA",
-  "Paid from FSA",
-];
-
+/** Claim and reimbursement chips; payment chips carry amounts, so the Log shows them. */
 export const StatusChips: Story = {
   render: () => (
     <Frame>
-      <div className="toolbar" style={{ padding: 16 }}>
-        {statuses.map((s) => (
-          <StatusChip key={s} status={s} />
-        ))}
-      </div>
+      {[CLAIM_LABELS, REIMBURSEMENT_LABELS].map((labels) => (
+        <div key={Object.keys(labels)[0]} className="toolbar" style={{ padding: 16 }}>
+          {Object.values(labels).map(([label, tone]) => (
+            <Chip key={label} tone={tone}>
+              {label}
+            </Chip>
+          ))}
+        </div>
+      ))}
     </Frame>
   ),
 };

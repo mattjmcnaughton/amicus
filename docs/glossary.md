@@ -34,6 +34,36 @@ request, its number and status.
 | `patient_responsibility` | What the plan says the patient owes ("You owe") | X12 group code PR |
 | `amount_paid` | What actually left your pocket | IRS 502 ("amounts paid") |
 | `payment_method` | Card, cash, HSA, FSA or insurance | |
+| `qualified_medical_expense` | Whether an HSA or FSA may pay it back | IRS 502 |
+
+## Claim
+
+The request to the plan for payment for an expense (CMS "Claim"), one per
+expense for now. An EOB means the plan **processed** (adjudicated) it.
+
+| Field | Meaning | Source |
+| --- | --- | --- |
+| `status` | `not_submitted`, `submitted`, `processed`, `denied` or `appealed` | CMS "Claim", "Appeal" |
+| `claim_number` | The plan's number for the claim | EOB |
+| `filed_by` | `provider` (usual in network) or `member` (often out of network) | |
+| `submitted_on` / `processed_on` | When it was sent and when the plan decided it | EOB |
+| `denial_reason` | Why the plan denied it | EOB |
+
+## Where an expense stands
+
+The server works out three statuses for every expense, plus one next step
+(`services/lifecycle.py`). Without a recorded claim, the claim status is
+inferred: an EOB or plan paid figure means processed, out-of-network care means
+not submitted, and other covered care means submitted by the provider.
+
+- **Claim:** the statuses above, or `no_claim` for self-pay and excluded care.
+- **Payment:** patient responsibility (or the billed amount for self-pay)
+  compared with amount paid, net of insurance reimbursements: wait for EOB,
+  balance due, check before paying (in-network preventive care with a charge),
+  paid, nothing owed, overpaid, or on hold while denied.
+- **Reimbursement:** not eligible, insurance first, eligible once paid, missing
+  document (no bill, receipt or EOB), ready, submitted (pending), partly
+  received or received.
 
 ## Reimbursement
 
