@@ -12,9 +12,11 @@ from starlette.exceptions import HTTPException
 from amicus.auth import check_dev_identity, check_sign_in
 from amicus.config import settings
 from amicus.logging import configure_logging
+from amicus.mcp import LazyMCP, MountMCP
 from amicus.routers import agents, auth, chat, health, ledger, oauth
 from amicus.services import llm
 from amicus.services.errors import RejectionError
+from amicus.services.mcp_tools import outside_tools
 from amicus.web.serve import mount_frontend
 
 log = structlog.get_logger()
@@ -24,7 +26,8 @@ log = structlog.get_logger()
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     configure_logging()
-    yield
+    async with app.state.mcp.serving():
+        yield
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -84,6 +87,10 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
     app.include_router(oauth.protocol)
     app.include_router(oauth.consent)
+
+    # /mcp goes to the MCP server before any route or the frontend.
+    app.state.mcp = LazyMCP(settings, outside_tools)
+    app.add_middleware(MountMCP, mcp=app.state.mcp, settings=settings)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

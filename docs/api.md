@@ -54,6 +54,15 @@ An Entity or expense the User cannot reach answers 404.
 
 ## Outside agents
 
+`POST /mcp` is a stateless Streamable HTTP MCP server for outside agents, with an
+agent key or an OAuth access token as the Bearer token. Each tool runs for the
+token's User on its one Entity, under that Entity's agent settings. A request
+with an `Origin` header gets 403; a missing, revoked or expired token gets 401
+with `WWW-Authenticate` naming `/.well-known/oauth-protected-resource/mcp`.
+Refusals are a code plus fixed text. Logs carry the tool name, Entity and key
+IDs, the status and `ms`, never arguments or results. Today it offers
+`read_profile`; the shared read and write catalog joins it next.
+
 An agent key works only for its User and Entity, and only while the User's email
 is on the sign-in allowlist and the User can still reach the Entity. Only the
 key's SHA-256 digest is stored. No agent tool can reach keys, connections or

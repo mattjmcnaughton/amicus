@@ -72,5 +72,5 @@ def client():
 
     app.dependency_overrides[current_user] = as_user
     with TestClient(app) as c:
-        c.act_as = lambda email: who.update(email=email)  # type: ignore[attr-defined]
+        c.act_as = lambda email: who.update(email=email)  # ty: ignore[missing-attribute]
         yield c

@@ -65,7 +65,7 @@ def sign_in(monkeypatch):
         state = parse_qs(urlsplit(login.headers["location"]).query)["state"][0]
         done = client.get(f"/api/auth/callback?state={state}&code={code}")
         assert done.status_code == expect
-        client.done = done  # type: ignore[attr-defined]
+        client.done = done  # ty: ignore[missing-attribute]
         return client
 
     return _sign_in
