@@ -14,7 +14,19 @@ interface Line {
   planPaid: number;
   you: number;
 }
+/** A payment: proof that money left your pocket. One may cover several claims. */
+interface Payment {
+  date: string;
+  method: string;
+  amount: number;
+  /** Transaction or confirmation ID copied from the card statement or HSA portal. */
+  confirmation: string;
+  proof: string | null;
+  /** Other claims the same payment covers, such as one HSA distribution for a visit. */
+  alsoCovers?: number;
+}
 interface Claim {
+  payments?: Payment[];
   provider: string;
   kind: string;
   network: string;
@@ -47,7 +59,16 @@ const visits: Visit[] = [
         network: "In-network",
         claimNumber: "SYN-CLM-71001",
         status: ["Processed", "ok"],
-        payment: ["Paid", "ok"],
+        payment: ["Paid, confirmed", "ok"],
+        payments: [
+          {
+            date: "Dec 01",
+            method: "HSA",
+            amount: 35000,
+            confirmation: "SYN-HSA-40712",
+            proof: "Receipt · PDF",
+          },
+        ],
         paid: 35000,
         lines: [
           {
@@ -112,7 +133,16 @@ const visits: Visit[] = [
         network: "Out-of-network",
         claimNumber: "",
         status: ["Not submitted", "miss"],
-        payment: ["Paid", "ok"],
+        payment: ["Paid, confirmed", "ok"],
+        payments: [
+          {
+            date: "Oct 21",
+            method: "Card",
+            amount: 18000,
+            confirmation: "SYN-TXN-88315",
+            proof: "Receipt photo",
+          },
+        ],
         paid: 18000,
         lines: [],
       },
@@ -123,7 +153,7 @@ const visits: Visit[] = [
     date: "Oct 02",
     patient: "Jordan",
     summary: "Specialist visit, Willowbrook Dermatology",
-    next: "Reimburse $60.00 from the HSA.",
+    next: "Add proof of the $60.00 card payment (receipt or transaction ID), then reimburse it from the HSA.",
     claims: [
       {
         provider: "Willowbrook Dermatology",
@@ -131,7 +161,8 @@ const visits: Visit[] = [
         network: "In-network",
         claimNumber: "SYN-CLM-64410",
         status: ["Processed", "ok"],
-        payment: ["Paid", "ok"],
+        payment: ["Paid, no proof yet", "wait"],
+        payments: [{ date: "Oct 09", method: "Card", amount: 6000, confirmation: "", proof: null }],
         paid: 6000,
         lines: [
           {
@@ -168,7 +199,7 @@ const PEOPLE = ["Jordan", "Casey", "Robin"];
 const DEDUCTIBLE = { individual: 150000, family: 300000 };
 
 function Rollup({ items, terms }: { items: Visit[]; terms: Terms }) {
-  const [open, setOpen] = useState<Set<string>>(new Set(["visit-er"]));
+  const [open, setOpen] = useState<Set<string>>(new Set(["visit-er", "visit-pt", "visit-derm"]));
   const [person, setPerson] = useState("all");
   const [query, setQuery] = useState("");
   const toggle = (id: string) =>
@@ -386,6 +417,30 @@ function ClaimRows({ c, terms }: { c: Claim; terms: Terms }) {
           <td className="num">{money(l.you)}</td>
           <td />
           <td />
+        </tr>
+      ))}
+      {c.payments?.map((pay) => (
+        <tr key={`${pay.date}-${pay.amount}`}>
+          <td />
+          <td />
+          <td className="wrap" style={{ paddingLeft: 48 }}>
+            Payment · {pay.date} · {pay.method}
+            {pay.confirmation && (
+              <>
+                {" "}
+                · <code>{pay.confirmation}</code>
+              </>
+            )}
+            {pay.alsoCovers ? ` · covers ${pay.alsoCovers + 1} claims` : ""}
+          </td>
+          <td />
+          <td />
+          <td />
+          <td />
+          <td className="num">{money(pay.amount)}</td>
+          <td>
+            {pay.proof ? <Chip tone="ok">{pay.proof}</Chip> : <Chip tone="miss">No proof yet</Chip>}
+          </td>
         </tr>
       ))}
     </>
