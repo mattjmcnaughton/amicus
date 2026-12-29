@@ -52,6 +52,9 @@ DEADLINE_KINDS = ("claim_filing_limit", "internal_appeal", "external_review")
 # A claim (CMS) is the request to the plan for payment. Adjudicated is "processed".
 CLAIM_STATUSES = ("not_submitted", "submitted", "processed", "denied", "appealed")
 CLAIM_FILERS = ("provider", "member")
+# Outside agents: Summaries reads only computed figures; Full access reads all.
+OUTSIDE_ACCESS = ("summaries", "full")
+OUTSIDE_MODES = ("read_only", "ask_first", "apply_directly")
 
 # Provenance, per extracted field: {field: {document_id, page, quote, confidence,
 # status}} with status one of proposed, confirmed, edited.
@@ -115,6 +118,61 @@ class Entity(Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     # The people expenses are for. Names on the Entity, not logins.
     people: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
+    # What outside agents (MCP) may do here; only the owner changes these.
+    outside_access: Mapped[str] = mapped_column(
+        String(16), default="summaries", server_default="summaries"
+    )
+    outside_mode: Mapped[str] = mapped_column(
+        String(16), default="ask_first", server_default="ask_first"
+    )
+
+    __table_args__ = (
+        _one_of("outside_access", OUTSIDE_ACCESS),
+        _one_of("outside_mode", OUTSIDE_MODES),
+    )
+
+
+class AgentKey(Base):
+    """What an outside agent sends to /mcp, for one User and one Entity.
+
+    Only SHA-256 digests are kept. A row with a ``client_id`` is a connection
+    an app made through OAuth: ``key_digest`` is its current access token's,
+    good until ``expires_at``, and refreshing rotates both tokens on this row.
+    """
+
+    __tablename__ = "agent_keys"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(client_id, client_host, expires_at, refresh_digest,"
+            " refresh_expires_at) IN (0, 5)"
+            " AND (client_id IS NOT NULL OR previous_refresh_digest IS NULL)",
+            name="agent_keys_connection",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(64))
+    key_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    hint: Mapped[str] = mapped_column(String(4))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The app that connected: its metadata document's URL, and that URL's host.
+    client_id: Mapped[str | None] = mapped_column(Text)
+    client_host: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refresh_digest: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # The refresh token the last refresh replaced: seeing it again means a leak.
+    previous_refresh_digest: Mapped[str | None] = mapped_column(String(64), unique=True)
+    refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class EntityMember(Base):

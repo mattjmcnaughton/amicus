@@ -1,7 +1,7 @@
 """API request and response models. Amounts are integer cents."""
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -152,3 +152,34 @@ class MemberOut(BaseModel):
     user_id: uuid.UUID
     email: str
     role: Literal["owner", "member"]
+
+
+OutsideAccess = Literal["summaries", "full"]
+OutsideMode = Literal["read_only", "ask_first", "apply_directly"]
+
+
+class AgentSettings(BaseModel):
+    """What outside agents (MCP) may read and how their writes take effect."""
+
+    outside_access: OutsideAccess
+    outside_mode: OutsideMode
+
+
+class AgentKeyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64, pattern=r"\S")
+
+
+class AgentKeyOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    # The last four characters; the key itself is shown only once.
+    hint: str
+    kind: Literal["key", "connection"]
+    # For a connection, the host of the app that connected.
+    client_host: str | None
+    created_at: datetime
+    last_used_at: datetime | None
+
+
+class AgentKeyCreated(AgentKeyOut):
+    key: str

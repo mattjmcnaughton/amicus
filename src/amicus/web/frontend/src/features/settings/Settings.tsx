@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Chip, Soon } from "../../ui";
 import type { Actions } from "../actions";
 import type { ModelKey, Plan, PlanActions } from "../chat/types";
@@ -18,6 +18,8 @@ interface Props {
   onRemoveKey?: () => Promise<void>;
   plans?: Plan[];
   planActions?: PlanActions;
+  /** The outside agents (MCP) section, for this Entity. */
+  agents?: ReactNode;
 }
 
 export function Settings({
@@ -31,6 +33,7 @@ export function Settings({
   onRemoveKey,
   plans = [],
   planActions,
+  agents,
 }: Props) {
   const [email, setEmail] = useState("");
   const [key, setKey] = useState("");
@@ -179,6 +182,7 @@ export function Settings({
           </div>
         </div>
       </div>
+      {agents}
       {planActions &&
         plans.map((p) => (
           <div key={p.id} style={{ marginTop: 16 }}>

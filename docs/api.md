@@ -41,6 +41,9 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | POST | `/api/entities/{id}/plans/{plan_id}/confirm` | Needs the plan year and covered people on the Entity |
 | DELETE | `/api/entities/{id}/plans/{plan_id}` | Discard a plan |
 | GET | `/api/entities/{id}/coverage` | Deductible and out-of-pocket progress per covered member under each confirmed plan, derived from the Log |
+| GET, PUT | `/api/entities/{id}/agent-settings` | What outside agents (MCP) may do: `{outside_access: summaries\|full, outside_mode: read_only\|ask_first\|apply_directly}`. Defaults Summaries and Ask first; only the owner may PUT (403) |
+| GET, POST | `/api/entities/{id}/agent-keys` | The User's own agent keys and connected apps for this Entity. POST `{name}` returns the key (`amk_…`) once; later only its last four characters (`hint`). At most 10 keys (409 `too_many_keys`) |
+| DELETE | `/api/entities/{id}/agent-keys/{key_id}` | Revoke a key or connection; it stops working on the next request |
 
 The model proposes; a person confirms. Every proposed value carries provenance:
 `{document_id, page, quote, confidence, status: proposed|confirmed|edited}`.
@@ -48,3 +51,10 @@ Nothing changes in the Log or a plan, and an unconfirmed plan answers no
 questions, until a person confirms.
 
 An Entity or expense the User cannot reach answers 404.
+
+## Outside agents
+
+An agent key works only for its User and Entity, and only while the User's email
+is on the sign-in allowlist and the User can still reach the Entity. Only the
+key's SHA-256 digest is stored. No agent tool can reach keys, connections or
+agent settings.

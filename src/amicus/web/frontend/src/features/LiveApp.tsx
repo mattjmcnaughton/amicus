@@ -21,6 +21,7 @@ import {
 } from "./api";
 import { Chat } from "./chat/Chat";
 import { Log } from "./log/Log";
+import { LiveOutsideAgents } from "./settings/OutsideAgents";
 import { Settings } from "./settings/Settings";
 
 /** One query per Entity, keyed so a write can refetch everything for that Entity. */
@@ -164,6 +165,14 @@ export function LiveApp() {
             onRemoveKey={() => keyChanged(removeModelKey())}
             plans={plans.data}
             planActions={planActions}
+            agents={
+              <LiveOutsideAgents
+                entityId={id}
+                isOwner={members.data.some(
+                  (m) => m.role === "owner" && m.email === session.data.email,
+                )}
+              />
+            }
           />
         )}
       </main>

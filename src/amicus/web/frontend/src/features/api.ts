@@ -276,3 +276,45 @@ export function apiActions(entityId: string, changed: () => Promise<unknown>): A
     removeMember: (userId) => write(`/members/${userId}`, "DELETE"),
   };
 }
+
+// --- Outside agents (MCP) -----------------------------------------------------
+
+export type OutsideAccess = "summaries" | "full";
+export type OutsideMode = "read_only" | "ask_first" | "apply_directly";
+
+export interface AgentSettings {
+  outside_access: OutsideAccess;
+  outside_mode: OutsideMode;
+}
+
+export interface AgentKey {
+  id: string;
+  name: string;
+  /** The last four characters; the key itself is shown only once. */
+  hint: string;
+  kind: "key" | "connection";
+  client_host: string | null;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export const getAgentSettings = (entityId: string) =>
+  call<AgentSettings>(`/api/entities/${entityId}/agent-settings`);
+
+export const saveAgentSettings = (entityId: string, settings: AgentSettings) =>
+  call<AgentSettings>(`/api/entities/${entityId}/agent-settings`, {
+    method: "PUT",
+    body: JSON.stringify(settings),
+  });
+
+export const getAgentKeys = (entityId: string) =>
+  call<AgentKey[]>(`/api/entities/${entityId}/agent-keys`);
+
+export const createAgentKey = (entityId: string, name: string) =>
+  call<AgentKey & { key: string }>(`/api/entities/${entityId}/agent-keys`, {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+
+export const revokeAgentKey = (entityId: string, keyId: string) =>
+  call<void>(`/api/entities/${entityId}/agent-keys/${keyId}`, { method: "DELETE" });
