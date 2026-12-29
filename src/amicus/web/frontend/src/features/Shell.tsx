@@ -9,7 +9,7 @@ import { Settings } from "./settings/Settings";
 
 export type Screen = "chat" | "log" | "settings";
 
-const comingSoon = ["Denials & appeals", "Find care", "Prices"];
+const comingSoon = ["Preventive care", "Denials & appeals", "Find care", "Prices"];
 
 /** Banner, Entity switcher and navigation, shared by the mockup and the live app. */
 export function Header({
