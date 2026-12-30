@@ -17,7 +17,7 @@ real model receives it. Images without that marker give "other".
 import io
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 
 import pillow_heif
 from PIL import Image
@@ -589,6 +589,21 @@ def _plan_calls(question: str, people: list[str], today: str) -> list[tuple[str,
     who = {"person": person} if person else {}
     price = re.search(r"\$([\d,]+(?:\.\d\d)?)", question)
     cents = round(float(price.group(1).replace(",", "")) * 100) if price else None
+    told = re.search(r"\b(took|saw|appointment|went to)\b", q)
+    if told and not question.rstrip().endswith("?"):
+        if not person:
+            return []  # the reply asks which person
+        shift = {"yesterday": -1, "tomorrow": 1}
+        day = next((d for w, d in shift.items() if w in q), 0)
+        at = re.search(
+            r"\b(?:to|at|with) ((?:Dr\.? )?[A-Z][\w.]*(?: [A-Z][\w.]*)*)", question
+        )
+        args = {
+            "date": (date.fromisoformat(today) + timedelta(days=day)).isoformat(),
+            "patient": person,
+            "summary": "Appointment" if day > 0 else "Visit",
+        }
+        return [("propose_visit", {**args, "provider": at.group(1)} if at else args)]
     if re.search(r"deductible|out[- ]of[- ]pocket", q) and re.search(
         r"hit|met|close|left|remain|progress|how much|reach", q
     ):
@@ -637,6 +652,12 @@ def _compose(results: list[tuple[str, dict]]) -> str:
     for name, r in results:
         if "error" in r:
             parts.append(r["message"])
+        elif name == "propose_visit":
+            v = r["proposed_visit"]
+            parts.append(
+                f"Here is a visit for {v['patient']} on {v['date']}: {v['summary']}. "
+                + r["message"]
+            )
         elif name == "explain_term":
             term = r["term"]
             parts.append(
@@ -685,7 +706,12 @@ def chat_turn(messages: list[dict]) -> dict:
         if m["role"] == "tool"
     ]
     if not results:
-        calls = _plan_calls(question, people, today.group(1) if today else "2026")
+        calls = _plan_calls(question, people, today.group(1) if today else "2026-01-01")
+        if not calls:
+            return {
+                "content": "(Stub model) Which person was it for?",
+                "tool_calls": [],
+            }
     elif (
         len(results) == 1
         and results[0][0] == "find_claims"

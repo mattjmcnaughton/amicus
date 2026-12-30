@@ -342,6 +342,9 @@ async def post(
                 reply.text = answered.text
                 reply.citations = answered.citations
                 reply.access_needed = answered.access_needed
+                async with audit.acting(session, audit.chat(user.id)):
+                    for payload in answered.visits:
+                        await propose_visit(session, entity, reply, payload, {})
         except RejectionError as error:
             outcome = error.code
             reply.text = error.message

@@ -15,7 +15,7 @@ import pytest
 from amicus.db import async_session
 from amicus.models import Entity, User
 from amicus.seed import seed_id
-from amicus.services import ledger, llm, tools
+from amicus.services import assistant, ledger, llm, tools
 from amicus.services.errors import NotFoundError
 
 from .conftest import CASEY, HOUSEHOLD
@@ -33,6 +33,8 @@ UPDATE_FIELDS = (
 @pytest.fixture(autouse=True)
 def december(monkeypatch):
     monkeypatch.setattr(ledger, "today", lambda: dt.date(2026, 12, 7))
+    noon = dt.datetime(2026, 12, 7, 17, tzinfo=dt.UTC)  # noon in New York
+    monkeypatch.setattr(assistant, "now", lambda: noon)
 
 
 def ask(client, text, conversation=None):
@@ -271,7 +273,8 @@ def test_a_real_model_calls_tools_over_openrouter_and_cites_only_real_refs(
     reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
     first, second = bodies
     assert first["provider"] == {"zdr": True, "data_collection": "deny"}
-    assert {t["function"]["name"] for t in first["tools"]} == set(tools.BY_NAME)
+    names = {t["function"]["name"] for t in first["tools"]}
+    assert names == set(tools.BY_NAME) | {"propose_visit"}
     result = json.loads(second["messages"][-1]["content"])
     assert second["messages"][-1]["tool_call_id"] == "call-1"
     assert result["claims"][0]["ref"] == "R1"
@@ -359,3 +362,58 @@ def test_suggested_questions_come_from_the_records_and_fit_the_access(client):
     assert full[0] == "Why do I owe $44.00 to Example Regional Anesthesia Group?"
     assert "Which claims do I still need to send to the plan?" in full
     assert len(full) == 4
+
+
+def say(client, text):
+    conversation = client.post(f"{ENTITY}/conversations").json()["id"]
+    response = client.post(
+        f"{ENTITY}/conversations/{conversation}/messages", data={"text": text}
+    )
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def test_a_visit_someone_describes_becomes_a_card_saved_only_once_confirmed(client):
+    # Summaries access is enough: the card shows only what the person said.
+    before = len(client.get(f"{ENTITY}/visits").json())
+    sent = say(client, "I took Robin to Willowbrook yesterday.")
+    (card,) = sent["proposals"]
+    assert card["kind"] == "visit_new"
+    payload = card["payload"]
+    # "Willowbrook" matches the seeded provider; yesterday is Dec 6.
+    assert (payload["date"], payload["patient"]) == ("2026-12-06", "Robin")
+    assert payload["provider"] == "Willowbrook Dermatology"
+    assert payload["provider_id"]
+    assert len(client.get(f"{ENTITY}/visits").json()) == before
+
+    confirmed = client.post(f"{ENTITY}/proposals/{card['id']}/confirm", json={})
+    assert confirmed.status_code == 200, confirmed.json()
+    visits = client.get(f"{ENTITY}/visits").json()
+    assert len(visits) == before + 1
+    assert any(
+        v["date"] == "2026-12-06" and "Willowbrook Dermatology" in v["summary"]
+        for v in visits
+    )
+
+    # An upcoming appointment with a provider Amicus doesn't know yet.
+    (upcoming,) = say(client, "Casey has an appointment with Dr. Lee tomorrow.")[
+        "proposals"
+    ]
+    assert upcoming["payload"]["date"] == "2026-12-08"
+    assert upcoming["payload"]["provider"] == "Dr. Lee"
+    assert "provider_id" not in upcoming["payload"]
+
+    # Who "my son" is isn't on record, so it asks instead of guessing.
+    unclear = say(client, "I took my son to Willowbrook yesterday.")
+    assert unclear["proposals"] == []
+    assert "Which person" in unclear["messages"][-1]["text"]
+
+
+def test_yesterday_is_yesterday_where_the_household_is(client, monkeypatch):
+    # 03:00 UTC on Dec 31 is still the evening of Dec 30 in Los Angeles.
+    late = dt.datetime(2026, 12, 31, 3, tzinfo=dt.UTC)
+    monkeypatch.setattr(assistant, "now", lambda: late)
+    schedule = {"weekday": 0, "hour": 9, "time_zone": "America/Los_Angeles"}
+    assert client.put(f"{ENTITY}/checkin-schedule", json=schedule).is_success
+    (card,) = say(client, "I took Robin to Willowbrook yesterday.")["proposals"]
+    assert card["payload"]["date"] == "2026-12-29"

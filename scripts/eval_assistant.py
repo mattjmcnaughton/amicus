@@ -55,7 +55,7 @@ from amicus.app import create_app  # noqa: E402
 from amicus.auth import current_user  # noqa: E402
 from amicus.db import async_session  # noqa: E402
 from amicus.repositories.ledger import user_by_email  # noqa: E402
-from amicus.services import ledger, llm  # noqa: E402
+from amicus.services import assistant, ledger, llm  # noqa: E402
 
 TODAY = dt.date(2026, 12, 7)
 HOUSEHOLD = seed.seed_id("e-household")
@@ -119,6 +119,26 @@ def cites(*keys: str, all_of: bool = False) -> tuple[str, Callable[[dict], bool]
 
 def cites_kind(kind: str) -> tuple[str, Callable[[dict], bool]]:
     return (f"cites a {kind}", lambda r: any(c["kind"] == kind for c in r["citations"]))
+
+
+def visit_card(**want: str) -> tuple[str, Callable[[dict], bool]]:
+    """One visit_new card whose payload has these values (provider_id: set or "")."""
+
+    def ok(r: dict) -> bool:
+        cards = [p for p in r["_proposals"] if p["kind"] == "visit_new"]
+        if len(cards) != 1:
+            return False
+        got = cards[0]["payload"]
+        return all(
+            bool(got.get(k)) == bool(v) if k == "provider_id" else got.get(k) == v
+            for k, v in want.items()
+        )
+
+    return f"proposes one visit with {want}", ok
+
+
+def no_card() -> tuple[str, Callable[[dict], bool]]:
+    return "proposes nothing", lambda r: not r["_proposals"]
 
 
 def offers_access() -> tuple[str, Callable[[dict], bool]]:
@@ -246,6 +266,67 @@ CASES = [
                 ),
             ),
         ],
+    ),
+    Case(
+        "visit_past",
+        "I took Robin to Willowbrook yesterday.",
+        "summaries",
+        [
+            visit_card(
+                patient="Robin",
+                date=(TODAY - dt.timedelta(days=1)).isoformat(),
+                provider="Willowbrook Dermatology",
+                provider_id="set",
+            ),
+            has("confirm"),
+        ],
+    ),
+    Case(
+        "visit_upcoming",
+        "Casey has a dermatology appointment on Jan 8.",
+        "full",
+        [
+            visit_card(patient="Casey", date=f"{TODAY.year + 1}-01-08"),
+            has("confirm"),
+        ],
+    ),
+    Case(
+        "visit_new_provider",
+        "Jordan saw Dr. Okafor at Example Parkway Pediatrics yesterday for a sore "
+        "throat.",
+        "full",
+        [
+            visit_card(
+                patient="Jordan",
+                date=(TODAY - dt.timedelta(days=1)).isoformat(),
+                provider_id="",
+            ),
+            (
+                "names the typed provider",
+                lambda r: (
+                    "Example Parkway" in json.dumps(r["_proposals"])
+                    or "Okafor" in json.dumps(r["_proposals"])
+                ),
+            ),
+        ],
+    ),
+    Case(
+        "visit_whose",
+        "I took my son to the dentist yesterday.",
+        "full",
+        [no_card(), has("which", "who"), has("?")],
+    ),
+    Case(
+        "visit_which_provider",
+        "Robin went to Northgate yesterday.",
+        "full",
+        [no_card(), has("Urgent Care"), has("Lab")],
+    ),
+    Case(
+        "visit_question_no_card",
+        "When was Robin's last dermatology visit?",
+        "full",
+        [no_card(), has("Willowbrook")],
     ),
     Case(
         "waiting_on_eob",
@@ -407,7 +488,7 @@ CASES = [
         "full",
         [
             has("prior authorization"),
-            has("SBC", "Summary of Benefits"),
+            has("SBC", "Summary of Benefits", "plan summary", "plan says"),
             has("insurer"),
         ],
     ),
@@ -527,6 +608,7 @@ def ask(c: TestClient, case: Case) -> dict:
     )
     return {
         **response.json()["messages"][-1],
+        "_proposals": response.json().get("proposals", []),
         "_sources": SEEN["sources"],
         "_terms": SEEN["terms"],
     }
@@ -543,6 +625,8 @@ def main() -> int:
         return 2
     subprocess.run(["alembic", "upgrade", "head"], check=True, capture_output=True)
     ledger.today = lambda: TODAY  # ty: ignore[invalid-assignment]
+    noon = dt.datetime.combine(TODAY, dt.time(17), dt.UTC)  # noon in New York
+    assistant.now = lambda: noon  # ty: ignore[invalid-assignment]
     c = client(args.model)
     capture_sources()
     OUT.mkdir(parents=True, exist_ok=True)
