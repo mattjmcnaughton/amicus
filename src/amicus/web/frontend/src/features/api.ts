@@ -399,3 +399,10 @@ export const answerAgentWrite = (entityId: string, writeId: string, answer: "app
   call<AgentWrite>(`/api/entities/${entityId}/agent-writes/${writeId}/${answer}`, {
     method: "POST",
   });
+
+/** Ask to use Amicus from the landing page; needs no sign-in. `website` is the honeypot. */
+export const requestAccess = (body: { email: string; note: string; website: string }) =>
+  call<{ requested: true }>("/api/access-requests", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });

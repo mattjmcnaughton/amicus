@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { Button, Empty, Kit, Logo, Notice, buttonClass } from "../kit";
+import { Button, Empty, Kit, Logo, Notice } from "../kit";
 import { AppShell, Legacy, type Screen } from "./Shell";
 import {
   ApiError,
@@ -24,6 +24,7 @@ import {
 } from "./api";
 import { LiveReportBug } from "./bugReport/ReportBug";
 import { Chat } from "./chat/Chat";
+import { Landing } from "./landing/Landing";
 import { Log } from "./log/Log";
 import { LiveOutsideAgents } from "./settings/OutsideAgents";
 import { Settings } from "./settings/Settings";
@@ -80,31 +81,14 @@ export function LiveApp() {
   const agentWaiting = agentWrites.data?.length ?? 0;
 
   if (session.isError) {
-    const signedOut = session.error instanceof ApiError && session.error.status === 401;
-    const refused = new URLSearchParams(window.location.search).has("refused");
+    if (session.error instanceof ApiError && session.error.status === 401) {
+      return <Landing refused={new URLSearchParams(window.location.search).has("refused")} />;
+    }
     return (
       <Front>
         <Logo />
-        {signedOut ? (
-          <>
-            <h1 className="text-xl font-semibold">
-              Track health expenses, claims and reimbursements.
-            </h1>
-            {refused && (
-              <Notice>
-                That account isn't allowed to use Amicus. Sign in with an allowed, verified email.
-              </Notice>
-            )}
-            <a className={`${buttonClass("primary")} w-full`} href="/api/auth/login">
-              Sign in
-            </a>
-          </>
-        ) : (
-          <>
-            <Notice>Amicus could not be reached.</Notice>
-            <Button onClick={() => session.refetch()}>Try again</Button>
-          </>
-        )}
+        <Notice>Amicus could not be reached.</Notice>
+        <Button onClick={() => session.refetch()}>Try again</Button>
       </Front>
     );
   }
