@@ -3,9 +3,11 @@ import {
   Button,
   Empty,
   Field,
+  Icon,
   Notice,
   Pill,
   Section,
+  buttonClass,
   inputClass,
   rowClass,
   rowsClass,
@@ -121,6 +123,15 @@ export function Settings({
       {extra}
       <Section title="Account" note={`Signed in as ${me}`}>
         {onSignOut && <Button onClick={onSignOut}>Sign out</Button>}
+      </Section>
+      <Section
+        title="Glossary"
+        note="The words on bills, EOBs and plans, in plain language, and a walk through an EOB."
+      >
+        <a href="/glossary" className={buttonClass("secondary")}>
+          <Icon name="book" />
+          Open the glossary
+        </a>
       </Section>
       <Section title="Coming soon">
         <ul className="space-y-2 text-sm text-muted">

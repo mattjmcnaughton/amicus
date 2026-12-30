@@ -3,6 +3,8 @@ import { Button, Card, Notice, Pill, inputClass, rowClass, rowsClass } from "../
 import { Source } from "../chat/Chat";
 import { CATEGORY_LABELS, type Plan, type PlanActions, type PlanEdit } from "../chat/types";
 import { money, parseMoney } from "../domain";
+import { Term } from "../glossary/Term";
+import type { TermId } from "../glossary/terms";
 
 interface Props {
   plan: Plan;
@@ -13,24 +15,59 @@ interface Props {
 
 const TIER = (t: string) => (t === "in" ? "In-network" : t === "out" ? "Out-of-network" : t);
 const KIND = { deductible: "Deductible", oop_limit: "Out-of-pocket limit" } as const;
-const DEADLINE: Record<string, string> = {
-  claim_filing_limit: "File a claim within",
-  internal_appeal: "Appeal a denial within",
-  external_review: "Ask for external review within",
+const KIND_TERM = { deductible: "deductible", oop_limit: "out_of_pocket_limit" } as const;
+// [before, glossary term, its words, after]
+const DEADLINE: Record<string, [string, TermId, string, string]> = {
+  claim_filing_limit: ["File a ", "claim", "claim", " within"],
+  internal_appeal: ["", "appeal", "Appeal", " a denial within"],
+  external_review: ["Ask for ", "external_review", "external review", " within"],
 };
 
+function DeadlineLabel({
+  parts: [before, id, words, after],
+}: { parts: [string, TermId, string, string] }) {
+  return (
+    <>
+      {before}
+      <Term id={id}>{words}</Term>
+      {after}
+    </>
+  );
+}
+
 function cost(c: Plan["cost_shares"][number]) {
-  if (c.excluded) return "Not covered";
+  if (c.excluded) return <Term id="excluded_services">Not covered</Term>;
   const parts = [];
-  if (c.copayment !== null) parts.push(`${money(c.copayment)} copayment`);
-  if (c.coinsurance_pct !== null) parts.push(`${c.coinsurance_pct}% coinsurance`);
+  if (c.copayment !== null)
+    parts.push(
+      <>
+        {money(c.copayment)} <Term id="copayment">copayment</Term>
+      </>,
+    );
+  if (c.coinsurance_pct !== null)
+    parts.push(
+      <>
+        {c.coinsurance_pct}% <Term id="coinsurance">coinsurance</Term>
+      </>,
+    );
   if (!parts.length) return "unknown";
-  if (c.deductible_applies === false) parts.push("deductible does not apply");
-  return parts.join(", ");
+  if (c.deductible_applies === false)
+    parts.push(
+      <>
+        <Term id="deductible">deductible</Term> does not apply
+      </>,
+    );
+  return parts.map((part, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: a fixed order that never changes
+    <span key={i}>
+      {i > 0 && ", "}
+      {part}
+    </span>
+  ));
 }
 
 /** One fact about the plan: its name, its value, and the line it was read from. */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className={rowClass}>
       <dt className="w-40 shrink-0 text-sm text-muted">{label}</dt>
@@ -110,10 +147,15 @@ export function PlanReview({ plan, people, actions }: Props) {
           <dl className={rowsClass}>
             <Fact label="Plan type">
               {plan.plan_type.toUpperCase()}
-              {plan.hdhp && " · HSA-qualified HDHP"}
+              {plan.hdhp && (
+                <>
+                  {" · HSA-qualified "}
+                  <Term id="hdhp">HDHP</Term>
+                </>
+              )}
               <Source p={plan.provenance.plan_type} />
             </Fact>
-            <Fact label="Coverage period">
+            <Fact label={<Term id="coverage_period" />}>
               <span className="flex flex-wrap items-center gap-2">
                 {year("coverage_period_start")} to {year("coverage_period_end")}
               </span>
@@ -147,7 +189,7 @@ export function PlanReview({ plan, people, actions }: Props) {
               {plan.group_number ?? "unknown"}
               <Source p={plan.provenance.group_number} />
             </Fact>
-            <Fact label="Out-of-network allowed amount">
+            <Fact label={<Term id="ucr">Out-of-network allowed amount</Term>}>
               {plan.oon_basis === "medicare_pct" && plan.oon_basis_pct
                 ? `${plan.oon_basis_pct}% of Medicare`
                 : plan.oon_basis.replace(/_/g, " ")}
@@ -162,7 +204,8 @@ export function PlanReview({ plan, people, actions }: Props) {
               return (
                 <li key={a.id} className={rowClass}>
                   <span className="min-w-0 flex-1 basis-48">
-                    {TIER(a.tier)} {KIND[a.kind].toLowerCase()}, {a.scope}
+                    {TIER(a.tier)} <Term id={KIND_TERM[a.kind]}>{KIND[a.kind].toLowerCase()}</Term>,{" "}
+                    {a.scope}
                     {a.scope === "family" && a.family_rule && ` (${a.family_rule})`}
                     <Source p={Object.values(a.provenance)[0]} />
                   </span>
@@ -189,8 +232,12 @@ export function PlanReview({ plan, people, actions }: Props) {
               <thead>
                 <tr className="text-left text-2xs text-muted">
                   <th className="py-2 pr-3 font-semibold">Care</th>
-                  <th className="py-2 pr-3 font-semibold">In-network</th>
-                  <th className="py-2 font-semibold">Out-of-network</th>
+                  <th className="py-2 pr-3 font-semibold">
+                    <Term id="network" />
+                  </th>
+                  <th className="py-2 font-semibold">
+                    <Term id="out_of_network" />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -207,7 +254,9 @@ export function PlanReview({ plan, people, actions }: Props) {
                         {cost(c)}
                         {c.preauthorization && (
                           <span className="mt-1 block">
-                            <Pill tone="honey">Preauthorization</Pill>
+                            <Pill tone="honey">
+                              <Term id="preauthorization" />
+                            </Pill>
                           </span>
                         )}
                       </td>
@@ -236,7 +285,10 @@ export function PlanReview({ plan, people, actions }: Props) {
               <h4 className={heading}>Deadlines</h4>
               <dl className={rowsClass}>
                 {plan.deadlines.map((d) => (
-                  <Fact key={d.id} label={DEADLINE[d.kind] ?? d.kind}>
+                  <Fact
+                    key={d.id}
+                    label={DEADLINE[d.kind] ? <DeadlineLabel parts={DEADLINE[d.kind]} /> : d.kind}
+                  >
                     {d.window_days === null ? "unknown" : `${d.window_days} days`}
                     <Source p={Object.values(d.provenance)[0]} />
                   </Fact>
