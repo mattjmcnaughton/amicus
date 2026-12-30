@@ -6,7 +6,7 @@ from fastapi import APIRouter, Response
 
 from amicus import dtos
 from amicus.auth import CurrentUser, Session
-from amicus.services import visits
+from amicus.services import visit_prep, visits
 
 router = APIRouter(prefix="/api/entities/{entity_id}", tags=["visits"])
 
@@ -42,6 +42,13 @@ async def delete_visit(
 ) -> Response:
     await visits.delete_visit(session, user, entity_id, visit_id)
     return Response(status_code=204)
+
+
+@router.get("/visits/{visit_id}/prep")
+async def prepare_for_visit(
+    entity_id: uuid.UUID, visit_id: uuid.UUID, session: Session, user: CurrentUser
+) -> dtos.VisitPrepOut:
+    return await visit_prep.visit_prep(session, user, entity_id, visit_id)
 
 
 @router.get("/providers")

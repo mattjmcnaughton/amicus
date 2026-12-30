@@ -559,6 +559,11 @@ def _plan_summary(kind: str, p: ExtractedPlan) -> str:
 
 # --- Chat: scripted tool calls ---------------------------------------------------
 
+PREP_QUESTION = re.compile(
+    r"prepare|\bprep\b|before (?:\w+'s |my |the |her |his |their |our )?"
+    r"(?:visit|appointment)|upcoming (?:visit|appointment)",
+    re.I,
+)
 TERM_QUESTION = re.compile(
     r"what(?:'s| is| are| does)\s+(?:an? |the )?(.+?)(?:\s+mean)?\??$", re.I
 )
@@ -588,6 +593,8 @@ def _plan_calls(question: str, people: list[str], today: str) -> list[tuple[str,
         r"hit|met|close|left|remain|progress|how much|reach", q
     ):
         return [("plan_progress", who)]
+    if PREP_QUESTION.search(q):
+        return [("find_visits", {**who, "status": "upcoming"})]
     if re.search(r"would|estimate|going to cost|will .* cost", q):
         category = next((c for w, c in CATEGORY_WORDS if re.search(w, q)), None)
         if category and person:
@@ -685,6 +692,14 @@ def chat_turn(messages: list[dict]) -> dict:
         and results[0][1].get("claims")
     ):
         calls = [("read_claim", {"id": results[0][1]["claims"][0]["id"]})]
+    elif (
+        len(results) == 1
+        and results[0][0] == "find_visits"
+        and results[0][1].get("visits")
+        and PREP_QUESTION.search(question)
+    ):
+        soonest = min(results[0][1]["visits"], key=lambda v: v["date"])
+        calls = [("prepare_for_visit", {"visit_id": soonest["id"]})]
     else:
         return {"content": _compose(results), "tool_calls": []}
     return {

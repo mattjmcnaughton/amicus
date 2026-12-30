@@ -46,6 +46,7 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | POST | `/api/entities/{id}/plans/{plan_id}/confirm` | Needs the plan year and covered people on the Entity |
 | DELETE | `/api/entities/{id}/plans/{plan_id}` | Discard a plan |
 | GET | `/api/entities/{id}/coverage` | Deductible and out-of-pocket progress per covered member under each confirmed plan, derived from the Log |
+| GET | `/api/entities/{id}/visits/{visit_id}/prep` | What to sort out before a visit (`services/visit_prep.py`), from its `provider_id`, `category` and the confirmed plan covering its date: `network` (`in`, `out` or `unknown`, from that provider's latest claim under the same plan), `estimate_total`, `deductible_remaining` and `oop_remaining` (cents or null), `sections` (`network`, `cost`, `authorization`, optional `referral` and `preventive`, each with `status` `ok`\|`act`\|`unknown`\|`info`, `headline`, `details` and the glossary `term` its title names), and `ask_provider`, `ask_insurer`, `bring` and `cant_know` |
 | GET, PUT | `/api/entities/{id}/agent-settings` | What outside agents (MCP) may do: `{outside_access: summaries\|full, outside_mode: read_only\|ask_first\|apply_directly}`. Defaults Summaries and Ask first; only the owner may PUT (403) |
 | GET, POST | `/api/entities/{id}/agent-keys` | The User's own agent keys and connected apps for this Entity. POST `{name}` returns the key (`amk_…`) once; later only its last four characters (`hint`). At most 10 keys (409 `too_many_keys`) |
 | DELETE | `/api/entities/{id}/agent-keys/{key_id}` | Revoke a key or connection; it stops working on the next request |
@@ -143,7 +144,8 @@ the saved record only with Full access.
 The read tools are the same catalog Amicus's chat uses (`services/tools`). With
 Summaries only `plan_progress`, `estimate_cost`, `spending_totals` and
 `explain_term` run; `find_claims`, `read_claim`, `find_visits`, `read_visit`,
-`read_plans`, `list_providers`, `list_proposals` and `read_document` need Full
+`read_plans`, `list_providers`, `list_proposals`, `read_document` and
+`prepare_for_visit` need Full
 access and are otherwise refused with `summaries_only`. `read_document` with
 `include_file` returns the file as its own content block, an image or a PDF
 resource (`amicus://documents/{id}`), and leaves it out of the structured result.

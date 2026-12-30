@@ -566,3 +566,42 @@ class ActivityPage(BaseModel):
     entries: list[ActivityEntry]
     # Pass as `before` for older entries; None at the start of the log.
     next_before: int | None
+
+
+class PrepSectionOut(BaseModel):
+    """One part of a visit's prep. Status: ok (nothing to do), act (do something
+    before the visit), unknown (Amicus can't tell; confirm it) or info."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: Literal["network", "cost", "authorization", "referral", "preventive"]
+    title: str
+    status: Literal["ok", "act", "unknown", "info"]
+    headline: str
+    details: list[str]
+    # The glossary term the title names, shown as a tip on it.
+    term: str | None
+
+
+class VisitPrepOut(BaseModel):
+    """What to sort out before an upcoming visit (services/visit_prep.py)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    patient: str
+    date: date
+    provider_id: uuid.UUID | None
+    provider: str | None
+    category: Category | None
+    plan_id: uuid.UUID | None
+    plan: str | None
+    self_pay: bool
+    network: Literal["in", "out", "unknown"]
+    estimate_total: int | None
+    deductible_remaining: int | None
+    oop_remaining: int | None
+    sections: list[PrepSectionOut]
+    ask_provider: list[str]
+    ask_insurer: list[str]
+    bring: list[str]
+    cant_know: list[str]

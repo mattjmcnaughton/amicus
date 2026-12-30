@@ -144,3 +144,18 @@ authorization"), `excluded`.
 **Deadlines**: `claim_filing_limit` (the plan's timely filing limit; X12 reason
 code 29 "The time limit for filing has expired"), `internal_appeal` (CMS
 "Appeal") and `external_review`.
+
+## Visit prep
+
+Before an upcoming visit, Amicus shows what to sort out (`services/visit_prep.py`):
+
+- **Prior authorization**: CMS calls it "Preauthorization"; the screens say
+  "prior authorization", the more common name. Amicus reads only the SBC's
+  `preauthorization` flag and limitations note per category; the insurer's own
+  list goes by billing code and Amicus never claims to know it.
+- **Referral** (CMS "Referral"): a written order from a primary care provider
+  for specialist care. Amicus infers whether one is usually needed from
+  `plan_type` (HMO and POS usually, PPO usually not, EPO sometimes).
+- **Good Faith Estimate** (No Surprises Act, https://www.cms.gov/nosurprises):
+  a provider's estimate for someone uninsured or self-paying; a bill $400 or more
+  above it can be disputed.

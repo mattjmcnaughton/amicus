@@ -41,11 +41,12 @@ from amicus.models import (
     Message,
     Plan,
     Proposal,
+    Provider,
     User,
     Visit,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import ledger, lifecycle, plan_math, plans, storage
+from amicus.services import ledger, lifecycle, plan_math, plans, storage, visit_prep
 from amicus.services.errors import NotFoundError, RejectionError
 from amicus.services.plans import CATEGORY_LABELS, plan_label
 
@@ -990,6 +991,93 @@ async def list_providers(ctx: ReadContext, _: Args) -> dict[str, Any]:
     }
 
 
+class PrepArgs(Args):
+    visit_id: uuid.UUID | None = Field(
+        default=None, description="A logged visit; omit to prepare for one not logged."
+    )
+    person: str | None = Field(default=None, description="Without visit_id: who.")
+    date: dt.date | None = Field(default=None, description="Without visit_id: when.")
+    provider: str | None = Field(
+        default=None, max_length=200, description="Who the visit is with, by name."
+    )
+    category: Category | None = Field(
+        default=None, description="The SBC row the care falls under."
+    )
+    price: int | None = Field(
+        default=None, ge=0, le=100_000_000, description="The price in cents, if known."
+    )
+    self_pay: bool = Field(default=False, description="Paying without insurance.")
+
+
+def _prep_facts(prep: visit_prep.Prep) -> list[str]:
+    lines = [
+        f"{s.title} ({s.status}): {' '.join([s.headline, *s.details])}"
+        for s in prep.sections
+    ]
+    lines.append("Ask the provider's office: " + " | ".join(prep.ask_provider))
+    if prep.ask_insurer:
+        lines.append("Ask the insurer: " + " | ".join(prep.ask_insurer))
+    lines.append("Bring: " + " | ".join(prep.bring))
+    lines.append("Amicus can't know: " + " | ".join(prep.cant_know))
+    return lines
+
+
+async def prepare_for_visit(ctx: ReadContext, args: PrepArgs) -> dict[str, Any]:
+    """The prep the Log shows for an upcoming visit, from services/visit_prep."""
+    visit = None
+    if args.visit_id is not None:
+        visit = await repo.visit(ctx.session, ctx.entity.id, args.visit_id)
+        if visit is None:
+            raise NotFoundError()
+    person = visit.patient if visit else _person(ctx.entity, args.person)
+    on = visit.date if visit else args.date
+    if person is None or on is None:
+        raise RejectionError("visit_needed", "Give a visit_id, or a person and a date.")
+    providers = await repo.providers(ctx.session, ctx.entity.id)
+    provider = None
+    if args.provider:
+        provider = next(
+            (p for p in providers if p.name.lower() == args.provider.strip().lower()),
+            # Not on file: no claim can say its network status.
+            Provider(name=args.provider.strip()),
+        )
+    elif visit is not None and visit.provider_id is not None:
+        provider = next((p for p in providers if p.id == visit.provider_id), None)
+    prep = await visit_prep.prepare(
+        ctx.session,
+        ctx.entity,
+        patient=person,
+        on=on,
+        provider=provider,
+        category=args.category or (visit.category if visit else None),
+        self_pay=args.self_pay or (visit.no_claim_expected if visit else False),
+        price=args.price,
+    )
+    return {
+        "visit": (
+            {"kind": "visit", "id": str(visit.id), "label": visit_label(visit)}
+            if visit
+            else None
+        ),
+        "plan": (
+            {"kind": "plan", "id": str(prep.plan_id), "label": prep.plan}
+            if prep.plan_id
+            else None
+        ),
+        "provider": (
+            {"kind": "provider", "id": str(provider.id), "label": provider.name}
+            if provider is not None and provider.id is not None
+            else None
+        ),
+        "category": prep.category,
+        "network": prep.network,
+        "estimate_total": prep.estimate_total,
+        "deductible_remaining": prep.deductible_remaining,
+        "oop_remaining": prep.oop_remaining,
+        "facts": _prep_facts(prep),
+    }
+
+
 READ_TOOLS = [
     ReadTool(
         "plan_progress",
@@ -1093,6 +1181,19 @@ READ_TOOLS = [
         Args,
         False,
         list_providers,
+    ),
+    ReadTool(
+        "prepare_for_visit",
+        "Before an upcoming visit: the provider's network status from past claims, "
+        "what the plan's cost sharing and deductible progress suggest the person "
+        "will owe, whether the SBC flags prior authorization, whether the plan "
+        "type usually needs a referral, whether it may be no-cost preventive care, "
+        "questions for the provider's office and the insurer, what to bring, and "
+        "what Amicus can't know. Pass a visit_id, or a person and date for a visit "
+        "not logged yet.",
+        PrepArgs,
+        False,
+        prepare_for_visit,
     ),
 ]
 BY_NAME = {t.name: t for t in READ_TOOLS}

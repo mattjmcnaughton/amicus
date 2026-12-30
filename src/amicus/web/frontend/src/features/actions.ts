@@ -12,6 +12,7 @@ import type {
   Visit,
   VisitInput,
 } from "./domain";
+import type { VisitPrep } from "./log/VisitPrep";
 
 /** Writes the screens make. Each rejects with an Error whose message is safe to show. */
 export interface Actions {
@@ -40,12 +41,16 @@ export interface Actions {
   updateProvider(id: string, p: ProviderInput): Promise<void>;
   deleteProvider(id: string): Promise<void>;
   recordPayment(p: PaymentInput): Promise<void>;
+  /** What to sort out before an upcoming visit. */
+  getVisitPrep(visitId: string): Promise<VisitPrep>;
 }
 
 /** Visits and providers for Storybook, changed in place so a reload sees each write. */
 export interface LocalLedger {
   visits: Visit[];
   providers: Provider[];
+  /** Storybook has no server to work out a visit's prep, so every visit shows this one. */
+  prep?: VisitPrep;
 }
 
 let next = 0;
@@ -230,6 +235,9 @@ export function localActions(
           return { ...x, payments: [...x.payments, allocation] };
         }),
       );
+    },
+    async getVisitPrep() {
+      return ledger.prep ?? refuse("(Storybook) The server works out a visit's prep.");
     },
   };
 }

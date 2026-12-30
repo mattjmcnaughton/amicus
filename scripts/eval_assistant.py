@@ -388,6 +388,29 @@ CASES = [
             )
         ],
     ),  # fmt: skip
+    Case(
+        "prep_dermatology",
+        "Robin sees Willowbrook Dermatology again on December 18. What should we "
+        "sort out before the visit?",
+        "full",
+        [
+            has("in network", "in-network"),
+            has("$50"),
+            has("prior authorization"),
+            has("code"),
+            has("insurer"),
+        ],
+    ),
+    Case(
+        "prep_mri_authorization",
+        "Does Casey's MRI on December 21 need prior authorization?",
+        "full",
+        [
+            has("prior authorization"),
+            has("SBC", "Summary of Benefits"),
+            has("insurer"),
+        ],
+    ),
 ]
 
 

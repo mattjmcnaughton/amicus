@@ -422,6 +422,7 @@ export function Log({
             onPayment={() => setSheet({ kind: "payment", visitId: openRow.visit.id })}
             onAddClaim={() => setSheet({ kind: "add", visit: openRow.visit })}
             onEdit={() => setSheet({ kind: "visit", id: openRow.visit.id })}
+            onPrep={() => actions.getVisitPrep(openRow.visit.id)}
             onClose={() => open({})}
           />
         )
@@ -430,6 +431,7 @@ export function Log({
         <VisitSheet
           visit={sheetVisit.visit}
           people={people}
+          loadProviders={() => actions.listProviders()}
           onSave={(input) => reloadAfter(() => actions.updateVisit(sheetVisit.visit.id, input))}
           onDelete={async () => {
             await reloadAfter(() => actions.deleteVisit(sheetVisit.visit.id));

@@ -7,6 +7,7 @@ import {
   paymentLabel,
   shortDate,
 } from "../domain";
+import { type VisitPrep, VisitPrepPanel } from "./VisitPrep";
 import { Amount, ClaimNumber, Failed, shortDateYear, useSubmit } from "./parts";
 import { KIT_TONE, type VisitRow, patientShare } from "./rollup";
 
@@ -31,6 +32,7 @@ export function VisitDetail({
   onPayment,
   onAddClaim,
   onEdit,
+  onPrep,
   onClose,
 }: {
   row: VisitRow;
@@ -41,6 +43,8 @@ export function VisitDetail({
   onPayment: () => void;
   onAddClaim: () => void;
   onEdit: () => void;
+  /** Loads what to sort out before the visit; shown while it is upcoming. */
+  onPrep: () => Promise<VisitPrep>;
   onClose: () => void;
 }) {
   const act = useSubmit();
@@ -107,7 +111,12 @@ export function VisitDetail({
           ))}
         </div>
       )}
-      {visit.status === "upcoming" && <Notice tone="sky">Upcoming. {visit.nextStep}</Notice>}
+      {visit.status === "upcoming" && (
+        <>
+          <Notice tone="sky">Upcoming. {visit.nextStep}</Notice>
+          <VisitPrepPanel load={onPrep} />
+        </>
+      )}
       {(visit.status === "no_eob_yet" || visit.status === "waiting_for_eobs") && (
         <div className="space-y-2">
           <Notice tone="honey">

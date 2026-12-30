@@ -28,6 +28,7 @@ import type {
   Visit,
   VisitInput,
 } from "./domain";
+import type { VisitPrep } from "./log/VisitPrep";
 import type { SpendingSummary } from "./spending/types";
 
 export interface EntitySummary {
@@ -285,6 +286,16 @@ const fromVisit = (v: VisitInput) =>
     category: v.category,
   });
 
+interface ApiVisitPrep {
+  provider: string | null;
+  plan: string | null;
+  sections: VisitPrep["sections"];
+  ask_provider: string[];
+  ask_insurer: string[];
+  bring: string[];
+  cant_know: string[];
+}
+
 type ApiProvider = Omit<Provider, "claimCount"> & { claim_count: number };
 const toProvider = ({ claim_count, ...p }: ApiProvider): Provider => ({
   ...p,
@@ -426,6 +437,18 @@ export function apiActions(entityId: string, changed: () => Promise<unknown>): A
     addProvider: (p) => write("/providers", "POST", fromProvider(p)),
     updateProvider: (id, p) => write(`/providers/${id}`, "PUT", fromProvider(p)),
     deleteProvider: (id) => write(`/providers/${id}`, "DELETE"),
+    getVisitPrep: async (visitId) => {
+      const p = await call<ApiVisitPrep>(`${base}/visits/${visitId}/prep`);
+      return {
+        provider: p.provider,
+        plan: p.plan,
+        sections: p.sections,
+        askProvider: p.ask_provider,
+        askInsurer: p.ask_insurer,
+        bring: p.bring,
+        cantKnow: p.cant_know,
+      };
+    },
     recordPayment: (p) =>
       write(
         "/payments",
