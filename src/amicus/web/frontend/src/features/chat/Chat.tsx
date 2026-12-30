@@ -14,7 +14,8 @@ import {
   sectionLabel,
 } from "../../kit";
 import { sendOnEnter } from "../../lib/composerKeys";
-import { money, shortDate } from "../domain";
+import { ApiError } from "../api";
+import { money, parseMoney, shortDate } from "../domain";
 import { Term } from "../glossary/Term";
 import { ACCEPT, MAX_FILES, attach } from "./attachments";
 import type { TermId } from "../glossary/terms";
@@ -111,6 +112,13 @@ const MONEY = [
   "deductible_applied",
 ];
 const TEXT = ["date", "patient", "provider", "type", "payment_method"];
+const PAYMENT_METHODS = [
+  ["card", "Card"],
+  ["cash", "Cash"],
+  ["hsa", "HSA"],
+  ["fsa", "FSA"],
+  ["insurance", "Insurance"],
+];
 
 function show(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "unknown";
@@ -160,6 +168,14 @@ interface ServiceLine {
 
 const failure = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong. Try again.";
+/** The API refused this one card (incomplete, already decided, gone); others may still save. */
+const refused = (e: unknown) => e instanceof ApiError && [404, 409, 422].includes(e.status);
+/** A card by what was read from it, to tell it from the others in a batch. */
+const nameOf = (p: Proposal) =>
+  ["patient", "provider", "date"]
+    .filter((f) => p.payload[f])
+    .map((f) => show(f, p.payload[f]))
+    .join(" · ") || "The card with nothing read from it";
 
 /**
  * What the assistant proposes, short enough to judge at a glance: what changes,
@@ -171,12 +187,15 @@ function ProposalCard({
   proposal,
   actions,
   modelLabel,
+  problem,
   onReviewPlan,
   onOpen,
 }: {
   proposal: Proposal;
   actions: ChatActions;
   modelLabel: string;
+  /** Why confirming it with the others did not save it. */
+  problem?: string;
   onReviewPlan?: (planId: string) => void;
   onOpen?: (target: SourceTarget) => void;
 }) {
@@ -196,6 +215,17 @@ function ProposalCard({
     } finally {
       setBusy(false);
     }
+  };
+  // Amounts are typed in dollars and saved in cents; a blank one is not known yet.
+  const confirmEdits = () => {
+    const out = { ...edits };
+    for (const f of MONEY) {
+      if (!(f in edits)) continue;
+      const typed = String(edits[f]).trim();
+      out[f] = typed === "" ? null : parseMoney(typed);
+      if (Number.isNaN(out[f])) return setError(`${LABELS[f]}: enter dollars, such as 105.00.`);
+    }
+    return run(() => actions.confirm(proposal.id, out));
   };
   const pending = proposal.status === "proposed";
   const status = pending ? (
@@ -407,7 +437,7 @@ function ProposalCard({
           Why?
         </Button>
       </div>
-      {error && !editing && <Notice>{error}</Notice>}
+      {!editing && (error || (pending && problem)) && <Notice>{error || problem}</Notice>}
       {editing && (
         <Sheet
           title="Edit before saving"
@@ -418,30 +448,63 @@ function ProposalCard({
             setError("");
           }}
           footer={
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() => run(() => actions.confirm(proposal.id, edits))}
-            >
+            <Button variant="primary" disabled={busy} onClick={confirmEdits}>
               Confirm
             </Button>
           }
         >
           {TEXT.map((f) => (
             <Field key={f} label={LABELS[f]}>
-              {(control) => (
-                <input
-                  {...control}
-                  className={inputClass}
-                  value={String(edits[f] ?? values[f] ?? "")}
-                  onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
-                />
-              )}
+              {(control) =>
+                f === "payment_method" ? (
+                  <select
+                    {...control}
+                    className={inputClass}
+                    value={String(edits[f] ?? values[f] ?? "")}
+                    onChange={(e) => setEdits({ ...edits, [f]: e.target.value || null })}
+                  >
+                    <option value="">Not chosen</option>
+                    {PAYMENT_METHODS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    {...control}
+                    type={f === "date" ? "date" : "text"}
+                    className={inputClass}
+                    value={String(edits[f] ?? values[f] ?? "")}
+                    onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
+                  />
+                )
+              }
             </Field>
           ))}
+          {/* Every amount can be corrected or filled in, so a card missing one can still be saved. */}
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+            {MONEY.map((f) => (
+              <Field key={f} label={LABELS[f]}>
+                {(control) => (
+                  <input
+                    {...control}
+                    inputMode="decimal"
+                    placeholder="Not known yet"
+                    className={inputClass}
+                    value={String(
+                      edits[f] ??
+                        (typeof values[f] === "number" ? (values[f] / 100).toFixed(2) : ""),
+                    )}
+                    onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
+                  />
+                )}
+              </Field>
+            ))}
+          </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
             {fields
-              .filter((f) => !TEXT.includes(f))
+              .filter((f) => !TEXT.includes(f) && !MONEY.includes(f))
               .map((f) => (
                 <div key={f}>
                   <dt className="text-2xs text-muted">
@@ -578,7 +641,11 @@ export function Chat({
   const [sending, setSending] = useState<{ text: string; names: string[] }>();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Cards that confirming together could not save, each with the reason: they wait for a person.
+  const [stuck, setStuck] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  // The conversation this screen started by sending; its arrival is not a change of subject.
+  const started = useRef<string | undefined>(undefined);
   const [history, setHistory] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -597,11 +664,19 @@ export function Chat({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [draft]);
 
-  // Stay on the newest message as the conversation grows or changes.
+  // Stay on the newest message as the conversation grows or changes, and on what
+  // confirming together left for a person, which is said at the end.
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when these change
   useEffect(() => {
     log.current?.scrollTo?.({ top: log.current.scrollHeight });
-  }, [conversation?.id, messages.length, busy]);
+  }, [conversation?.id, messages.length, busy, Object.keys(stuck).length]);
+
+  // What went wrong is about the conversation it happened in, so it leaves with it.
+  useEffect(() => {
+    if (conversation?.id && conversation.id === started.current) return;
+    setError("");
+    setProblem("");
+  }, [conversation?.id]);
 
   // Picked, dropped, pasted or photographed: they all land in the same place.
   const add = (incoming: File[]) => {
@@ -617,7 +692,10 @@ export function Chat({
     setSending({ text: text.trim(), names: attached.map((f) => f.name) });
     try {
       const id = conversation?.id ?? (await actions.newConversation());
-      if (!conversation) onSelect(id);
+      if (!conversation) {
+        started.current = id;
+        onSelect(id);
+      }
       await actions.send(id, text.trim(), attached);
       setDraft("");
       setFiles([]);
@@ -636,15 +714,29 @@ export function Chat({
   const undecided = messages
     .flatMap(proposalsOf)
     .filter((p) => p.status === "proposed" && p.kind !== "plan");
-  const ready = undecided.filter((p) => !Object.values(p.provenance).some(unsureOf));
+  const needsYou = undecided.filter((p) => stuck[p.id]);
+  const ready = undecided.filter(
+    (p) => !stuck[p.id] && !Object.values(p.provenance).some(unsureOf),
+  );
+  // Saves every card it can. One the API refuses is left for a person and the rest go on;
+  // anything else (no connection, say) would fail them all, so it stops there.
   const confirmReady = async () => {
     setConfirming(true);
     setError("");
+    const refusals: Record<string, string> = {};
     try {
-      for (const p of ready) await actions.confirm(p.id, {});
+      for (const p of ready) {
+        try {
+          await actions.confirm(p.id, {});
+        } catch (e) {
+          if (!refused(e)) throw e;
+          refusals[p.id] = failure(e);
+        }
+      }
     } catch (e) {
       setError(failure(e));
     } finally {
+      setStuck((s) => ({ ...s, ...refusals }));
       setConfirming(false);
     }
   };
@@ -808,11 +900,12 @@ export function Chat({
                     />
                     {m.document && <Attached label={m.document.label} pages={m.document.pages} />}
                     {proposalsOf(m).map((p) => (
-                      <div key={p.id} data-proposal={p.status}>
+                      <div key={p.id} data-proposal={p.status} data-card={p.id}>
                         <ProposalCard
                           proposal={p}
                           actions={actions}
                           modelLabel={modelLabel}
+                          problem={stuck[p.id]}
                           onReviewPlan={onReviewPlan}
                           onOpen={onOpen}
                         />
@@ -840,6 +933,32 @@ export function Chat({
                     ? "Reading the document…"
                     : `Reading ${sending.names.length} documents, one at a time…`}
               </output>
+            )}
+            {needsYou.length > 0 && (
+              <Notice tone="honey">
+                <span className="font-semibold">
+                  {needsYou.length === 1
+                    ? "1 expense was not saved and still needs you."
+                    : `${needsYou.length} expenses were not saved and still need you.`}
+                </span>{" "}
+                {needsYou.length === 1 ? "Fill it in" : "Fill each in"} with Edit, or dismiss it.
+                <span className="mt-1 flex flex-col items-start gap-1">
+                  {needsYou.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="text-left font-semibold underline"
+                      onClick={() =>
+                        log.current
+                          ?.querySelector(`[data-card="${p.id}"]`)
+                          ?.scrollIntoView?.({ block: "center", behavior: "smooth" })
+                      }
+                    >
+                      {nameOf(p)}
+                    </button>
+                  ))}
+                </span>
+              </Notice>
             )}
             {error && <Notice>{error}</Notice>}
           </div>

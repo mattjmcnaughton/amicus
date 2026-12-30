@@ -68,6 +68,23 @@ DOCUMENT_NAMES = {
     "eoc": "Evidence of Coverage",
 }
 
+# What each field is called on the proposal card, for messages a person reads.
+FIELD_LABELS = {
+    "date": "Date of service",
+    "patient": "Patient",
+    "provider": "Provider",
+    "type": "Service",
+    "category": "Category",
+    "network_status": "Network",
+    "coverage": "Coverage",
+    "billed_amount": "Billed amount",
+    "allowed_amount": "Allowed amount",
+    "plan_paid": "Plan paid",
+    "deductible_applied": "Applied to deductible",
+    "patient_responsibility": "Patient responsibility",
+    "amount_paid": "Amount paid",
+    "payment_method": "Payment method",
+}
 
 # --- Conversations ----------------------------------------------------------
 
@@ -650,14 +667,19 @@ async def confirm(
             # yet unless the review says so. Recording a payment sets the method.
             values.setdefault("amount_paid", 0)
             values.setdefault("payment_method", "card")
+        # What the plan paid may not be known yet, as on a bill or a receipt.
+        values.setdefault("plan_paid", None)
         try:
             data = dtos.ExpenseIn.model_validate(
                 {k: values.get(k) for k in EXPENSE_FIELDS if k in values}
             )
         except ValidationError as error:
-            missing = sorted({str(e["loc"][0]) for e in error.errors()})
+            missing = {str(e["loc"][0]) for e in error.errors()}
+            # Named as the card names them, in the card's order.
+            labels = [FIELD_LABELS[f] for f in EXPENSE_FIELDS if f in missing]
             raise RejectionError(
-                "proposal_incomplete", "Fill in before saving: " + ", ".join(missing)
+                "proposal_incomplete",
+                "Fill in before saving: " + ", ".join(labels) + ".",
             ) from None
         # Links the one visit with the same patient and date; with only near
         # matches it waits in Needs a visit, and with none it starts a visit.

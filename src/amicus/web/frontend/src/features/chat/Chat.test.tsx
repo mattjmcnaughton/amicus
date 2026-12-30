@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ApiError } from "../api";
 import { Chat } from "./Chat";
 import type { ChatActions } from "./types";
 
@@ -279,4 +280,165 @@ it("shows a card for each claim a document yields, and confirms together only th
   expect(screen.getByText("Network: In-network")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Confirm the other 2" }));
   await waitFor(() => expect(confirmed).toEqual(["p1", "p3"]));
+});
+
+const card = (id: string, payload: Record<string, unknown>) => ({
+  id,
+  kind: "expense_new" as const,
+  status: "proposed" as "proposed" | "confirmed",
+  expense_id: null,
+  plan_id: null,
+  document_id: null,
+  payload,
+  provenance: {},
+});
+const batch = (cards: ReturnType<typeof card>[]) => ({
+  id: "c1",
+  title: "Bills",
+  messages: [
+    {
+      id: "m1",
+      role: "assistant" as const,
+      text: "",
+      document: null,
+      proposal: cards[0],
+      proposals: cards,
+    },
+  ],
+});
+const THREE = [
+  card("p1", { provider: "Example Coast Oral Surgery", date: "2026-11-18" }),
+  card("p2", {}),
+  card("p3", { provider: "Cedar Hollow Pharmacy", date: "2026-11-20" }),
+];
+
+it("confirms every card it can together, and names the ones the API refused", async () => {
+  const tried: string[] = [];
+  const actions: ChatActions = {
+    newConversation: async () => "c1",
+    send: async () => {},
+    confirm: async (id) => {
+      tried.push(id);
+      if (id === "p2") throw new ApiError(422, "Fill in before saving: Billed amount.");
+    },
+    discard: async () => {},
+  };
+  const chat = (cards: ReturnType<typeof card>[]) => (
+    <Chat
+      conversations={[]}
+      conversation={batch(cards)}
+      onSelect={() => {}}
+      actions={actions}
+      modelLabel="a synthetic model"
+    />
+  );
+  const { rerender } = render(chat(THREE));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm all 3" }));
+  // The refused card does not stop the one after it.
+  await waitFor(() => expect(tried).toEqual(["p1", "p2", "p3"]));
+  rerender(chat(THREE.map((c) => (c.id === "p2" ? c : { ...c, status: "confirmed" as const }))));
+
+  expect(await screen.findByText("1 expense was not saved and still needs you.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "The card with nothing read from it" })).toBeTruthy();
+  // The reason is on the card it is about, and that card is not offered again with the rest.
+  expect(screen.getByText("Fill in before saving: Billed amount.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Confirm (all|the other)/ })).toBeNull();
+});
+
+it("stops confirming together when the failure is not about one card", async () => {
+  const tried: string[] = [];
+  const actions: ChatActions = {
+    newConversation: async () => "c1",
+    send: async () => {},
+    confirm: async (id) => {
+      tried.push(id);
+      if (id === "p2") throw new Error("Amicus could not be reached.");
+    },
+    discard: async () => {},
+  };
+  render(
+    <Chat
+      conversations={[]}
+      conversation={batch(THREE)}
+      onSelect={() => {}}
+      actions={actions}
+      modelLabel="a synthetic model"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirm all 3" }));
+  expect(await screen.findByText("Amicus could not be reached.")).toBeTruthy();
+  expect(tried).toEqual(["p1", "p2"]);
+  // Nothing is set aside, so the same button tries them again.
+  expect(screen.queryByText(/still needs? you/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Confirm all 3" })).toBeTruthy();
+});
+
+it("drops an error when another conversation opens, and keeps it when its own arrives", async () => {
+  const actions: ChatActions = {
+    newConversation: async () => "c-new",
+    send: async () => {
+      throw new Error("That image could not be read.");
+    },
+    confirm: async () => {},
+    discard: async () => {},
+  };
+  const chat = (id?: string) => (
+    <Chat
+      conversations={[]}
+      conversation={id ? { id, title: "Bills", messages: [] } : undefined}
+      onSelect={() => {}}
+      actions={actions}
+      modelLabel="a synthetic model"
+    />
+  );
+  const ask = () => {
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "What do I owe?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+  const { rerender } = render(chat());
+  ask();
+  expect(await screen.findByText("That image could not be read.")).toBeTruthy();
+  // The conversation the failed message started arrives: the error is still about it.
+  rerender(chat("c-new"));
+  expect(screen.getByText("That image could not be read.")).toBeTruthy();
+  // A new conversation is a new subject.
+  rerender(chat("c-other"));
+  await waitFor(() => expect(screen.queryByText("That image could not be read.")).toBeNull());
+});
+
+it("fills in a missing amount in Edit, in dollars, before saving", async () => {
+  // jsdom has no modal dialogs; open is all the sheet needs here.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  const saved: Record<string, unknown>[] = [];
+  const actions: ChatActions = {
+    newConversation: async () => "c1",
+    send: async () => {},
+    confirm: async (_id, edits) => void saved.push(edits),
+    discard: async () => {},
+  };
+  render(
+    <Chat
+      conversations={[]}
+      conversation={batch([card("p1", { provider: "Cedar Hollow Pharmacy", plan_paid: 4000 })])}
+      onSelect={() => {}}
+      actions={actions}
+      modelLabel="a synthetic model"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const sheet = within(screen.getByRole("dialog"));
+  expect((sheet.getByLabelText("Plan paid") as HTMLInputElement).value).toBe("40.00");
+  const billed = sheet.getByLabelText("Billed amount");
+  fireEvent.change(billed, { target: { value: "twelve" } });
+  fireEvent.click(sheet.getByRole("button", { name: "Confirm" }));
+  expect(sheet.getByText("Billed amount: enter dollars, such as 105.00.")).toBeTruthy();
+  expect(saved).toEqual([]);
+
+  fireEvent.change(billed, { target: { value: "$1,250.50" } });
+  fireEvent.change(sheet.getByLabelText("Plan paid"), { target: { value: "" } });
+  fireEvent.click(sheet.getByRole("button", { name: "Confirm" }));
+  // Cents, and a blank amount is not known yet; untouched values are not sent.
+  await waitFor(() => expect(saved).toEqual([{ billed_amount: 125050, plan_paid: null }]));
 });

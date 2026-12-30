@@ -549,6 +549,27 @@ def test_two_screenshots_in_one_message_make_two_proposals(client):
     assert [w["id"] for w in waiting] == [eob["id"], receipt["id"]]
 
 
+def test_a_card_missing_values_names_them_in_words_and_saves_once_filled(client):
+    body = send_files(client, conversation(client), [EOB_SCREENSHOT]).json()
+    (card,) = body["proposals"]
+    url = f"{ENTITY}/proposals/{card['id']}/confirm"
+
+    # As if the date and the billed amount had not been read.
+    refused = client.post(url, json={"edits": {"billed_amount": None, "date": None}})
+    assert refused.status_code == 422
+    # In a person's words and the card's order, never as field names.
+    assert refused.json() == {
+        "code": "proposal_incomplete",
+        "message": "Fill in before saving: Date of service, Billed amount.",
+    }
+    assert client.get(f"{ENTITY}/proposals").json()[0]["id"] == card["id"]
+
+    filled = {"billed_amount": 52000, "date": "2026-11-18"}
+    done = client.post(url, json={"edits": filled})
+    assert done.status_code == 200, done.json()
+    assert expense(client, done.json()["expense_id"])["billed_amount"] == 52000
+
+
 def test_a_confirmed_eob_screenshot_brings_its_service_lines_and_visit(client):
     body = send_files(client, conversation(client), [EOB_SCREENSHOT, RECEIPT_PHOTO])
     eob, receipt = body.json()["proposals"]
