@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query, Request, Response
 from amicus import dtos
 from amicus.auth import CurrentUser, Session, session_token
 from amicus.config import settings
-from amicus.services import auth, ledger, spending
+from amicus.services import auth, export, ledger, spending
 
 router = APIRouter(prefix="/api", tags=["ledger"])
 ENTITY = "/entities/{entity_id}"
@@ -46,6 +46,24 @@ async def get_spending(
     today = ledger.today()
     return await spending.spending_for(
         session, user, entity_id, year or today.year, today
+    )
+
+
+@router.get(ENTITY + "/export")
+async def download_export(
+    entity_id: uuid.UUID, session: Session, user: CurrentUser
+) -> Response:
+    """A zip of every record and uploaded file, for the person's own machine."""
+    entity = await ledger.entity_for(session, user, entity_id)
+    return Response(
+        await export.build(session, entity),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="amicus-export-{ledger.today()}.zip"'
+            ),
+            "Cache-Control": "private, no-store",
+        },
     )
 
 

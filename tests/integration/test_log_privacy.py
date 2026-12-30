@@ -56,6 +56,7 @@ def test_canaries_stay_out_of_logs_and_errors(client, capsys):
         client.post(f"/api/entities/{HOUSEHOLD}/members", json={"email": CANARY_NOTE}),
         client.get("/api/session"),
         client.get(EXPENSES),
+        client.get(f"/api/entities/{HOUSEHOLD}/export"),
     ]
     assert [r.status_code for r in responses[1:6]] == [422] * 5
 

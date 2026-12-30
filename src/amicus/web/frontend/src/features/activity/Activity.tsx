@@ -46,6 +46,8 @@ export function said(e: ActivityEntry): string {
       return "removed their AI key";
     case "entity.updated":
       return "changed settings";
+    case "entity.exported":
+      return "downloaded everything";
     case "proposal.proposed":
       return `proposed ${label ? lower(label) : "a change"}`;
     case "proposal.confirmed":

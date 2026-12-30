@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Card,
+  buttonClass,
   Empty,
   Icon,
   Notice,
@@ -53,6 +54,8 @@ interface Props {
   onAddFromDocument?: () => void;
   /** Deductible and out-of-pocket progress under each confirmed plan. */
   coverage?: Coverage[];
+  /** Where a zip of every record and file downloads from; without it the link is left out. */
+  exportUrl?: string;
 }
 
 /** A sheet opened over the Log that the address doesn't name. */
@@ -110,6 +113,7 @@ export function Log({
   view: v0 = "log",
   onAddFromDocument,
   coverage = [],
+  exportUrl,
 }: Props) {
   const [view, setView] = useState(v0);
   const [shown, setShown] = useState<Shown>(filter);
@@ -220,6 +224,11 @@ export function Log({
             <Button variant="ghost" icon="attach" onClick={onAddFromDocument}>
               Add from a document
             </Button>
+          )}
+          {exportUrl && (
+            <a href={exportUrl} download className={buttonClass("ghost")}>
+              Download everything
+            </a>
           )}
         </div>
       </header>

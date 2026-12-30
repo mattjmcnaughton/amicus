@@ -42,7 +42,7 @@ const meta = {
       </Kit>
     ),
   ],
-  args: { expenses, people, coverage },
+  args: { expenses, people, coverage, exportUrl: "#" },
 } satisfies Meta<typeof Stateful>;
 export default meta;
 type Story = StoryObj<typeof meta>;

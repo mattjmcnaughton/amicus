@@ -269,6 +269,7 @@ export function LiveApp() {
               actions={actions}
               coverage={coverage.data}
               onAddFromDocument={() => setScreen("chat")}
+              exportUrl={`/api/entities/${id}/export`}
               visitId={search.visit}
               claimId={search.claim}
               onOpen={(opened) =>

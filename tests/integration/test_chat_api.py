@@ -5,10 +5,12 @@ The stub model reads the generated fixtures, so nothing leaves the test.
 
 import asyncio
 import base64
+import csv
 import datetime as dt
 import io
 import json
 import re
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -20,7 +22,7 @@ from amicus.db import async_session
 from amicus.seed import seed_id
 from amicus.services import ledger, llm
 
-from .conftest import HOUSEHOLD, OUTSIDER
+from .conftest import CASEY, HOUSEHOLD, OUTSIDER
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "synthetic"
 ENTITY = f"/api/entities/{HOUSEHOLD}"
@@ -179,6 +181,36 @@ def test_another_users_chat_documents_and_proposals_are_unreachable(client):
     assert client.get(f"{ENTITY}/documents/{document}/file").status_code == 404
     confirm = client.post(f"{ENTITY}/proposals/{proposal}/confirm", json={})
     assert confirm.status_code == 404
+
+
+def test_export_holds_every_record_and_the_uploaded_file(client):
+    pdf = "eob-harborline-counseling.pdf"
+    reply = send(client, conversation(client), pdf=pdf)
+    client.post(f"{ENTITY}/proposals/{reply['proposal']['id']}/confirm", json={})
+    expenses = client.get(f"{ENTITY}/expenses").json()
+    client.act_as(CASEY)  # a member, not the owner
+
+    response = client.get(f"{ENTITY}/export")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["content-disposition"].startswith("attachment;")
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    records = json.loads(archive.read("records.json"))
+    assert {e["id"] for e in records["expenses"]} == {e["id"] for e in expenses}
+    rows = list(csv.DictReader(io.StringIO(archive.read("expenses.csv").decode())))
+    harborline = next(r for r in rows if r["id"] == str(HARBORLINE))
+    assert harborline["billed_amount"] == str(
+        expense(client, HARBORLINE)["billed_amount"]
+    )
+    document_id = reply["proposal"]["document_id"]
+    files = [n for n in archive.namelist() if n.startswith("documents/")]
+    assert len(files) == 1
+    assert files[0].startswith(f"documents/{document_id}-")
+    assert files[0].endswith(".pdf")
+    assert archive.read(files[0]) == (FIXTURES / pdf).read_bytes()
+
+    client.act_as(OUTSIDER)
+    assert client.get(f"{ENTITY}/export").status_code == 404
 
 
 def test_files_that_are_not_documents_are_refused(client):
