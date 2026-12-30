@@ -13,7 +13,6 @@ import {
   sectionLabel,
 } from "../../kit";
 import { sendOnEnter } from "../../lib/composerKeys";
-import { Chip } from "../../ui";
 import { money, shortDate } from "../domain";
 import { Term } from "../glossary/Term";
 import type { TermId } from "../glossary/terms";
@@ -111,15 +110,21 @@ function show(field: string, value: unknown): string {
   return String(value).replace(/_/g, " ");
 }
 
-/** The source quote behind a value, so a person can check it before saving. */
+/**
+ * The line a value was read from, so a person can check it before saving, with
+ * whether someone has confirmed or edited it. A value the model was unsure of
+ * says so.
+ */
 export function Source({ p }: { p?: Provenance }) {
   if (!p) return null;
-  const tone = p.status === "proposed" ? (p.confidence < 0.7 ? "wait" : "info") : "ok";
+  const unsure = p.status === "proposed" && p.confidence < 0.7;
+  const where = [p.quote && `“${p.quote}”`, p.page && `page ${p.page}`].filter(Boolean);
+  if (where.length === 0 && p.status === "proposed" && !unsure) return null;
   return (
-    <span className="source" title={p.quote}>
-      <Chip tone={tone}>{p.status}</Chip>
-      {p.page ? ` p.${p.page}` : ""}
-      {p.quote && <q>{p.quote}</q>}
+    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted">
+      {where.join(", ")}
+      {p.status !== "proposed" && <span>· {p.status}</span>}
+      {unsure && <Pill tone="honey">Check this</Pill>}
     </span>
   );
 }
@@ -253,7 +258,6 @@ function ProposalCard({
         <div className="space-y-2 border-t border-plum/20 pt-3">
           <dl className="space-y-2 text-sm">
             {fields.map((f) => {
-              const p = proposal.provenance[f];
               return (
                 <div key={f}>
                   <dt className="text-2xs text-muted">
@@ -261,12 +265,7 @@ function ProposalCard({
                   </dt>
                   <dd>
                     {show(f, values[f])}
-                    {p?.quote && (
-                      <span className="block text-xs text-muted">
-                        “{p.quote}”{p.page ? `, page ${p.page}` : ""}
-                        {p.status !== "proposed" && ` · ${p.status}`}
-                      </span>
-                    )}
+                    <Source p={proposal.provenance[f]} />
                   </dd>
                 </div>
               );

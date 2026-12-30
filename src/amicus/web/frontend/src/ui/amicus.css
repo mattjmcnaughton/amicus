@@ -277,25 +277,7 @@
   color: var(--muted);
 }
 
-/* provenance, plans and coverage */
-.source {
-  font-size: 12px;
-  color: var(--muted);
-  display: inline-flex;
-  gap: 4px;
-  align-items: baseline;
-  flex-wrap: wrap;
-}
-.source q {
-  font-style: italic;
-}
-.am table.compact {
-  min-width: 0;
-}
-.am input.money {
-  width: 110px;
-  text-align: right;
-}
+/* coverage */
 .linkish {
   all: unset;
   cursor: pointer;

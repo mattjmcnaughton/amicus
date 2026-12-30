@@ -88,6 +88,8 @@ export function Settings({
             Attach your plan's Summary of Benefits and Coverage in Chat so Amicus knows your
             deductible and what you pay.
           </Empty>
+        ) : planActions ? (
+          plans.map((p) => <PlanReview key={p.id} plan={p} people={people} actions={planActions} />)
         ) : (
           <ul className={rowsClass}>
             {plans.map((p) => (
@@ -113,13 +115,6 @@ export function Settings({
             ))}
           </ul>
         )}
-        {planActions &&
-          plans.map((p) => (
-            // The plan's review is still on ui/amicus.css.
-            <div key={p.id} className="am !min-h-0 !bg-transparent">
-              <PlanReview plan={p} people={people} actions={planActions} />
-            </div>
-          ))}
       </Section>
       <Assistant modelKey={modelKey} onSaveKey={onSaveKey} onRemoveKey={onRemoveKey} />
       {agents}

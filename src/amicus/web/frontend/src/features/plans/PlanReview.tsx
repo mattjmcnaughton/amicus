@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Chip } from "../../ui";
+import { type ReactNode, useState } from "react";
+import { Button, Card, Notice, Pill, inputClass, rowClass, rowsClass } from "../../kit";
 import { Source } from "../chat/Chat";
 import { CATEGORY_LABELS, type Plan, type PlanActions, type PlanEdit } from "../chat/types";
 import { money, parseMoney } from "../domain";
@@ -29,10 +29,26 @@ function cost(c: Plan["cost_shares"][number]) {
   return parts.join(", ");
 }
 
-/** Every proposed plan value next to the quote and page it came from; a person confirms. */
+/** One fact about the plan: its name, its value, and the line it was read from. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={rowClass}>
+      <dt className="w-40 shrink-0 text-sm text-muted">{label}</dt>
+      <dd className="min-w-0 flex-1 basis-56">{children}</dd>
+    </div>
+  );
+}
+
+const heading = "pt-2 text-sm font-semibold";
+
+/**
+ * Every proposed plan value next to the quote and page it came from; a person
+ * confirms. A confirmed plan folds to its name until someone opens it.
+ */
 export function PlanReview({ plan, people, actions }: Props) {
   const [error, setError] = useState("");
   const proposed = plan.status === "proposed";
+  const [open, setOpen] = useState(proposed);
   const run = async (write: () => Promise<void>) => {
     setError("");
     try {
@@ -48,6 +64,7 @@ export function PlanReview({ plan, people, actions }: Props) {
       aria-label={
         field === "coverage_period_start" ? "Coverage period starts" : "Coverage period ends"
       }
+      className={`${inputClass} !w-auto`}
       defaultValue={plan[field] ?? ""}
       disabled={!proposed}
       onBlur={(e) =>
@@ -58,173 +75,198 @@ export function PlanReview({ plan, people, actions }: Props) {
   );
 
   return (
-    <div className="card plan">
-      <div className="toolbar">
-        <h2 className="grow">
-          {plan.payer} {plan.name}
-        </h2>
-        <Chip tone={proposed ? "wait" : "ok"}>{proposed ? "proposed" : "confirmed"}</Chip>
+    <Card tone={proposed ? "plum" : "plain"} className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-semibold">
+            {plan.payer} {plan.name}
+          </h3>
+          <p className="text-sm text-muted">
+            Covers {plan.covered_members.join(", ") || "no one yet"}
+          </p>
+        </div>
+        {proposed ? (
+          <Pill tone="plum" dashed>
+            Proposed
+          </Pill>
+        ) : (
+          <Pill tone="pine" icon="check">
+            Confirmed
+          </Pill>
+        )}
       </div>
-      <div className="kv">
-        <div>Plan type</div>
-        <div>
-          {plan.plan_type.toUpperCase()}
-          {plan.hdhp && " · HSA-qualified HDHP"} <Source p={plan.provenance.plan_type} />
-        </div>
-        <div>Coverage period</div>
-        <div className="toolbar">
-          {year("coverage_period_start")} to {year("coverage_period_end")}
-        </div>
-        <div>Covered members</div>
-        <div className="toolbar">
-          {people.map((p) => (
-            <label key={p} className="toolbar" style={{ gap: 4 }}>
-              <input
-                type="checkbox"
-                disabled={!proposed}
-                checked={plan.covered_members.includes(p)}
-                onChange={(e) =>
-                  edit({
-                    target: "plan",
-                    field: "covered_members",
-                    value: e.target.checked
-                      ? [...plan.covered_members, p]
-                      : plan.covered_members.filter((x) => x !== p),
-                  })
-                }
-              />
-              {p}
-            </label>
-          ))}
-          <Source p={plan.provenance.covered_members} />
-        </div>
-        <div>Group number</div>
-        <div>
-          {plan.group_number ?? "unknown"} <Source p={plan.provenance.group_number} />
-        </div>
-        <div>Out-of-network allowed amount</div>
-        <div>
-          {plan.oon_basis === "medicare_pct" && plan.oon_basis_pct
-            ? `${plan.oon_basis_pct}% of Medicare`
-            : plan.oon_basis.replace(/_/g, " ")}{" "}
-          <Source p={plan.provenance.oon_basis} />
-        </div>
-      </div>
-
-      <h3 style={{ marginTop: 14 }}>Deductibles and out-of-pocket limits</h3>
-      <table className="compact">
-        <thead>
-          <tr>
-            <th>Network</th>
-            <th>Limit</th>
-            <th>Applies to</th>
-            <th className="num">Amount</th>
-            <th>Source</th>
-          </tr>
-        </thead>
-        <tbody>
-          {plan.accumulators.map((a) => (
-            <tr key={a.id}>
-              <td>{TIER(a.tier)}</td>
-              <td>{KIND[a.kind]}</td>
-              <td>
-                {a.scope}
-                {a.scope === "family" && a.family_rule && ` (${a.family_rule})`}
-              </td>
-              <td className="num">
-                <input
-                  aria-label={`${TIER(a.tier)} ${KIND[a.kind]} ${a.scope}`}
-                  className="money"
-                  disabled={!proposed}
-                  defaultValue={a.amount === null ? "" : (a.amount / 100).toFixed(2)}
-                  onBlur={(e) => {
-                    const value = e.target.value ? parseMoney(e.target.value) : null;
-                    if (value !== a.amount)
-                      edit({ target: "accumulator", target_id: a.id, field: "amount", value });
-                  }}
-                />
-              </td>
-              <td className="wrap">
-                <Source p={Object.values(a.provenance)[0]} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h3 style={{ marginTop: 14 }}>What you pay</h3>
-      <table className="compact">
-        <thead>
-          <tr>
-            <th>Care</th>
-            <th>In-network</th>
-            <th>Out-of-network</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...new Set(plan.cost_shares.map((c) => c.category))].map((category) => {
-            const cell = (tier: string) => {
-              const c = plan.cost_shares.find((x) => x.category === category && x.tier === tier);
-              return c ? (
-                <td className="wrap" title={Object.values(c.provenance)[0]?.quote}>
-                  {cost(c)}
-                  {c.preauthorization && (
-                    <>
-                      {" "}
-                      <Chip tone="wait">preauthorization</Chip>
-                    </>
-                  )}
-                </td>
-              ) : (
-                <td className="muted">unknown</td>
-              );
-            };
-            return (
-              <tr key={category}>
-                <td>{CATEGORY_LABELS[category] ?? category}</td>
-                {cell("in")}
-                {cell("out")}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      {plan.deadlines.length > 0 && (
+      {!proposed && (
+        <Button
+          variant="ghost"
+          className="-ml-2.5"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Hide the plan's details" : "Show the plan's details"}
+        </Button>
+      )}
+      {open && (
         <>
-          <h3 style={{ marginTop: 14 }}>Deadlines</h3>
-          <div className="kv">
-            {plan.deadlines.map((d) => (
-              <div key={d.id} style={{ display: "contents" }}>
-                <div>{DEADLINE[d.kind] ?? d.kind}</div>
-                <div>
-                  {d.window_days === null ? "unknown" : `${d.window_days} days`}{" "}
-                  <Source p={Object.values(d.provenance)[0]} />
-                </div>
-              </div>
-            ))}
+          <dl className={rowsClass}>
+            <Fact label="Plan type">
+              {plan.plan_type.toUpperCase()}
+              {plan.hdhp && " · HSA-qualified HDHP"}
+              <Source p={plan.provenance.plan_type} />
+            </Fact>
+            <Fact label="Coverage period">
+              <span className="flex flex-wrap items-center gap-2">
+                {year("coverage_period_start")} to {year("coverage_period_end")}
+              </span>
+            </Fact>
+            <Fact label="Covered members">
+              <span className="flex flex-wrap gap-x-4 gap-y-1">
+                {people.map((p) => (
+                  <label key={p} className="flex min-h-8 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-[var(--color-pine)]"
+                      disabled={!proposed}
+                      checked={plan.covered_members.includes(p)}
+                      onChange={(e) =>
+                        edit({
+                          target: "plan",
+                          field: "covered_members",
+                          value: e.target.checked
+                            ? [...plan.covered_members, p]
+                            : plan.covered_members.filter((x) => x !== p),
+                        })
+                      }
+                    />
+                    {p}
+                  </label>
+                ))}
+              </span>
+              <Source p={plan.provenance.covered_members} />
+            </Fact>
+            <Fact label="Group number">
+              {plan.group_number ?? "unknown"}
+              <Source p={plan.provenance.group_number} />
+            </Fact>
+            <Fact label="Out-of-network allowed amount">
+              {plan.oon_basis === "medicare_pct" && plan.oon_basis_pct
+                ? `${plan.oon_basis_pct}% of Medicare`
+                : plan.oon_basis.replace(/_/g, " ")}
+              <Source p={plan.provenance.oon_basis} />
+            </Fact>
+          </dl>
+
+          <h4 className={heading}>Deductibles and out-of-pocket limits</h4>
+          <ul className={rowsClass}>
+            {plan.accumulators.map((a) => {
+              const label = `${TIER(a.tier)} ${KIND[a.kind]} ${a.scope}`;
+              return (
+                <li key={a.id} className={rowClass}>
+                  <span className="min-w-0 flex-1 basis-48">
+                    {TIER(a.tier)} {KIND[a.kind].toLowerCase()}, {a.scope}
+                    {a.scope === "family" && a.family_rule && ` (${a.family_rule})`}
+                    <Source p={Object.values(a.provenance)[0]} />
+                  </span>
+                  <input
+                    aria-label={label}
+                    inputMode="decimal"
+                    className={`${inputClass} !w-28 text-right`}
+                    disabled={!proposed}
+                    defaultValue={a.amount === null ? "" : (a.amount / 100).toFixed(2)}
+                    onBlur={(e) => {
+                      const value = e.target.value ? parseMoney(e.target.value) : null;
+                      if (value !== a.amount)
+                        edit({ target: "accumulator", target_id: a.id, field: "amount", value });
+                    }}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+
+          <h4 className={heading}>What you pay</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-2xs text-muted">
+                  <th className="py-2 pr-3 font-semibold">Care</th>
+                  <th className="py-2 pr-3 font-semibold">In-network</th>
+                  <th className="py-2 font-semibold">Out-of-network</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...new Set(plan.cost_shares.map((c) => c.category))].map((category) => {
+                  const cell = (tier: string) => {
+                    const c = plan.cost_shares.find(
+                      (x) => x.category === category && x.tier === tier,
+                    );
+                    return c ? (
+                      <td
+                        className="border-t border-line py-2 pr-3 align-top"
+                        title={Object.values(c.provenance)[0]?.quote}
+                      >
+                        {cost(c)}
+                        {c.preauthorization && (
+                          <span className="mt-1 block">
+                            <Pill tone="honey">Preauthorization</Pill>
+                          </span>
+                        )}
+                      </td>
+                    ) : (
+                      <td className="border-t border-line py-2 pr-3 align-top text-muted">
+                        unknown
+                      </td>
+                    );
+                  };
+                  return (
+                    <tr key={category}>
+                      <td className="border-t border-line py-2 pr-3 align-top font-semibold">
+                        {CATEGORY_LABELS[category] ?? category}
+                      </td>
+                      {cell("in")}
+                      {cell("out")}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
+
+          {plan.deadlines.length > 0 && (
+            <>
+              <h4 className={heading}>Deadlines</h4>
+              <dl className={rowsClass}>
+                {plan.deadlines.map((d) => (
+                  <Fact key={d.id} label={DEADLINE[d.kind] ?? d.kind}>
+                    {d.window_days === null ? "unknown" : `${d.window_days} days`}
+                    <Source p={Object.values(d.provenance)[0]} />
+                  </Fact>
+                ))}
+              </dl>
+            </>
+          )}
         </>
       )}
 
-      {error && <p className="err">{error}</p>}
+      {error && <Notice>{error}</Notice>}
       {proposed && (
-        <div className="toolbar" style={{ marginTop: 12 }}>
-          <span className="grow muted" style={{ fontSize: 12 }}>
+        <div className="space-y-2 pt-1">
+          <p className="text-sm text-muted">
             Nothing counts toward deductibles or estimates until you confirm.
-          </span>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => run(() => actions.discard(plan.id))}
-          >
-            Discard
-          </button>
-          <button type="button" className="btn" onClick={() => run(() => actions.confirm(plan.id))}>
-            Confirm plan
-          </button>
+          </p>
+          <div className="-mx-1.5 flex flex-wrap items-center gap-1">
+            <Button
+              variant="primary"
+              className="mx-1.5"
+              onClick={() => run(() => actions.confirm(plan.id))}
+            >
+              Confirm plan
+            </Button>
+            <Button variant="ghost" onClick={() => run(() => actions.discard(plan.id))}>
+              Dismiss
+            </Button>
+          </div>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
