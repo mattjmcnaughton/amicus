@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Chip, Soon } from "../../ui";
 import type { Actions } from "../actions";
 import type { Coverage } from "../chat/types";
+import { EobWalkthrough } from "../glossary/EobWalkthrough";
+import { Term } from "../glossary/Term";
 import { CoverageCards } from "../plans/CoverageCards";
 import {
   CLAIM_LABELS,
@@ -169,14 +171,26 @@ export function Log({
               <th>Patient</th>
               <th>Provider</th>
               <th>Service</th>
-              <th>Network</th>
-              <th className="num">Billed amount</th>
-              <th className="num">Plan paid</th>
-              <th className="num">Amount paid</th>
+              <th>
+                <Term id="network">Network</Term>
+              </th>
+              <th className="num">
+                <Term id="billed_amount" />
+              </th>
+              <th className="num">
+                <Term id="plan_paid" />
+              </th>
+              <th className="num">
+                <Term id="amount_paid" />
+              </th>
               <th>Docs</th>
-              <th>Claim</th>
+              <th>
+                <Term id="claim" />
+              </th>
               <th>Payment</th>
-              <th>Reimbursement</th>
+              <th>
+                <Term id="reimbursement" />
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -497,18 +511,26 @@ function ExpenseDetail({
               <Chip tone="miss">none yet</Chip>
             )}
           </div>
-          <div>Billed / allowed amount</div>
+          <div>
+            <Term id="billed_amount">Billed</Term> / <Term id="allowed_amount">allowed amount</Term>
+          </div>
           <div>
             {money(v.billedAmount)} /{" "}
             {v.allowedAmount == null ? "not known yet" : money(v.allowedAmount)}
           </div>
-          <div>Plan paid</div>
+          <div>
+            <Term id="plan_paid" />
+          </div>
           <div>{v.planPaid === null ? "not known yet" : money(v.planPaid)}</div>
-          <div>Patient responsibility</div>
+          <div>
+            <Term id="patient_responsibility" />
+          </div>
           <div>
             {v.patientResponsibility == null ? "not known yet" : money(v.patientResponsibility)}
           </div>
-          <div>Amount paid</div>
+          <div>
+            <Term id="amount_paid" />
+          </div>
           <div>
             {money(v.amountPaid)} by {v.paymentMethod.toLowerCase()}
           </div>
@@ -616,6 +638,41 @@ function ExpenseDetail({
           )}
         </div>
       </div>
+      {v.allowedAmount != null && v.planPaid !== null && (
+        <EobSteps
+          figures={{
+            provider: v.provider,
+            network: v.networkStatus,
+            billed: v.billedAmount,
+            allowed: v.allowedAmount,
+            deductibleApplied: v.deductibleApplied ?? null,
+            planPaid: v.planPaid,
+            patientResponsibility: v.patientResponsibility ?? null,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The EOB walkthrough, behind a button so the detail stays short. */
+function EobSteps({ figures }: { figures: Parameters<typeof EobWalkthrough>[0]["figures"] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ marginTop: 14 }}>
+      <button
+        type="button"
+        className="btn ghost"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Hide the EOB steps" : "Read this EOB step by step"}
+      </button>
+      {open && (
+        <div style={{ marginTop: 10, maxWidth: 560 }}>
+          <EobWalkthrough figures={figures} />
+        </div>
+      )}
     </div>
   );
 }

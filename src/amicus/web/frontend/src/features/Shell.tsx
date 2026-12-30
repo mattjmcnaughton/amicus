@@ -145,6 +145,13 @@ export function AppShell({
               );
             })}
           </ul>
+          <a
+            href="/glossary"
+            className="mt-1 hidden min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-semibold text-muted transition-colors duration-150 hover:bg-ground-deep hover:text-ink md:flex"
+          >
+            <Icon name="book" className="size-5" />
+            Glossary
+          </a>
           <div className="hidden px-3 pt-8 md:block">
             <p className="text-2xs font-semibold text-faint">Coming soon</p>
             <ul className="mt-2 space-y-2 text-sm text-faint">

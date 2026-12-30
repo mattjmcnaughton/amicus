@@ -15,6 +15,8 @@ import {
 import { sendOnEnter } from "../../lib/composerKeys";
 import { Chip } from "../../ui";
 import { money, shortDate } from "../domain";
+import { Term } from "../glossary/Term";
+import type { TermId } from "../glossary/terms";
 import {
   CATEGORY_LABELS,
   type ChatActions,
@@ -73,6 +75,21 @@ const LABELS: Record<string, string> = {
   amount_paid: "Amount paid",
   payment_method: "Payment method",
 };
+/** Labels that are glossary words, so a tap explains them. */
+const TERM_IDS: Partial<Record<string, TermId>> = {
+  network_status: "network",
+  billed_amount: "billed_amount",
+  allowed_amount: "allowed_amount",
+  plan_paid: "plan_paid",
+  deductible_applied: "deductible_applied",
+  patient_responsibility: "patient_responsibility",
+  amount_paid: "amount_paid",
+};
+function Label({ field }: { field: string }) {
+  const id = TERM_IDS[field];
+  return id ? <Term id={id}>{LABELS[field]}</Term> : <>{LABELS[field]}</>;
+}
+
 /** The amounts a proposal can carry, the ones that matter most first. */
 const MONEY = [
   "patient_responsibility",
@@ -215,7 +232,9 @@ function ProposalCard({
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
           {figures.map((f) => (
             <div key={f}>
-              <dt className="text-2xs text-muted">{LABELS[f]}</dt>
+              <dt className="text-2xs text-muted">
+                <Label field={f} />
+              </dt>
               <dd className="font-semibold">{show(f, values[f])}</dd>
             </div>
           ))}
@@ -237,7 +256,9 @@ function ProposalCard({
               const p = proposal.provenance[f];
               return (
                 <div key={f}>
-                  <dt className="text-2xs text-muted">{LABELS[f]}</dt>
+                  <dt className="text-2xs text-muted">
+                    <Label field={f} />
+                  </dt>
                   <dd>
                     {show(f, values[f])}
                     {p?.quote && (
@@ -323,7 +344,9 @@ function ProposalCard({
               .filter((f) => !TEXT.includes(f))
               .map((f) => (
                 <div key={f}>
-                  <dt className="text-2xs text-muted">{LABELS[f]}</dt>
+                  <dt className="text-2xs text-muted">
+                    <Label field={f} />
+                  </dt>
                   <dd className="font-semibold">{show(f, values[f])}</dd>
                 </div>
               ))}

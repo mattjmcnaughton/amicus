@@ -106,6 +106,7 @@ interface ApiExpense {
   billed_amount: number;
   allowed_amount: number | null;
   plan_paid: number | null;
+  deductible_applied: number | null;
   patient_responsibility: number | null;
   amount_paid: number;
   payment_method: string;
@@ -135,6 +136,7 @@ const toExpense = (v: ApiExpense): Expense => ({
   billedAmount: v.billed_amount,
   allowedAmount: v.allowed_amount,
   planPaid: v.plan_paid,
+  deductibleApplied: v.deductible_applied,
   patientResponsibility: v.patient_responsibility,
   amountPaid: v.amount_paid,
   paymentMethod: PAYMENT_METHODS[v.payment_method],

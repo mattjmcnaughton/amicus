@@ -1,7 +1,11 @@
 import type { Coverage } from "../chat/types";
 import { money } from "../domain";
+import { Term } from "../glossary/Term";
 
-const KIND = { deductible: "Deductible", oop_limit: "Out-of-pocket limit" } as const;
+const KIND = {
+  deductible: ["deductible", "deductible"],
+  oop_limit: ["out-of-pocket limit", "out_of_pocket_limit"],
+} as const;
 
 function Bar({ applied, limit }: { applied: number; limit: number | null }) {
   const pct = limit ? Math.min(100, (applied / limit) * 100) : 0;
@@ -33,8 +37,9 @@ export function CoverageCards({ coverage }: { coverage: Coverage[] }) {
               .map((p) => (
                 <div key={p.kind}>
                   <div className="lbl">
-                    In-network {KIND[p.kind].toLowerCase()} · family {money(p.family_applied)} of{" "}
-                    {p.family === null ? "unknown" : money(p.family)}
+                    <Term id="network">In-network</Term>{" "}
+                    <Term id={KIND[p.kind][1]}>{KIND[p.kind][0]}</Term> · family{" "}
+                    {money(p.family_applied)} of {p.family === null ? "unknown" : money(p.family)}
                     {p.family_rule && ` (${p.family_rule})`}
                   </div>
                   {c.covered_members.map((name) => {

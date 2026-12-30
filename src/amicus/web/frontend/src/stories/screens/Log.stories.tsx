@@ -36,3 +36,14 @@ export const MissingDocuments: Story = { args: { filter: "missing" } };
 /** A partly reimbursed expense: record another reimbursement, capped at what was paid. */
 export const ExpenseDetail: Story = { args: { selectedId: "v03" } };
 export const Empty: Story = { args: { expenses: [] } };
+/** An expense with its EOB figures: "Read this EOB step by step" walks from billed amount to what's owed. */
+export const ReadAnEob: Story = {
+  args: {
+    selectedId: "v03",
+    expenses: expenses.map((v) =>
+      v.id === "v03"
+        ? { ...v, allowedAmount: 30000, deductibleApplied: 9375, patientResponsibility: 13500 }
+        : v,
+    ),
+  },
+};

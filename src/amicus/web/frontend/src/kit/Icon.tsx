@@ -24,6 +24,8 @@ const ICONS = {
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
   person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0",
+  // An open book: the glossary.
+  book: "M12 7c-1.6-1.3-3.9-2-8-2v12c4.1 0 6.4.7 8 2 1.6-1.3 3.9-2 8-2V5c-4.1 0-6.4.7-8 2zM12 7v12",
   bug: "M9 8a3 3 0 0 1 6 0M8 8h8v7a4 4 0 0 1-8 0V8zM12 12v7M4 13h4M16 13h4M5 7l3 2M19 7l-3 2M5 19l3.5-2.5M19 19l-3.5-2.5",
   // Chat filling the window, and chat as a panel beside the screen.
   expand: "M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6",

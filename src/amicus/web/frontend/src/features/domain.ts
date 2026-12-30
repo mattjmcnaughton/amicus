@@ -34,6 +34,8 @@ export interface Expense {
   allowedAmount?: number | null;
   /** null means not known yet, never zero. */
   planPaid: number | null;
+  /** Part of the allowed amount applied to the deductible, from an EOB. */
+  deductibleApplied?: number | null;
   /** What the plan says the patient owes, from an EOB or bill. */
   patientResponsibility?: number | null;
   /** What actually left your pocket. */
@@ -99,6 +101,7 @@ export type ExpenseInput = Omit<
   | "reimbursements"
   | "source"
   | "allowedAmount"
+  | "deductibleApplied"
   | "patientResponsibility"
   | "claim"
   | "lifecycle"

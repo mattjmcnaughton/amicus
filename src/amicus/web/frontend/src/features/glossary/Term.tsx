@@ -113,7 +113,7 @@ export function Term({ id, children }: { id: TermId; children?: ReactNode }) {
         }}
         onPointerEnter={hoverIn}
         onPointerLeave={hoverOut}
-        className={`inline cursor-help p-0 text-left align-baseline font-[inherit] underline decoration-dotted decoration-1 underline-offset-[0.2em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
+        className={`inline cursor-help p-0 text-left align-baseline font-[inherit] [letter-spacing:inherit] [text-transform:inherit] underline decoration-dotted decoration-1 underline-offset-[0.2em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
           open
             ? "text-pine-strong decoration-pine"
             : "text-inherit decoration-faint hover:decoration-pine"
