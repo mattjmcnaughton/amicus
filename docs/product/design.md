@@ -7,17 +7,17 @@ example here is synthetic.
 
 ## Feel
 
-**Warm, plain and exact.** Amicus is where a family keeps its medical
-paperwork: a soft paper ground, plum ink, one berry accent with peach as its
-detail, round corners, and numbers that line up. Health bills are stressful and
-the vocabulary is hostile, so the interface says one thing at a time, uses the
-plan's own words, and always says whose move it is.
+**Calm, plain and exact.** Amicus is where a family keeps its medical
+paperwork: a cool paper ground, slate ink, one muted slate accent with apricot
+as its warm detail, round corners, and numbers that line up. Health bills are
+stressful and the vocabulary is hostile, so the interface says one thing at a
+time, uses the plan's own words, and always says whose move it is.
 
 Amicus has its own identity, called Circle, so it is not mistaken for Koach or
-Accanto: berry and peach in place of their green, Nunito Sans in place of
-Figtree, and people shown by their initials. Its mark is two people on one
-curved base, the second in peach, because Amicus looks after a family's costs
-together. It keeps what those apps do well: one small kit used everywhere, and
+Accanto: round shapes, Nunito Sans in place of Figtree, people shown by their
+initials, and the Dusk palette of slate and apricot in place of their green.
+Its mark is two people on one curved base, the second in apricot, because
+Amicus looks after a family's costs together. It keeps what those apps do well: one small kit used everywhere, and
 every state designed.
 
 **Phone and desktop are both first-class.** A bill is photographed on a phone
@@ -26,7 +26,7 @@ and reconciled at a desk. Each layout is designed, neither is the other stretche
 ## What the design must make obvious
 
 - **Proposed or confirmed.** What the assistant read from a document is not
-  saved. A proposal carries a dashed blue edge, says what it would change in plain
+  saved. A proposal carries a dashed plum edge, says what it would change in plain
   lines, and waits for a yes. Nothing in the Log shows it as if it had happened.
 - **Whose move it is.** Every expense has one next step. It is yours (pay,
   submit, attach a document, take a reimbursement), someone else's (the plan is
@@ -50,45 +50,48 @@ Contrast is against the light ground and a card, in that order.
 
 | Token | Light | Role | Contrast |
 | --- | --- | --- | --- |
-| `ground` | `#f9f2f7` | The page; insets inside a card | |
-| `ground-deep` | `#eae1e8` | Tracks, the secondary button, hover on an inset | |
+| `ground` | `#f4f5f7` | The page; insets inside a card | |
+| `ground-deep` | `#e8e8ea` | Tracks, the secondary button, hover on an inset | |
 | `card` | `#ffffff` | Cards, sheets, inputs | |
-| `ink` | `#382339` | Text and figures | 13.0, 14.3 |
-| `muted` | `#645365` | Secondary text | 6.4, 7.1 |
-| `faint` | `#6f606f` | Placeholders, "Not known yet" | 5.3, 5.9 |
-| `line` / `line-strong` | `#e9e7e9` / `#cfcacf` | Dividers; a sheet's grabber | |
-| `edge` | `#8e828e` | The edge of anything typed into | 3.3, 3.7 |
-| `pine` | `#793963` | Berry, the one accent: the primary action, the current tab | 7.4, 8.1; white on it: 8.1 |
-| `pine-soft` | `#f2dfec` | Berry tint; settled in your favour | berry on it: 6.4 |
-| `peach` / `peach-soft` | `#d37356` / `#f9dfd5` | The detail: the second person in the mark, a second initial, a share of a chart. Never text | 3.0, 3.3; ink on the tint: 11.3 |
-| `honey` / `honey-soft` | `#865300` / `#fbeed8` | Waiting on someone else; due soon | 5.9, 6.5 |
-| `danger` / `danger-soft` | `#a13933` / `#f9e3e0` | Money at risk; something Amicus failed to do; deleting | 6.1, 6.7 |
-| `sky` / `sky-soft` | `#17616b` / `#def0f1` | Teal. For your information; nothing to do | 6.5, 7.1 |
-| `plum` / `plum-soft` | `#284d95` / `#e6ecf8` | Blue. The assistant: its mark and what it proposes | 7.4, 8.1 |
-| `stone-soft` | `#f0eaef` | Does not apply | muted on it: 6.0 |
+| `ink` | `#28303c` | Text and figures | 12.2, 13.3 |
+| `muted` | `#555b65` | Secondary text | 6.3, 6.8 |
+| `faint` | `#626871` | Placeholders, "Not known yet" | 5.2, 5.6 |
+| `line` / `line-strong` | `#e1e2e4` / `#c5c7ca` | Dividers; a sheet's grabber | |
+| `edge` | `#898d94` | The edge of anything typed into | 3.1, 3.3 |
+| `pine` | `#485d78` | Slate, the one accent: the primary action, the current tab | 6.2, 6.8; white on it: 6.8 |
+| `pine-soft` | `#eef0f2` | Slate tint; settled in your favour | slate on it: 5.9 |
+| `peach` / `peach-soft` | `#e19a72` / `#f8e8df` | Apricot, the detail: the second person in the mark, a second initial, a share of a chart. Never text | 2.1, 2.3; ink on the tint: 11.2 |
+| `honey` / `honey-soft` | `#784600` / `#f2ede7` | Waiting on someone else; due soon | 7.2, 7.9 |
+| `danger` / `danger-soft` | `#992638` / `#f5eaec` | Money at risk; something Amicus failed to do; deleting | 7.2, 7.8 |
+| `sky` / `sky-soft` | `#1d526e` / `#eaeff1` | For your information; nothing to do | 7.8, 8.5 |
+| `plum` / `plum-soft` | `#624e82` / `#f0eef3` | The assistant: its mark and what it proposes | 6.6, 7.2 |
+| `stone-soft` | `#f0f1f1` | Does not apply | muted on it: 6.0 |
 
-`pine`, `sky` and `plum` are the names the first palette gave these roles. The
-names stayed when Circle changed the values, so `pine` is berry, `sky` is teal
-and `plum` is blue. `pine-strong` is the same berry, kept for text.
+`pine` is the name the first palette gave the accent. The name stayed when the
+values changed, so `pine` is slate, and `pine-strong` is the same slate, kept
+for text. `peach` is apricot.
 
 Rules:
 
-- **One accent.** Berry is the only colour that means "act" or "done". Every
+- **One accent.** Slate is the only colour that means "act" or "done". Every
   other hue means one thing and appears as a tint with its own text colour.
-  Peach is decoration and never the only sign of anything.
-- **Each status has one tone.** Berry: processed, paid, received, ready to
+  Apricot is decoration and never the only sign of anything: it is 2:1 against
+  the page, so where it fills a chart's bar the bar has a darker edge.
+- **Each status has one tone.** Slate: processed, paid, received, ready to
   reimburse. Honey: submitted, appealed, wait for EOB. Danger: denied, not
-  submitted, missing document, balance due. Teal: insurance first, eligible once
-  paid, partly received. Stone: no claim, not eligible. Blue, dashed: proposed.
-- **A person keeps one colour.** Initials and the Spending chart take berry,
-  peach, teal and honey in the order of the Entity's people.
+  submitted, missing document, balance due. Sky: insurance first, eligible once
+  paid, partly received. Stone: no claim, not eligible. Plum, dashed: proposed.
+- **A person keeps one colour.** Initials and the Spending chart take slate,
+  apricot, honey and plum, the four furthest apart, in the order of the
+  Entity's people. An initial is ink on a 30% tint of its colour.
 - **Red means money is at risk or something failed.** It is never decoration and
   never a count of what you spent.
 - **Colour is never alone.** Every coloured state also has a word or an icon.
-- **Dark is the same names with night values** (ground `#211924`, card
-  `#322538`, ink `#fff1fb`, berry `#f1afd4` with the ground colour as the text
-  on it, peach `#ffac92`). Every text colour is at least 4.5:1 on the ground,
-  a card and its own tint in both themes. Each colour
+- **Dark is the same names with night values** (ground `#1c2027`, card
+  `#272e38`, ink `#eff2f7`, slate `#bacbe1` with the ground colour as the text
+  on it, apricot `#f5b68a`). Every text colour is at least 4.5:1 on the ground,
+  a card and its own tint in both themes; the lowest measured on a rendered
+  screen is 5.0:1. Each colour
   is `light-dark(day, night)`, so the nearest `.kit` element's `color-scheme`
   decides: the system's, unless `data-theme` pins light or dark.
 
@@ -117,7 +120,7 @@ sentence case.
 
 The landing page is read, not used, so its text is set heavier, larger and
 darker than the app's: the headline at 900 and up to 72 px with its second
-sentence in berry, section titles at 800 and 40 px, card titles at 700 and
+sentence in slate, section titles at 800 and 40 px, card titles at 700 and
 22 px, and sentences in ink at 16 px or more. Muted is kept for its small print.
 
 ### Space, radius, elevation and motion
@@ -161,8 +164,8 @@ shell owns the switch, so screens never build their own navigation.
 One of each, in `src/amicus/web/frontend/src/kit/`, shown in Storybook under
 Foundation in both themes and at 390 px.
 
-- **Button.** Primary (berry fill, one per card or sheet), secondary
-  (`ground-deep` fill, no outline), ghost (berry text, for row actions), danger
+- **Button.** Primary (slate fill, one per card or sheet), secondary
+  (`ground-deep` fill, no outline), ghost (slate text, for row actions), danger
   (red text). Only what is typed into has an outline.
 - **Icon button.** 44 points, no border, always with a spoken label.
 - **Field.** A label above the control, a hint below, and the reason it can't be
@@ -172,7 +175,7 @@ Foundation in both themes and at 390 px.
 - **Pill.** Where something stands, in words, in its one tone. Dashed for
   proposed and not known yet.
 - **Card.** Kept for what you act on. Lists sit on the ground as ruled rows.
-  Tones are states: plain, plum (a proposal: blue tint with a dashed outline
+  Tones are states: plain, plum (a proposal: plum tint with a dashed outline
   until it is confirmed), pine (empty, an invitation), stone (does not apply).
 - **Avatar.** A person as their first initial in a round tint, in their own
   colour. The name is always written beside it.
@@ -206,9 +209,9 @@ Chat carries over what works in Koach and Accanto.
   its own. A saved card opens its expense in the Log.
 - **Replies are Markdown**: bold figures, lists and tables, since answers about
   costs are mostly numbers.
-- **What you said is a berry bubble at the right; a reply is a card-coloured
+- **What you said is a slate bubble at the right; a reply is a card-coloured
   bubble at the left**, beside the assistant's mark.
-- **A proposal is a short card** with a dashed blue edge: one title line that says
+- **A proposal is a short card** with a dashed plum edge: one title line that says
   what changes, the three or four figures that matter, then Confirm and Dismiss.
   Edit opens the full fields in a sheet.
 - **"Why?" shows the source** (Koach's "Looked at…", Palinsesto's "Why?"): the

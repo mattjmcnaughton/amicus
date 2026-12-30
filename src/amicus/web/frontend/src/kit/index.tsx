@@ -23,7 +23,7 @@ export function Kit({
 }
 
 // Controls are quiet: one filled button per card or sheet, the rest on a tint
-// with no outline, row actions as berry text. Drawn 40 tall; tap-44 keeps the
+// with no outline, row actions as slate text. Drawn 40 tall; tap-44 keeps the
 // hit area. A press settles in 150 ms.
 const press =
   "transition-[background-color,color,transform,filter] duration-150 ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50";
@@ -292,14 +292,10 @@ export function Pill({
   );
 }
 
-// [fill, text]: berry first, then peach, then the two quiet tints, so a family
-// of four each keeps a colour of their own.
-const AVATARS = [
-  ["bg-pine-soft", "text-pine-strong"],
-  ["bg-peach-soft", "text-ink"],
-  ["bg-sky-soft", "text-sky"],
-  ["bg-honey-soft", "text-honey"],
-];
+// Each person's colour, as a tint under an ink initial: slate first, then apricot,
+// honey and plum, the four that are furthest apart, so a family of four each
+// keeps a colour of their own. The Spending chart draws them in the same order.
+const AVATARS = ["bg-pine/30", "bg-peach/30", "bg-honey/30", "bg-plum/30"];
 
 /**
  * A person, as their first initial in a round tint. `index` is their place among
@@ -311,11 +307,11 @@ export function Avatar({
   index = 0,
   className = "",
 }: { name: string; index?: number; className?: string }) {
-  const [fill, text] = AVATARS[Math.max(index, 0) % AVATARS.length];
+  const fill = AVATARS[Math.max(index, 0) % AVATARS.length];
   return (
     <span
       aria-hidden="true"
-      className={`grid size-[1.875rem] shrink-0 place-items-center rounded-full text-xs font-extrabold ${fill} ${text} ${className}`}
+      className={`grid size-[1.875rem] shrink-0 place-items-center rounded-full text-xs font-extrabold text-ink ${fill} ${className}`}
     >
       {name.trim().charAt(0).toUpperCase()}
     </span>
@@ -450,7 +446,7 @@ export function Sheet({
   );
 }
 
-/** The mark: two people on one curved base, the second in peach. */
+/** The mark: two people on one curved base, the second in apricot. */
 export function Logo({
   wordmark = true,
   className = "",

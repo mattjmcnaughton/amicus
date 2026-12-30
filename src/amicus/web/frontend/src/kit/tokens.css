@@ -5,45 +5,44 @@
  * system's unless data-theme says light or dark.
  */
 :root {
-  --color-ground: light-dark(#f9f2f7, #211924);
-  --color-ground-deep: light-dark(#eae1e8, #3c333e);
-  --color-card: light-dark(#ffffff, #322538);
+  --color-ground: light-dark(#f4f5f7, #1c2027);
+  --color-ground-deep: light-dark(#e8e8ea, #3d434d);
+  --color-card: light-dark(#ffffff, #272e38);
   /* The chosen segment of a control: above its track in both themes. */
-  --color-raised: light-dark(#ffffff, #5b4e5f);
-  --color-ink: light-dark(#382339, #fff1fb);
-  --color-muted: light-dark(#645365, #d2c4d0);
-  --color-faint: light-dark(#6f606f, #bdb0bd);
-  --color-line: light-dark(#e9e7e9, #4d4051);
-  --color-line-strong: light-dark(#cfcacf, #6b5e6f);
+  --color-raised: light-dark(#ffffff, #494f58);
+  --color-ink: light-dark(#28303c, #eff2f7);
+  --color-muted: light-dark(#555b65, #c5c9cf);
+  --color-faint: light-dark(#626871, #b9bdc3);
+  --color-line: light-dark(#e1e2e4, #434953);
+  --color-line-strong: light-dark(#c5c7ca, #5d636c);
   /* The boundary of anything typed into: 3:1 against the ground and a card. */
-  --color-edge: light-dark(#8e828e, #988b9a);
+  --color-edge: light-dark(#898d94, #959aa1);
   /*
-   * Berry, the one accent: act, and settled in your favour. The token keeps the
-   * name "pine" from the first palette; -strong is the same berry as text.
+   * Slate, the one accent: act, and settled in your favour. The token keeps the
+   * name "pine" from the first palette; -strong is the same slate as text.
    */
-  --color-pine: light-dark(#793963, #f1afd4);
-  --color-pine-strong: light-dark(#793963, #f1afd4);
-  --color-pine-soft: light-dark(#f2dfec, #4f3a4f);
-  --color-on-pine: light-dark(#ffffff, #211924);
-  /* Peach, the detail: the second person in the mark, a second initial, a share
+  --color-pine: light-dark(#485d78, #bacbe1);
+  --color-pine-strong: light-dark(#485d78, #bacbe1);
+  --color-pine-soft: light-dark(#eef0f2, #39414c);
+  --color-on-pine: light-dark(#ffffff, #1c2027);
+  /* Apricot, the detail: the second person in the mark, a second initial, a share
    * of a bar. Decoration only; it never carries text or the only meaning. */
-  --color-peach: light-dark(#d37356, #ffac92);
-  --color-peach-soft: light-dark(#f9dfd5, #6b4b51);
+  --color-peach: light-dark(#e19a72, #f5b68a);
+  --color-peach-soft: light-dark(#f8e8df, #4a4546);
   /* Waiting on someone else, or due soon. */
-  --color-honey: light-dark(#865300, #ffcd81);
-  --color-honey-soft: light-dark(#fbeed8, #554244);
+  --color-honey: light-dark(#784600, #ffd48d);
+  --color-honey-soft: light-dark(#f2ede7, #414242);
   /* Money at risk, something Amicus failed to do, and deleting. */
-  --color-danger: light-dark(#a13933, #ffa79f);
-  --color-danger-soft: light-dark(#f9e3e0, #513847);
-  /* For your information; nothing to do. A teal, under the name "sky". */
-  --color-sky: light-dark(#17616b, #8fdbe2);
-  --color-sky-soft: light-dark(#def0f1, #404052);
-  /* The assistant: what it proposes and has not been confirmed. A blue, under
-   * the name "plum". */
-  --color-plum: light-dark(#284d95, #a9caff);
-  --color-plum-soft: light-dark(#e6ecf8, #413a52);
+  --color-danger: light-dark(#992638, #ffaba8);
+  --color-danger-soft: light-dark(#f5eaec, #413d45);
+  /* For your information; nothing to do. */
+  --color-sky: light-dark(#1d526e, #94d6ff);
+  --color-sky-soft: light-dark(#eaeff1, #344250);
+  /* The assistant: what it proposes and has not been confirmed. */
+  --color-plum: light-dark(#624e82, #d5c1eb);
+  --color-plum-soft: light-dark(#f0eef3, #3c404d);
   /* Does not apply. */
-  --color-stone-soft: light-dark(#f0eaef, #46394c);
+  --color-stone-soft: light-dark(#f0f1f1, #353c45);
   --color-scrim: light-dark(rgb(17 24 43 / 0.41), rgb(0 0 0 / 0.55));
 
   --font-sans: "Nunito Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
@@ -52,10 +51,10 @@
   /* A card is a hairline on the ground, no lift; only sheets, menus and the dock float. */
   --shadow-soft: 0 0 0 1px var(--color-line);
   --shadow-dock: 0 0 0 1px var(--color-line), 0 12px 32px -12px
-    light-dark(rgb(56 35 57 / 0.28), rgb(0 0 0 / 0.7));
+    light-dark(rgb(40 48 60 / 0.28), rgb(0 0 0 / 0.7));
   --shadow-pop: 0 0 0 1px var(--color-line), 0 18px 48px -14px
-    light-dark(rgb(56 35 57 / 0.35), rgb(0 0 0 / 0.75));
-  --shadow-sheet: 0 -10px 40px -10px light-dark(rgb(56 35 57 / 0.35), rgb(0 0 0 / 0.8));
+    light-dark(rgb(40 48 60 / 0.35), rgb(0 0 0 / 0.75));
+  --shadow-sheet: 0 -10px 40px -10px light-dark(rgb(40 48 60 / 0.35), rgb(0 0 0 / 0.8));
 
   /* Motion: quick and settled, never bouncy. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

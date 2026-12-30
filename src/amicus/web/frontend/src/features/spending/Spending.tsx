@@ -32,9 +32,12 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const COLOURS = [
   "var(--color-pine)",
   "var(--color-peach)",
-  "var(--color-sky)",
   "var(--color-honey)",
+  "var(--color-plum)",
 ];
+// A bar's edge, darker than its fill, so a pale fill still stands 3:1 off the page.
+const edgeOf = (fill: string) => `color-mix(in srgb, ${fill} 55%, var(--color-ink))`;
+const dot = (fill: string) => ({ background: fill, boxShadow: `inset 0 0 0 1px ${edgeOf(fill)}` });
 const colour = (i: number) => COLOURS[i % COLOURS.length];
 const EVERYONE = "Everyone";
 const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
@@ -212,7 +215,7 @@ export function Spending({ summary, onYear, expenses }: Props) {
                     <span
                       aria-hidden="true"
                       className="size-2.5 shrink-0 rounded-full"
-                      style={{ background: isEveryone ? "var(--color-ink)" : colour(i) }}
+                      style={isEveryone ? { background: "var(--color-ink)" } : dot(colour(i))}
                     />
                     <span className="min-w-0 flex-1 font-semibold">{p.name}</span>
                     <span className="text-sm text-muted">
@@ -397,6 +400,7 @@ function MonthBars({
                     height={y(base) - y(base + v)}
                     rx={2}
                     fill={colours[i]}
+                    stroke={edgeOf(colours[i])}
                   />
                 );
                 base += v;
@@ -418,11 +422,7 @@ function MonthBars({
         <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           {series.map((s, i) => (
             <span key={s.name} className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="size-2.5 rounded-full"
-                style={{ background: colours[i] }}
-              />
+              <span aria-hidden="true" className="size-2.5 rounded-full" style={dot(colours[i])} />
               {s.name}
             </span>
           ))}
