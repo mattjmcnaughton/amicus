@@ -4,8 +4,10 @@ Expected figures come from fixtures/synthetic/seed.json, not from the code.
 """
 
 import asyncio
+import base64
 import datetime as dt
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -19,6 +21,7 @@ from amicus.services.errors import NotFoundError
 from .conftest import CASEY, HOUSEHOLD
 
 ENTITY = f"/api/entities/{HOUSEHOLD}"
+FIXTURES = Path(__file__).parents[2] / "fixtures" / "synthetic"
 LAB = str(seed_id("v11"))
 UPDATE_FIELDS = (
     "network_status", "coverage", "billed_amount", "allowed_amount", "plan_paid",
@@ -215,3 +218,34 @@ def test_a_real_model_calls_tools_over_openrouter_and_cites_only_real_refs(
     assert result["claims"][0]["id"] == LAB
     assert reply["text"] == "Robin owes $30.00 for lab work [1]."
     assert [c["id"] for c in reply["citations"]] == [LAB]
+
+
+def test_a_document_shows_what_was_read_from_it_and_its_file_on_request(client):
+    pdf = (FIXTURES / "bill-willowbrook-dermatology.pdf").read_bytes()
+    conversation = client.post(f"{ENTITY}/conversations").json()["id"]
+    sent = client.post(
+        f"{ENTITY}/conversations/{conversation}/messages",
+        data={"text": ""},
+        files={"file": ("bill.pdf", pdf, "application/pdf")},
+    ).json()["messages"][-1]
+    document_id = sent["proposal"]["document_id"]
+
+    async def read(include_file):
+        async with async_session() as session:
+            user = await session.get(User, seed_id("u-jordan"))
+            household = await session.get(Entity, HOUSEHOLD)
+            assert user is not None and household is not None
+            return await tools.call(
+                tools.BY_NAME["read_document"],
+                tools.ReadContext(session, user, household),
+                {"id": document_id, "include_file": include_file},
+            )
+
+    document = asyncio.run(read(False))["document"]
+    assert document["type"] == "bill" and "file" not in document
+    (read_from_it,) = document["read_from_it"]
+    assert read_from_it["values"]["provider"] == "Willowbrook Dermatology"
+    assert read_from_it["evidence"]["billed_amount"]["page"] == 1
+    file = asyncio.run(read(True))["document"]["file"]
+    assert file["content_type"] == "application/pdf"
+    assert base64.b64decode(file["base64"]) == pdf

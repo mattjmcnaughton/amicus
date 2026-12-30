@@ -16,6 +16,7 @@ steps from `lifecycle`, deductible and out-of-pocket progress and estimates from
 - **Refusals** raise `RejectionError` with fixed text, never input values.
 """
 
+import base64
 import datetime as dt
 import json
 import re
@@ -28,11 +29,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import to_jsonable_python
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from amicus.models import Entity, Expense, Plan, User, Visit
+from amicus.config import settings
+from amicus.models import Document, Entity, Expense, Plan, Proposal, User, Visit
 from amicus.repositories import ledger as repo
-from amicus.services import ledger, lifecycle, plan_math, plans
+from amicus.services import ledger, lifecycle, plan_math, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
 
 GLOSSARY = (
@@ -745,6 +748,65 @@ async def read_plans(ctx: ReadContext, args: PlanArgs) -> dict[str, Any]:
     }
 
 
+class DocumentArgs(Args):
+    id: uuid.UUID
+    include_file: bool = Field(
+        default=False, description="Also return the file itself, base64-encoded."
+    )
+
+
+async def read_document(ctx: ReadContext, args: DocumentArgs) -> dict[str, Any]:
+    """A bill, receipt, EOB or plan document: what it is, which claim it backs,
+    what was read from it (with quotes and pages), and optionally the file."""
+    document = await ctx.session.scalar(
+        select(Document).where(
+            Document.id == args.id, Document.entity_id == ctx.entity.id
+        )
+    )
+    if document is None:
+        raise NotFoundError()
+    proposals = await ctx.session.scalars(
+        select(Proposal)
+        .where(Proposal.document_id == document.id)
+        .order_by(Proposal.id)
+    )
+    out: dict[str, Any] = {
+        "kind": "document",
+        "id": str(document.id),
+        "label": document.label,
+        "type": document.type,
+        "content_type": document.content_type,
+        "pages": document.pages,
+        "size_bytes": document.size_bytes,
+        "uploaded_on": document.created_at.date(),
+        "claim_id": str(document.expense_id) if document.expense_id else None,
+        "read_from_it": [
+            {
+                "proposal_id": str(p.id),
+                "kind": p.kind,
+                "status": p.status,
+                "values": p.payload,
+                "evidence": {
+                    name: {"page": e.get("page"), "quote": e.get("quote")}
+                    for name, e in (p.provenance or {}).items()
+                },
+            }
+            for p in proposals
+        ],
+    }
+    if args.include_file:
+        if document.size_bytes is None or document.content_type is None:
+            raise RejectionError("no_file", "This document has no stored file.")
+        if document.size_bytes > settings.max_upload_bytes:
+            raise RejectionError("file_too_large", "The file is too large to send.")
+        data = await storage.read(ctx.session, document.id)
+        out["file"] = {
+            "content_type": document.content_type,
+            "base64": base64.b64encode(data).decode(),
+        }
+    return {"document": out}
+
+
 async def list_providers(ctx: ReadContext, _: Args) -> dict[str, Any]:
     counts = await repo.claim_counts(ctx.session, ctx.entity.id)
     return {
@@ -832,6 +894,15 @@ READ_TOOLS = [
         PlanArgs,
         False,
         read_plans,
+    ),
+    ReadTool(
+        "read_document",
+        "One document (bill, receipt, EOB, SBC or EOC): its type, pages, the claim "
+        "it backs, and the values read from it with their quotes and pages. "
+        "include_file also returns the file.",
+        DocumentArgs,
+        False,
+        read_document,
     ),
     ReadTool(
         "list_providers",

@@ -129,6 +129,7 @@ def _schemas() -> list[dict[str, Any]]:
     out = []
     for tool in tools.READ_TOOLS:
         schema = tool.input.model_json_schema()
+        schema.get("properties", {}).pop("include_file", None)
         out.append(
             {
                 "type": "function",
@@ -162,7 +163,9 @@ async def _run(
         }, "summaries_only"
     try:
         parsed = json.loads(arguments or "{}")
-        result = await tools.call(tool, ctx, parsed if isinstance(parsed, dict) else {})
+        parsed = parsed if isinstance(parsed, dict) else {}
+        parsed.pop("include_file", None)  # files are for outside agents, not chat
+        result = await tools.call(tool, ctx, parsed)
     except (ValueError, PydanticValidationError):
         return {
             "error": "validation_failed",
