@@ -139,7 +139,14 @@ def test_a_session_ends_when_its_email_leaves_the_allowlist(sign_in, monkeypatch
     assert client.get("/api/session").status_code == 401
 
 
-PUBLIC = {"/healthz", "/readyz", "/api/auth/login", "/api/auth/callback"}
+# Request access is the landing page's form, for people who cannot sign in yet.
+PUBLIC = {
+    "/healthz",
+    "/readyz",
+    "/api/auth/login",
+    "/api/auth/callback",
+    "/api/access-requests",
+}
 
 
 def test_every_operation_but_health_and_sign_in_needs_a_session():

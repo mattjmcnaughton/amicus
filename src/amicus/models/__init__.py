@@ -722,3 +722,29 @@ class PlanDeadline(Base):
     window_days: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(Text, default="")
     provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
+
+
+ACCESS_REQUEST_STATUSES = ("pending", "approved", "declined")
+
+
+class AccessRequest(Base):
+    """An email left on the signed-out landing page, asking to use Amicus.
+
+    Not a User and outside every Entity: admission is still the OIDC allowlist.
+    The operator reads and answers these with `python -m amicus.access_requests`.
+    """
+
+    __tablename__ = "access_requests"
+    __table_args__ = (_one_of("status", ACCESS_REQUEST_STATUSES),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # Lowercased by the API; one row per address.
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    status: Mapped[str] = mapped_column(
+        String(10), default="pending", server_default="pending"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

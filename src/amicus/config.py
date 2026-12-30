@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     oidc_client_secret: SecretStr = SecretStr("")
     oidc_allowed_emails: list[str] = []
     session_hours: int = 24 * 30
+    # New emails the landing page's Request access form accepts per hour, across
+    # everyone; past it the form answers 429.
+    access_requests_per_hour: int = 30
 
     # "stub" is the deterministic test model: nothing leaves Amicus. Anything
     # else is an OpenRouter model id, called on the User's own key and routed

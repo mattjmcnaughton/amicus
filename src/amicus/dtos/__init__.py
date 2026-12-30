@@ -3,9 +3,9 @@
 import datetime as dt
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 PaymentMethod = Literal["card", "cash", "hsa", "fsa", "insurance"]
 NetworkStatus = Literal["in", "out"]
@@ -297,3 +297,20 @@ class AgentKeyOut(BaseModel):
 
 class AgentKeyCreated(AgentKeyOut):
     key: str
+
+
+class AccessRequestIn(BaseModel):
+    """Asking to use Amicus, from the signed-out landing page."""
+
+    email: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            to_lower=True,
+            max_length=320,
+            pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+        ),
+    ]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    # Hidden from people; a bot that fills it in is answered but not stored.
+    website: str = Field("", max_length=200)
