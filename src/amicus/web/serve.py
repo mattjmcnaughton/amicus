@@ -24,7 +24,8 @@ def mount_frontend(app: FastAPI) -> None:
             )
 
         @app.get("/glossary", include_in_schema=False)
-        async def glossary_page() -> FileResponse:
+        @app.get("/preventive", include_in_schema=False)
+        async def reference_page() -> FileResponse:
             return FileResponse(
                 FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-store"}
             )

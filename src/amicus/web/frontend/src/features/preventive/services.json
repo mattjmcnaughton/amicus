@@ -1,0 +1,346 @@
+{
+  "sources": {
+    "adults": {
+      "label": "HealthCare.gov: preventive care for adults",
+      "url": "https://www.healthcare.gov/preventive-care-adults/"
+    },
+    "women": {
+      "label": "HealthCare.gov: preventive care for women",
+      "url": "https://www.healthcare.gov/preventive-care-women/"
+    },
+    "children": {
+      "label": "HealthCare.gov: preventive care for children",
+      "url": "https://www.healthcare.gov/preventive-care-children/"
+    }
+  },
+  "services": [
+    {
+      "id": "well_visit_adult",
+      "name": "Yearly check-up",
+      "group": "adults",
+      "minAge": 18,
+      "frequency": "Every year",
+      "note": "Many plans cover one preventive visit a year; the services below are usually done there."
+    },
+    { "id": "blood_pressure", "name": "Blood pressure screening", "group": "adults", "minAge": 18 },
+    { "id": "depression_adult", "name": "Depression screening", "group": "adults", "minAge": 18 },
+    {
+      "id": "alcohol",
+      "name": "Alcohol misuse screening and counseling",
+      "group": "adults",
+      "minAge": 18
+    },
+    {
+      "id": "tobacco",
+      "name": "Tobacco use screening, and help quitting",
+      "group": "adults",
+      "minAge": 18
+    },
+    {
+      "id": "obesity_adult",
+      "name": "Obesity screening and counseling",
+      "group": "adults",
+      "minAge": 18
+    },
+    {
+      "id": "hep_c",
+      "name": "Hepatitis C screening",
+      "group": "adults",
+      "minAge": 18,
+      "maxAge": 79
+    },
+    {
+      "id": "hiv",
+      "name": "HIV screening",
+      "group": "adults",
+      "minAge": 15,
+      "maxAge": 65,
+      "note": "Other ages too, if at higher risk."
+    },
+    {
+      "id": "colorectal",
+      "name": "Colorectal cancer screening",
+      "group": "adults",
+      "minAge": 45,
+      "maxAge": 75
+    },
+    {
+      "id": "cholesterol",
+      "name": "Cholesterol screening",
+      "group": "adults",
+      "minAge": 18,
+      "risk": "For certain ages or at higher risk"
+    },
+    {
+      "id": "diabetes",
+      "name": "Type 2 diabetes screening",
+      "group": "adults",
+      "minAge": 40,
+      "maxAge": 70,
+      "risk": "If overweight or obese"
+    },
+    {
+      "id": "statin",
+      "name": "Statin medication to prevent heart disease",
+      "group": "adults",
+      "minAge": 40,
+      "maxAge": 75,
+      "risk": "If at high risk"
+    },
+    {
+      "id": "aspirin",
+      "name": "Aspirin to prevent heart disease and colorectal cancer",
+      "group": "adults",
+      "minAge": 50,
+      "maxAge": 59,
+      "risk": "If at high cardiovascular risk"
+    },
+    {
+      "id": "lung",
+      "name": "Lung cancer screening",
+      "group": "adults",
+      "minAge": 50,
+      "maxAge": 80,
+      "risk": "If a heavy smoker now or in the past 15 years"
+    },
+    {
+      "id": "aaa",
+      "name": "Abdominal aortic aneurysm screening, once",
+      "group": "adults",
+      "sex": "male",
+      "minAge": 65,
+      "maxAge": 75,
+      "risk": "If you have ever smoked"
+    },
+    {
+      "id": "falls",
+      "name": "Fall prevention (exercise or physical therapy)",
+      "group": "adults",
+      "minAge": 65
+    },
+    {
+      "id": "diet",
+      "name": "Diet counseling",
+      "group": "adults",
+      "minAge": 18,
+      "risk": "If at higher risk for chronic disease"
+    },
+    {
+      "id": "hep_b_adult",
+      "name": "Hepatitis B screening",
+      "group": "adults",
+      "minAge": 18,
+      "risk": "If at higher risk"
+    },
+    {
+      "id": "sti_adult",
+      "name": "STI prevention counseling, and syphilis screening",
+      "group": "adults",
+      "minAge": 18,
+      "risk": "If at higher risk"
+    },
+    {
+      "id": "prep",
+      "name": "PrEP medication to prevent HIV",
+      "group": "adults",
+      "minAge": 12,
+      "risk": "If HIV-negative and at high risk"
+    },
+    {
+      "id": "tb_adult",
+      "name": "Tuberculosis screening",
+      "group": "adults",
+      "minAge": 18,
+      "risk": "If at higher risk"
+    },
+    {
+      "id": "vaccines_adult",
+      "name": "Vaccines, including the yearly flu shot",
+      "group": "adults",
+      "minAge": 18,
+      "frequency": "Flu shot every year",
+      "note": "Tetanus, shingles, pneumococcal, HPV and others at the ages the CDC recommends."
+    },
+
+    {
+      "id": "well_woman",
+      "name": "Well-woman visit",
+      "group": "women",
+      "sex": "female",
+      "minAge": 18,
+      "frequency": "Every year"
+    },
+    {
+      "id": "mammogram",
+      "name": "Breast cancer screening (mammogram)",
+      "group": "women",
+      "sex": "female",
+      "minAge": 40,
+      "frequency": "Every 1 to 2 years"
+    },
+    {
+      "id": "cervical",
+      "name": "Cervical cancer screening (Pap test)",
+      "group": "women",
+      "sex": "female",
+      "minAge": 21,
+      "maxAge": 65
+    },
+    {
+      "id": "bone_density",
+      "name": "Bone density screening",
+      "group": "women",
+      "sex": "female",
+      "minAge": 65,
+      "note": "Younger too, after menopause."
+    },
+    {
+      "id": "chlamydia",
+      "name": "Chlamydia and gonorrhea screening",
+      "group": "women",
+      "sex": "female",
+      "minAge": 15,
+      "maxAge": 24,
+      "note": "Older women too, if at higher risk."
+    },
+    {
+      "id": "violence",
+      "name": "Domestic and interpersonal violence screening and counseling",
+      "group": "women",
+      "sex": "female",
+      "minAge": 18
+    },
+    {
+      "id": "incontinence",
+      "name": "Urinary incontinence screening",
+      "group": "women",
+      "sex": "female",
+      "minAge": 18,
+      "frequency": "Every year"
+    },
+    {
+      "id": "birth_control",
+      "name": "Birth control and counseling",
+      "group": "women",
+      "sex": "female",
+      "minAge": 12,
+      "note": "For women who can become pregnant. FDA-approved methods as prescribed; some religious employers are exempt."
+    },
+    {
+      "id": "brca",
+      "name": "BRCA genetic counseling, and breast cancer medication counseling",
+      "group": "women",
+      "sex": "female",
+      "minAge": 18,
+      "risk": "If at higher risk"
+    },
+    {
+      "id": "pregnancy",
+      "name": "Pregnancy screenings, folic acid and breastfeeding support",
+      "group": "women",
+      "sex": "female",
+      "minAge": 12,
+      "risk": "If pregnant or may become pregnant"
+    },
+
+    {
+      "id": "well_child",
+      "name": "Well-baby and well-child visits",
+      "group": "children",
+      "maxAge": 17,
+      "frequency": "On the Bright Futures schedule, yearly from age 3"
+    },
+    {
+      "id": "vaccines_child",
+      "name": "Childhood vaccines, including the yearly flu shot",
+      "group": "children",
+      "maxAge": 17,
+      "note": "The CDC schedule from birth to 18."
+    },
+    {
+      "id": "newborn",
+      "name": "Newborn screenings (blood, hearing, bilirubin, thyroid, PKU, sickle cell)",
+      "group": "children",
+      "maxAge": 0
+    },
+    { "id": "developmental", "name": "Developmental screening", "group": "children", "maxAge": 2 },
+    {
+      "id": "autism",
+      "name": "Autism screening, at 18 and 24 months",
+      "group": "children",
+      "minAge": 1,
+      "maxAge": 2
+    },
+    {
+      "id": "oral_health",
+      "name": "Oral health risk assessment",
+      "group": "children",
+      "maxAge": 6
+    },
+    {
+      "id": "fluoride",
+      "name": "Fluoride varnish",
+      "group": "children",
+      "maxAge": 5,
+      "note": "Once teeth are present."
+    },
+    { "id": "vision_child", "name": "Vision screening", "group": "children", "maxAge": 17 },
+    { "id": "hearing_child", "name": "Hearing screening", "group": "children", "maxAge": 17 },
+    {
+      "id": "growth",
+      "name": "Height, weight and BMI, and obesity counseling",
+      "group": "children",
+      "maxAge": 17
+    },
+    {
+      "id": "bp_child",
+      "name": "Blood pressure screening",
+      "group": "children",
+      "minAge": 3,
+      "maxAge": 17
+    },
+    {
+      "id": "lipids_child",
+      "name": "Cholesterol (dyslipidemia) screening, once between 9 and 11",
+      "group": "children",
+      "minAge": 9,
+      "maxAge": 11
+    },
+    {
+      "id": "lipids_teen",
+      "name": "Cholesterol (dyslipidemia) screening, once between 17 and 21",
+      "group": "children",
+      "minAge": 17,
+      "maxAge": 21
+    },
+    {
+      "id": "depression_teen",
+      "name": "Depression screening",
+      "group": "children",
+      "minAge": 12,
+      "maxAge": 17
+    },
+    {
+      "id": "substance_teen",
+      "name": "Alcohol, tobacco and drug use assessment",
+      "group": "children",
+      "minAge": 11,
+      "maxAge": 17
+    },
+    {
+      "id": "lead",
+      "name": "Lead screening",
+      "group": "children",
+      "maxAge": 6,
+      "risk": "If at risk of exposure"
+    },
+    {
+      "id": "sti_teen",
+      "name": "STI counseling and screening, and HIV screening",
+      "group": "children",
+      "minAge": 11,
+      "maxAge": 17,
+      "risk": "If at higher risk"
+    }
+  ]
+}
