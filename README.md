@@ -2,6 +2,8 @@
 
 # Amicus
 
+**Money back in your pocket. Time back on your calendar.**
+
 A private, chat-first tracker for a family's health expenses: what each medical
 visit cost, what the plan paid, how you paid (card, cash, HSA, FSA or insurance),
 and the reimbursements that come back.
@@ -17,7 +19,7 @@ leave your email and an optional note. Already in? Sign in from the same page.
 [run your own copy](#run-it-locally). Access requests help decide whether a hosted
 version is worth running.
 
-[![The Amicus landing page: "Health bills, talked through and tracked to the last cent." with the Request access form](docs/screenshots/landing-light.png)](https://amicus.mattjmcnaughton.com/)
+[![The Amicus landing page: "Money back in your pocket. Time back on your calendar." with the Request access form](docs/screenshots/landing-light.png)](https://amicus.mattjmcnaughton.com/)
 
 - **Chat** about a bill, a claim or your plan. Attach a PDF or a photo, and confirm,
   edit or dismiss what Amicus proposes. "Why?" shows the page and line each figure

@@ -322,11 +322,12 @@ export function Landing({
             ) : (
               <>
                 <h1 className="text-[2.5rem] font-bold leading-[1.05] tracking-tight md:text-[3.5rem]">
-                  Health bills, talked through and tracked to the last cent.
+                  <span className="block [text-wrap:balance]">Money back in your pocket.</span>
+                  <span className="block [text-wrap:balance]">Time back on your calendar.</span>
                 </h1>
                 <p className="max-w-xl text-lg text-muted">
-                  Amicus reads your bills, EOBs and plan documents, proposes each expense, and
-                  follows it until the plan pays and your HSA or FSA pays you back. You confirm
+                  Amicus reads your family's bills and EOBs, proposes each expense, and follows each
+                  claim until the plan pays and your HSA or FSA pays you back. You confirm
                   everything.
                 </p>
               </>
