@@ -49,6 +49,28 @@ class Settings(BaseSettings):
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_url(cls, url: str) -> str:
+        """Accept a libpq URL such as Neon's as is and convert it for asyncpg.
+
+        asyncpg rejects libpq's sslmode and channel_binding parameters, so
+        sslmode becomes asyncpg's ssl and channel_binding is dropped (asyncpg
+        still authenticates with SCRAM).
+        """
+        scheme, sep, rest = url.partition("://")
+        if scheme in ("postgres", "postgresql"):
+            scheme = "postgresql+asyncpg"
+        base, _, query = rest.partition("?")
+        params = []
+        for pair in filter(None, query.split("&")):
+            name, _, value = pair.partition("=")
+            if name == "sslmode":
+                params.append(f"ssl={value}")
+            elif name != "channel_binding":
+                params.append(pair)
+        return f"{scheme}{sep}{base}" + (f"?{'&'.join(params)}" if params else "")
+
     @field_validator("oidc_allowed_emails")
     @classmethod
     def _normalize_emails(cls, emails: list[str]) -> list[str]:
