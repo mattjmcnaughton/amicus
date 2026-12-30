@@ -117,6 +117,19 @@ def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypat
     assert "No confirmed plan covers Robin" in reply["text"]
 
     assert client.post(f"{ENTITY}/plans/{plan_id}/confirm").status_code == 200
+    # FSA dates are never extracted, only entered by hand.
+    assert plan["fsa_run_out_date"] is None
+    edited = client.patch(
+        f"{ENTITY}/plans/{plan_id}",
+        json={"target": "plan", "field": "fsa_run_out_date", "value": "2027-03-31"},
+    )
+    assert edited.json()["fsa_run_out_date"] == "2027-03-31"
+    assert edited.json()["fsa_grace_period_end"] is None
+    bad = client.patch(
+        f"{ENTITY}/plans/{plan_id}",
+        json={"target": "plan", "field": "fsa_run_out_date", "value": "soon"},
+    )
+    assert bad.json()["code"] == "invalid_value"
     # Robin's dermatology bill: $80.00 toward the deductible, once confirmed.
     bill = send(client, c, pdf="bill-willowbrook-dermatology.pdf")["proposal"]
     client.post(f"{ENTITY}/proposals/{bill['id']}/confirm", json={})

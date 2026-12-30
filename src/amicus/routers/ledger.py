@@ -127,6 +127,16 @@ async def remove_person(
     return await ledger.remove_person(session, user, entity_id, name)
 
 
+@router.put(ENTITY + "/checkin-schedule")
+async def set_checkin_schedule(
+    entity_id: uuid.UUID,
+    body: dtos.CheckinScheduleIn,
+    session: Session,
+    user: CurrentUser,
+) -> dtos.CheckinScheduleIn:
+    return await ledger.set_checkin_schedule(session, user, entity_id, body)
+
+
 @router.get(ENTITY + "/members")
 async def list_members(
     entity_id: uuid.UUID, session: Session, user: CurrentUser

@@ -24,7 +24,7 @@ from amicus.models import (
     Visit,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import lifecycle, plans
+from amicus.services import checkin, lifecycle, plans
 from amicus.services.errors import ForbiddenError, NotFoundError, RejectionError
 from amicus.services.rules import check_reimbursement, check_visit_amounts
 
@@ -45,10 +45,42 @@ async def session_for(session: AsyncSession, user: User) -> dtos.SessionOut:
     return dtos.SessionOut(
         email=user.email,
         entities=[
-            dtos.EntityOut(id=e.id, name=e.name, role=_role(e, user), people=e.people)
+            dtos.EntityOut(
+                id=e.id,
+                name=e.name,
+                role=_role(e, user),
+                people=e.people,
+                checkin_schedule=_schedule_out(e),
+            )
             for e in entities
         ],
     )
+
+
+def _schedule_out(entity: Entity) -> dtos.CheckinScheduleIn:
+    return dtos.CheckinScheduleIn(
+        weekday=entity.checkin_weekday,
+        hour=entity.checkin_hour,
+        time_zone=entity.time_zone,
+    )
+
+
+async def set_checkin_schedule(
+    session: AsyncSession,
+    user: User,
+    entity_id: uuid.UUID,
+    body: dtos.CheckinScheduleIn,
+) -> dtos.CheckinScheduleIn:
+    """The owner chooses when the Entity's weekly check-in is due."""
+    entity = await entity_for(session, user, entity_id)
+    if entity.owner_id != user.id:
+        raise ForbiddenError("Only the owner can change the check-in schedule.")
+    checkin.check_schedule(checkin.Schedule(body.weekday, body.hour, body.time_zone))
+    entity.checkin_weekday = body.weekday
+    entity.checkin_hour = body.hour
+    entity.time_zone = body.time_zone
+    await session.commit()
+    return _schedule_out(entity)
 
 
 def today() -> dt.date:

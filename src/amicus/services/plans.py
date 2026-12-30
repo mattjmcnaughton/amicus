@@ -47,6 +47,8 @@ PLAN_FIELDS = (
     "oon_basis_pct",
     "balance_billing_note",
 )
+# Entered by hand, never extracted: an SBC or EOC doesn't describe the FSA.
+FSA_FIELDS = ("fsa_plan_year_end", "fsa_grace_period_end", "fsa_run_out_date")
 CHILD = {
     "accumulator": (Accumulator, ExtractedAccumulator, ("amount", "family_rule")),
     "cost_share": (
@@ -202,7 +204,7 @@ async def edit(
 ) -> Plan:
     plan = await plan_of(session, entity.id, plan_id)
     if target == "plan":
-        if field not in PLAN_FIELDS:
+        if field not in PLAN_FIELDS + FSA_FIELDS:
             raise RejectionError("field_not_editable", "That field cannot be edited.")
         row, schema = plan, ExtractedPlan
     elif target in CHILD:
@@ -217,7 +219,11 @@ async def edit(
     else:
         raise RejectionError("field_not_editable", "That field cannot be edited.")
     try:
-        annotation: Any = schema.model_fields[field].annotation
+        annotation: Any = (
+            dt.date | None
+            if field in FSA_FIELDS
+            else schema.model_fields[field].annotation
+        )
         coerced = TypeAdapter(annotation).validate_python(value)
     except ValidationError:
         raise RejectionError("invalid_value", "That value is not valid here.") from None
@@ -280,7 +286,7 @@ def plan_out(plan: Plan) -> dict:
         "id": str(plan.id),
         "status": plan.status,
         "document_id": str(plan.document_id) if plan.document_id else None,
-        **{f: getattr(plan, f) for f in PLAN_FIELDS},
+        **{f: getattr(plan, f) for f in PLAN_FIELDS + FSA_FIELDS},
         "provenance": plan.provenance,
         "tiers": [{"key": t.key, "label": t.label} for t in plan.tiers],
         "accumulators": [

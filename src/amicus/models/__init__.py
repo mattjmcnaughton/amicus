@@ -128,10 +128,18 @@ class Entity(Base):
     outside_mode: Mapped[str] = mapped_column(
         String(16), default="ask_first", server_default="ask_first"
     )
+    # The weekly check-in: weekday (Monday 0) and hour in the Entity time zone.
+    time_zone: Mapped[str] = mapped_column(
+        String(64), default="America/New_York", server_default="America/New_York"
+    )
+    checkin_weekday: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
+    checkin_hour: Mapped[int] = mapped_column(Integer, default=9, server_default="9")
 
     __table_args__ = (
         _one_of("outside_access", OUTSIDE_ACCESS),
         _one_of("outside_mode", OUTSIDE_MODES),
+        CheckConstraint("checkin_weekday BETWEEN 0 AND 6", name="checkin_weekday"),
+        CheckConstraint("checkin_hour BETWEEN 0 AND 23", name="checkin_hour"),
     )
 
 
@@ -619,6 +627,11 @@ class Plan(Base):
     oon_basis: Mapped[str] = mapped_column(String(20), default="unknown")
     oon_basis_pct: Mapped[int | None] = mapped_column(Integer)
     balance_billing_note: Mapped[str] = mapped_column(Text, default="")
+    # A health FSA's dates (IRS 969), entered by hand: the plan year's end, the
+    # grace period's end for new expenses, and the run-out date for filing claims.
+    fsa_plan_year_end: Mapped[date | None] = mapped_column(Date)
+    fsa_grace_period_end: Mapped[date | None] = mapped_column(Date)
+    fsa_run_out_date: Mapped[date | None] = mapped_column(Date)
     provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
 
     accumulators: Mapped[list["Accumulator"]] = relationship(

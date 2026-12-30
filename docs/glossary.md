@@ -123,6 +123,9 @@ reimbursement** (IRS 969), or an **insurance reimbursement** (IRS 502). Fields:
 | `group_number` | Employer group number | SBC/ID card |
 | `oon_basis` | How out-of-network allowed amounts are set: `% of Medicare`, `ucr`, plan allowed | CMS "UCR" |
 | `balance_billing_note` | What out-of-network providers may bill above the allowed amount | CMS "Balance Billing" |
+| `fsa_plan_year_end` | Last day of the health FSA's plan year, entered by hand | IRS 969 "Flexible Spending Arrangements" |
+| `fsa_grace_period_end` | End of the optional grace period (up to 2½ months) in which new expenses still use last year's FSA money | IRS 969 "Balance in an FSA" |
+| `fsa_run_out_date` | Last day to submit claims for the plan year, set by the employer's plan | Employer's FSA plan document |
 
 **Accumulators** track a `deductible` or an `oop_limit` (CMS "Out-of-pocket
 Limit"), per network tier, `individual` or `family`. A family amount is

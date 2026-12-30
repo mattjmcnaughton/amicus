@@ -227,11 +227,21 @@ class PaymentOut(PaymentIn):
     id: uuid.UUID
 
 
+class CheckinScheduleIn(BaseModel):
+    """When the weekly check-in is due: a weekday (Monday 0) and an hour, in
+    the Entity's IANA time zone."""
+
+    weekday: int = Field(ge=0, le=6)
+    hour: int = Field(ge=0, le=23)
+    time_zone: str = Field(min_length=1, max_length=64)
+
+
 class EntityOut(BaseModel):
     id: uuid.UUID
     name: str
     role: Literal["owner", "member"]
     people: list[str]
+    checkin_schedule: CheckinScheduleIn
 
 
 class SessionOut(BaseModel):

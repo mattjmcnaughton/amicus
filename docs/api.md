@@ -19,7 +19,7 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | GET | `/healthz`, `/readyz` | Liveness; readiness checks the database |
 | GET | `/api/auth/login`, `/api/auth/callback` | Start sign-in, and the issuer's redirect back |
 | POST | `/api/auth/logout` | End the browser session |
-| GET | `/api/session` | The User's email, reachable Entities with role and people, and `csrf_token` |
+| GET | `/api/session` | The User's email, reachable Entities with role, people and `checkin_schedule`, and `csrf_token` |
 | GET, POST | `/api/entities/{id}/expenses` | List (newest first) or create an expense |
 | PUT, DELETE | `/api/entities/{id}/expenses/{expense_id}` | Edit or delete; an edit may not drop `amount_paid` below what is reimbursed |
 | POST | `/api/entities/{id}/expenses/{expense_id}/reimbursements` | `{date, source: hsa\|fsa\|insurance, amount, pending}`; 422 `reimbursement_exceeds_paid` or `paid_from_account` |
@@ -27,6 +27,7 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | PUT, DELETE | `/api/entities/{id}/expenses/{expense_id}/claim` | Record or remove the claim (`status`, `claim_number`, `filed_by`, dates, `denial_reason`); each expense also returns `lifecycle` with its claim, payment and reimbursement status and next step |
 | POST | `/api/entities/{id}/people` | `{name}`: add a patient (409 `person_exists`, case-insensitive) |
 | PUT, DELETE | `/api/entities/{id}/people/{name}` | Rename everywhere (expenses and plan coverage), or remove a patient no expense or plan names (409 `person_in_use`) |
+| PUT | `/api/entities/{id}/checkin-schedule` | `{weekday: 0–6 (Monday 0), hour: 0–23, time_zone}` (IANA name): when the weekly check-in is due. Default Saturday 9:00 `America/New_York`; only the owner may PUT (403); 422 `invalid_time_zone` |
 | GET, POST | `/api/entities/{id}/members` | List; the owner adds a member by email (403 for members) |
 | DELETE | `/api/entities/{id}/members/{user_id}` | The owner removes a member, or a member leaves |
 | GET, PUT, DELETE | `/api/model-key` | The User's own OpenRouter key: PUT `{key}` checks it with OpenRouter and stores it encrypted; responses carry only its last four characters (`hint`) |
@@ -37,7 +38,7 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | POST | `/api/entities/{id}/proposals/{pid}/discard` | Saves nothing |
 | GET | `/api/entities/{id}/documents/{did}/file` | The stored file, `Cache-Control: private, no-store` |
 | GET | `/api/entities/{id}/plans` | Plans with accumulators, cost shares, deadlines and provenance |
-| PATCH | `/api/entities/{id}/plans/{plan_id}` | `{target: plan\|accumulator\|cost_share\|deadline, target_id, field, value}`; marks the field edited |
+| PATCH | `/api/entities/{id}/plans/{plan_id}` | `{target: plan\|accumulator\|cost_share\|deadline, target_id, field, value}`; marks the field edited. The health FSA dates `fsa_plan_year_end`, `fsa_grace_period_end` and `fsa_run_out_date` are entered here, never extracted |
 | POST | `/api/entities/{id}/plans/{plan_id}/confirm` | Needs the plan year and covered people on the Entity |
 | DELETE | `/api/entities/{id}/plans/{plan_id}` | Discard a plan |
 | GET | `/api/entities/{id}/coverage` | Deductible and out-of-pocket progress per covered member under each confirmed plan, derived from the Log |

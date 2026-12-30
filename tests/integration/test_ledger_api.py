@@ -170,3 +170,29 @@ def test_renaming_a_person_follows_their_expenses_and_removing_needs_none(client
     assert in_use.status_code == 409
     assert client.delete(f"{people}/Sam").json() == ["Jordan", "Casey", "Robin Example"]
     assert client.delete(f"{people}/Nobody").status_code == 404
+
+
+def test_owner_sets_the_checkin_schedule_and_members_read_it(client):
+    url = f"/api/entities/{HOUSEHOLD}/checkin-schedule"
+
+    def household():
+        entities = client.get("/api/session").json()["entities"]
+        return next(e for e in entities if e["id"] == str(HOUSEHOLD))
+
+    assert household()["checkin_schedule"] == {
+        "weekday": 5,
+        "hour": 9,
+        "time_zone": "America/New_York",
+    }
+    sunday_evening = {"weekday": 6, "hour": 18, "time_zone": "America/Los_Angeles"}
+    assert client.put(url, json=sunday_evening).json() == sunday_evening
+    bad_zone = client.put(url, json={**sunday_evening, "time_zone": "Mars/Olympus"})
+    assert bad_zone.status_code == 422
+    assert bad_zone.json()["code"] == "invalid_time_zone"
+    assert client.put(url, json={**sunday_evening, "hour": 24}).status_code == 422
+
+    client.act_as(CASEY)
+    assert household()["checkin_schedule"] == sunday_evening
+    assert client.put(url, json={**sunday_evening, "hour": 7}).status_code == 403
+    client.act_as(OUTSIDER)
+    assert client.put(url, json=sunday_evening).status_code == 404
