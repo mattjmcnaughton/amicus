@@ -98,7 +98,13 @@ IDs, the status and `ms`, never arguments or results. Today it offers
 the first answer, and other arguments get `conflict`. Read only refuses writes
 with `read_only`; Ask first stores them open (`status: open`) for a person to
 apply or decline; Apply directly saves them at once. A write's reply includes
-the saved record only with Full access. The shared read catalog joins next.
+the saved record only with Full access.
+
+The read tools are the same catalog Amicus's chat uses (`services/tools`). With
+Summaries only `plan_progress`, `estimate_cost`, `spending_totals` and
+`explain_term` run; `find_claims`, `read_claim`, `find_visits`, `read_visit`,
+`read_plans` and `list_providers` need Full access and are otherwise refused
+with `summaries_only`.
 
 An agent key works only for its User and Entity, and only while the User's email
 is on the sign-in allowlist and the User can still reach the Entity. Only the

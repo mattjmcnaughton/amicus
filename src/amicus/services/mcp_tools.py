@@ -1,10 +1,11 @@
 """The tools outside agents get over MCP, under their Entity's settings.
 
 `read_profile` tells an agent what this Entity lets it do, and `read_change`
-whether a change it asked for was applied. The write tools come from
-`services/agent_writes`, under the Entity's `outside_mode`. The shared read
-catalog (`services/tools`) joins them here once it exists, under
-`outside_access`.
+whether a change it asked for was applied. The read tools are the catalog
+Amicus's chat uses (`services/tools`), under the Entity's `outside_access`:
+with Summaries only its summary tools run, and the rest are refused with
+`summaries_only`. The write tools come from `services/agent_writes`, under the
+Entity's `outside_mode`.
 
 A write's reply carries the saved record only with Full access; with Summaries
 it carries its status and IDs, so a write can't be used to read records.
@@ -16,8 +17,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from amicus import db
 from amicus.mcp import Caller, Tools, ToolSpec
-from amicus.services import agent_writes
+from amicus.services import agent_writes, tools
 from amicus.services.errors import RejectionError
 
 
@@ -75,6 +77,22 @@ def _write(tool: agent_writes.WriteTool):
     return run
 
 
+def _read(tool: tools.ReadTool):
+    async def run(caller: Caller, args: BaseModel) -> Any:
+        if not tools.allowed(tool, caller.entity.outside_access):
+            raise RejectionError(
+                "summaries_only",
+                "This Entity lets outside agents read only totals, plan progress"
+                " and cost estimates. The person can allow Full access in Amicus's"
+                " Settings.",
+            )
+        async with db.async_session() as session:
+            ctx = tools.ReadContext(session, caller.user, caller.entity)
+            return await tools.call(tool, ctx, args.model_dump(exclude_unset=True))
+
+    return run
+
+
 Handler = Callable[[Caller, Any], Awaitable[Any]]
 
 SPECS: list[ToolSpec] = [
@@ -98,6 +116,10 @@ SPECS: list[ToolSpec] = [
         writes=False,
     ),
     *(
+        ToolSpec(name=t.name, description=t.description, input=t.input, writes=False)
+        for t in tools.READ_TOOLS
+    ),
+    *(
         ToolSpec(name=t.name, description=t.description, input=t.input, writes=True)
         for t in agent_writes.WRITE_TOOLS
     ),
@@ -105,6 +127,7 @@ SPECS: list[ToolSpec] = [
 HANDLERS: dict[str, Handler] = {
     "read_profile": read_profile,
     "read_change": read_change,
+    **{t.name: _read(t) for t in tools.READ_TOOLS},
     **{t.name: _write(t) for t in agent_writes.WRITE_TOOLS},
 }
 INPUTS = {spec.name: spec.input for spec in SPECS}

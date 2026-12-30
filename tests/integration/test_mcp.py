@@ -243,3 +243,32 @@ def test_apply_directly_saves_at_once_and_read_only_refuses(client, monkeypatch)
     )
     assert refused.startswith("read_only:")
     assert client.get(WRITES).json() == []
+
+
+# --- Reads --------------------------------------------------------------------
+
+
+def read(client, key: str, tool: str, **arguments):
+    reply = mcp(
+        client, key, "tools/call", {"name": tool, "arguments": arguments}
+    ).json()["result"]
+    if reply.get("isError"):
+        return reply["content"][0]["text"]
+    return reply["structuredContent"]
+
+
+def test_summaries_reads_figures_only_and_full_access_reads_records(
+    client, monkeypatch
+):
+    allow(monkeypatch)
+    key = new_key(client)
+    totals = read(client, key, "spending_totals")
+    assert isinstance(totals, dict)
+    refused = read(client, key, "read_claim", id=DENTAL)
+    assert refused.startswith("summaries_only:")
+    assert read(client, key, "find_claims").startswith("summaries_only:")
+
+    client.put(SETTINGS, json={"outside_access": "full", "outside_mode": "ask_first"})
+    claim = read(client, key, "read_claim", id=DENTAL)["claim"]
+    assert (claim["kind"], claim["id"]) == ("claim", DENTAL)
+    assert "Lakeview Pediatric Dental" in claim["label"]
