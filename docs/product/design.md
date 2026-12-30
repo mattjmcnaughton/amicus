@@ -115,6 +115,11 @@ draws lighter than its number), 700 for a screen title, 800 for an initial and
 900 for the wordmark, which is lowercase. Nothing is set in capitals; labels are
 sentence case.
 
+The landing page is read, not used, so its text is set heavier, larger and
+darker than the app's: the headline at 900 and up to 72 px with its second
+sentence in berry, section titles at 800 and 40 px, card titles at 700 and
+22 px, and sentences in ink at 16 px or more. Muted is kept for its small print.
+
 ### Space, radius, elevation and motion
 
 - **Rhythm.** A 4-point grid: 16 between cards and inside one, 8 between related

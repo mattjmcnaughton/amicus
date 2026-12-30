@@ -9,11 +9,19 @@ import {
   Segmented,
   buttonClass,
   inputClass,
-  sectionLabel,
 } from "../../kit";
 import { ApiError, requestAccess } from "../api";
 
 // The signed-out landing page. Every name, figure and screenshot on it is invented.
+
+// The text carries this page, so it is set heavier, larger and darker than in the
+// app: the headline at the heaviest weight, titles extra bold, and sentences in
+// ink, with muted kept for the small print.
+const headline =
+  "text-[2.75rem] font-black leading-[1.02] tracking-tight lg:text-[4rem] xl:text-[4.5rem]";
+const lead = "max-w-xl text-lg font-medium text-ink md:text-xl";
+const cardTitle = "text-xl font-bold text-ink";
+const cardBody = "text-base text-ink";
 
 const GITHUB = "https://github.com/mattjmcnaughton/amicus";
 const SIGN_IN = "/api/auth/login";
@@ -176,7 +184,7 @@ function RequestForm({ autoFocus }: { autoFocus?: boolean }) {
 /** For now Amicus is something you run yourself. */
 function SelfHost() {
   return (
-    <p className="text-xs text-muted">
+    <p className="text-sm text-muted">
       For now, Amicus is meant to be self-hosted: it's open source, and you can run your own copy
       from{" "}
       <a className="font-semibold text-pine-strong underline" href={GITHUB}>
@@ -270,7 +278,7 @@ function Tour() {
           loading="lazy"
           className="block h-auto w-full"
         />
-        <figcaption className="border-t border-line px-4 py-3 text-sm text-muted">
+        <figcaption className="border-t border-line px-5 py-3.5 text-base font-medium text-ink">
           {screen.caption}
         </figcaption>
       </figure>
@@ -280,8 +288,11 @@ function Tour() {
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="space-y-5">
-      <h2 id={id} className="text-xl font-semibold tracking-tight md:text-3xl">
+    <section aria-labelledby={id} className="space-y-6">
+      <h2
+        id={id}
+        className="text-title font-extrabold tracking-tight md:text-[2.5rem] md:leading-[1.1]"
+      >
         {title}
       </h2>
       {children}
@@ -304,7 +315,7 @@ export function Landing({
         </a>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-20 px-5 pt-12 pb-20 md:space-y-28 md:px-8 md:pt-20">
+      <main className="mx-auto max-w-6xl space-y-20 px-5 pt-10 pb-20 md:space-y-28 md:px-8 md:pt-12">
         <section className="grid items-center gap-10 md:grid-cols-[1.1fr_1fr] md:gap-14">
           <div className="space-y-6">
             <Pill tone={refused ? "honey" : "pine"}>
@@ -312,20 +323,20 @@ export function Landing({
             </Pill>
             {refused ? (
               <>
-                <h1 className="text-[2.5rem] font-bold leading-[1.05] tracking-tight md:text-[3.5rem]">
+                <h1 className={`${headline} [text-wrap:balance]`}>
                   That email isn't on the list yet.
                 </h1>
-                <p className="max-w-xl text-lg text-muted">
-                  Leave it here and you'll hear back if a spot opens.
-                </p>
+                <p className={lead}>Leave it here and you'll hear back if a spot opens.</p>
               </>
             ) : (
               <>
-                <h1 className="text-[2.5rem] font-bold leading-[1.05] tracking-tight md:text-[3.5rem]">
+                <h1 className={headline}>
                   <span className="block [text-wrap:balance]">Money back in your pocket.</span>
-                  <span className="block [text-wrap:balance]">Time back on your calendar.</span>
+                  <span className="block text-pine-strong [text-wrap:balance]">
+                    Time back on your calendar.
+                  </span>
                 </h1>
-                <p className="max-w-xl text-lg text-muted">
+                <p className={lead}>
                   Amicus reads your family's bills and EOBs, proposes each expense, and follows each
                   claim until the plan pays and your HSA or FSA pays you back. You confirm
                   everything.
@@ -335,7 +346,7 @@ export function Landing({
             <div className="max-w-xl space-y-3">
               <RequestForm autoFocus={refused} />
               <SelfHost />
-              <p className="text-xs text-muted">
+              <p className="text-sm text-muted">
                 {refused ? "Signed in with the wrong email? " : "Already in? "}
                 <a className="font-semibold text-pine-strong underline" href={SIGN_IN}>
                   {refused ? "Use another email" : "Sign in"}
@@ -349,15 +360,15 @@ export function Landing({
         <Section id="ld-how" title="How it works">
           <ol className="grid gap-4 md:grid-cols-3">
             {steps.map(([icon, title, body], n) => (
-              <li key={title} className="space-y-3 rounded-3xl bg-card p-5 shadow-soft">
-                <span className="flex items-center gap-2 text-pine-strong">
-                  <span className="grid size-9 place-items-center rounded-full bg-pine-soft">
+              <li key={title} className="space-y-3 rounded-3xl bg-card p-6 shadow-soft">
+                <span className="flex items-center gap-3">
+                  <span className="grid size-10 place-items-center rounded-full bg-pine text-on-pine">
                     <Icon name={icon} className="size-5" />
                   </span>
-                  <span className="text-xs font-semibold text-muted">Step {n + 1}</span>
+                  <span className="text-sm font-bold text-pine-strong">Step {n + 1}</span>
                 </span>
-                <h3 className={sectionLabel}>{title}</h3>
-                <p className="text-sm text-muted">{body}</p>
+                <h3 className={cardTitle}>{title}</h3>
+                <p className={cardBody}>{body}</p>
               </li>
             ))}
           </ol>
@@ -366,20 +377,20 @@ export function Landing({
         <Tour />
 
         <Section id="ld-privacy" title="Private by design">
-          <p className="max-w-2xl text-muted">
+          <p className="max-w-2xl text-lg font-medium text-ink">
             Health and money are the two things people least want to hand over. Amicus is built so
             you don't have to: it runs on your server, on your key, and keeps nothing about you that
             you didn't put there.
           </p>
           <ul className="grid gap-4 sm:grid-cols-2">
             {privacy.map(([title, body]) => (
-              <li key={title} className="flex gap-3 rounded-3xl bg-card p-5 shadow-soft">
-                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-pine-soft text-pine-strong">
+              <li key={title} className="flex gap-4 rounded-3xl bg-card p-6 shadow-soft">
+                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-pine text-on-pine">
                   <Icon name="check" />
                 </span>
-                <div className="space-y-1">
-                  <h3 className={sectionLabel}>{title}</h3>
-                  <p className="text-sm text-muted">{body}</p>
+                <div className="space-y-1.5">
+                  <h3 className={cardTitle}>{title}</h3>
+                  <p className={cardBody}>{body}</p>
                 </div>
               </li>
             ))}
@@ -389,14 +400,14 @@ export function Landing({
         <Section id="ld-soon" title="Coming soon">
           <ul className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
             {soon.map(([title, body]) => (
-              <li key={title} className="space-y-1 border-t border-line pt-4">
+              <li key={title} className="space-y-1.5 border-t border-line-strong pt-4">
                 <div className="flex items-center gap-2">
-                  <h3 className={sectionLabel}>{title}</h3>
+                  <h3 className={cardTitle}>{title}</h3>
                   <Pill tone="stone" dashed>
                     Soon
                   </Pill>
                 </div>
-                <p className="text-sm text-muted">{body}</p>
+                <p className={cardBody}>{body}</p>
               </li>
             ))}
           </ul>
@@ -404,14 +415,16 @@ export function Landing({
       </main>
 
       <section aria-labelledby="ld-end" className="border-t border-line bg-pine-soft px-5 py-16">
-        <div className="mx-auto max-w-xl space-y-4 text-center">
+        <div className="mx-auto max-w-xl space-y-5 text-center">
           <h2
             id="ld-end"
-            className="text-title font-bold tracking-tight md:text-[2.5rem] md:leading-[1.1]"
+            className="text-[2rem] font-black leading-[1.1] tracking-tight [text-wrap:balance] md:text-[3rem]"
           >
             Know what you owe, and what you're owed.
           </h2>
-          <p className="text-muted">Amicus is in a private beta. Leave your email to join.</p>
+          <p className="text-lg font-medium text-ink">
+            Amicus is in a private beta. Leave your email to join.
+          </p>
           <div className="space-y-3 text-left">
             <RequestForm />
             <SelfHost />
@@ -419,7 +432,7 @@ export function Landing({
         </div>
       </section>
 
-      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-xs text-muted md:px-8">
+      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted md:px-8">
         <Logo wordmark={false} />
         <span>
           Open source on{" "}
