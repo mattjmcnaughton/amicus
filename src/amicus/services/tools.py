@@ -862,7 +862,13 @@ async def find_visits(ctx: ReadContext, args: FindVisitsArgs) -> dict[str, Any]:
         ):
             continue
         found.append(record)
-    return {"matched": len(found), "visits": found[: args.limit]}
+    out: dict[str, Any] = {"matched": len(found), "visits": found[: args.limit]}
+    if args.status in ("no_eob_yet", "waiting_for_eobs") and not args.missing_eob:
+        out["note"] = (
+            "This status alone leaves out visits missing an EOB under the other "
+            "status. For every visit still missing an EOB, search with missing_eob."
+        )
+    return out
 
 
 async def read_visit(ctx: ReadContext, args: IdArgs) -> dict[str, Any]:

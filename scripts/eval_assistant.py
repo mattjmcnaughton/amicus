@@ -264,13 +264,14 @@ CASES = [
         [
             has("Harborline"),
             (
-                "cites only visits still missing an EOB",
-                lambda r: all(
-                    "Harborline" in c["label"] or "Sunrise" in c["label"]
+                "cites Harborline's visit",
+                lambda r: any(
+                    c["kind"] == "visit" and "Harborline" in c["label"]
                     for c in r["citations"]
-                    if c["kind"] == "visit"
                 ),
             ),
+            # Upcoming, so not waiting on an EOB yet.
+            lacks("Sunrise"),
         ],
     ),
     Case(
