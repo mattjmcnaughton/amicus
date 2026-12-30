@@ -25,3 +25,26 @@ it("adds a patient on Enter and clears the box for the next name", async () => {
   fireEvent.submit(box);
   expect(addPerson).toHaveBeenCalledTimes(1);
 });
+
+it("saves a rename on Enter and closes the row", async () => {
+  const renamePerson = vi.fn(async () => {});
+  render(
+    <People
+      people={["Me", "Casey"]}
+      actions={{ renamePerson } as unknown as ComponentProps<typeof People>["actions"]}
+    />,
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
+  const box = screen.getByLabelText("Name") as HTMLInputElement;
+  expect(box.value).toBe("Me");
+
+  // Another patient's name is refused, and the row stays open to correct it.
+  fireEvent.change(box, { target: { value: "casey" } });
+  fireEvent.submit(box);
+  expect(renamePerson).not.toHaveBeenCalled();
+
+  fireEvent.change(box, { target: { value: " Jordan " } });
+  fireEvent.submit(box);
+  await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+  expect(renamePerson.mock.calls).toEqual([["Me", "Jordan"]]);
+});
