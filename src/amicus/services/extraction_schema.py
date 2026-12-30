@@ -15,6 +15,23 @@ from amicus.dtos import Category, DocumentType
 Tier = Literal["in", "out", "preferred"]
 
 
+def _lenient_date(value: Any) -> Any:
+    """An ISO date, or a US one as an SBC prints it ("01/01/2026"); anything
+    else is unknown, which is better than refusing the whole reading."""
+    if value is None or isinstance(value, dt.date):
+        return value
+    text = str(value).strip()
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return dt.datetime.strptime(text, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+LenientDate = Annotated[dt.date | None, BeforeValidator(_lenient_date)]
+
+
 class Evidence(BaseModel):
     page: int | None = Field(default=None, description="1-based page number")
     quote: str = Field(default="", max_length=500, description="Exact text quoted")
@@ -148,8 +165,8 @@ class ExtractedPlan(BaseModel):
     plan_type: Literal["hmo", "ppo", "epo", "pos", "other"] | None = None
     hdhp: bool | None = None
     coverage_tier: Literal["self_only", "self_plus_one", "family"] | None = None
-    coverage_period_start: dt.date | None = None
-    coverage_period_end: dt.date | None = None
+    coverage_period_start: LenientDate = None
+    coverage_period_end: LenientDate = None
     covered_members: list[str] = Field(default_factory=list, description="First names")
     group_number: str | None = None
     oon_basis: (

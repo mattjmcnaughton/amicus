@@ -14,6 +14,10 @@ than that goes alone), at most PARALLEL_CHUNKS at a time. The chunks' expenses
 are joined, one per claim number, and an evidence page outside the pages a
 chunk was given is dropped rather than trusted. pdf_pages.MAX_PAGES bounds the
 number of chunks.
+
+An SBC is read one page per chunk instead: it is short, but the reply (every
+cost-sharing row and limit, each with its evidence) is long, and replying is
+what takes the time. Rows a page break splits are joined by their key.
 """
 
 import asyncio
@@ -29,7 +33,12 @@ from pydantic import BaseModel, SecretStr, ValidationError
 from amicus.config import settings
 from amicus.services import pdf_pages, storage, stub_model
 from amicus.services.errors import RejectionError
-from amicus.services.extraction_schema import Evidence, ExtractedExpense, Extraction
+from amicus.services.extraction_schema import (
+    Evidence,
+    ExtractedExpense,
+    ExtractedPlan,
+    Extraction,
+)
 
 log = structlog.get_logger()
 STUB = "stub"
@@ -42,6 +51,10 @@ transport: httpx.AsyncBaseTransport | None = None
 CHUNK_PAGES = 10
 CHUNK_CHARS = 30_000
 PARALLEL_CHUNKS = 8
+# Every SBC carries this title (45 CFR 147.200). Measured on gpt-6-luna with the
+# synthetic 2-page SBC: one call took 48-57 s (9-10k reply tokens), and one
+# unusable reply doubled it.
+SBC_TITLE = "summary of benefits and coverage"
 
 EXTRACT_PROMPT = """You read one health document (a bill, receipt, explanation of
 benefits, summary of benefits and coverage, or evidence of coverage) and return
@@ -65,7 +78,9 @@ covered care. The document may be a screenshot of an insurer's member portal or
 a phone photo; read it the same way. When an EOB or itemized bill lists
 services, add one entry per row to that claim's `service_lines`, in order, with
 its code (CPT, HCPCS or revenue code), description, date, units and that row's
-amounts; leave service lines empty when no rows are listed. Put the plan's claim
+amounts; leave service lines empty when no rows are listed. In a plan's `accumulators`,
+`cost_shares` and `deadlines`, give each row one evidence entry, keyed "row",
+quoting that row once. Put the plan's claim
 number from an EOB in that entry's `claim.claim_number`. The summary explains in
 plain language, using those terms, what the document says and what, if
 anything, the patient owes. You only propose; a
@@ -165,11 +180,12 @@ def _image_part(data: bytes) -> dict:
 
 def chunks(texts: list[str]) -> list[list[int]]:
     """The document's 1-based pages, in order, in chunks read one call each."""
+    per_chunk = 1 if texts and SBC_TITLE in texts[0].casefold() else CHUNK_PAGES
     out: list[list[int]] = [[]]
     size = 0
     for page, text in enumerate(texts, 1):
         chars = len(text) if pdf_pages.has_text(text) else 0
-        if out[-1] and (len(out[-1]) >= CHUNK_PAGES or size + chars > CHUNK_CHARS):
+        if out[-1] and (len(out[-1]) >= per_chunk or size + chars > CHUNK_CHARS):
             out.append([])
             size = 0
         out[-1].append(page)
@@ -280,6 +296,29 @@ def _claim_number(found: ExtractedExpense) -> str | None:
     return number.strip().upper() if number and number.strip() else None
 
 
+def _join_plan(plan: ExtractedPlan) -> ExtractedPlan:
+    """One row per key: a row two chunks report (a page break splits it, or a
+    later page repeats it) is joined, the earlier page's values first."""
+
+    def joined[M: BaseModel](rows: list[M], key) -> list[M]:
+        out: dict[Any, M] = {}
+        for row in rows:
+            k = key(row)
+            out[k] = _combine(out[k], row) if k in out else row
+        return list(out.values())
+
+    return plan.model_copy(
+        update={
+            "covered_members": list(dict.fromkeys(plan.covered_members)),
+            "accumulators": joined(
+                plan.accumulators, lambda a: (a.tier, a.kind, a.scope)
+            ),
+            "cost_shares": joined(plan.cost_shares, lambda c: (c.tier, c.category)),
+            "deadlines": joined(plan.deadlines, lambda d: d.kind),
+        }
+    )
+
+
 def merge(readings: list[Extraction]) -> Extraction:
     """One document's chunk readings as one: an expense per claim number."""
     main = next((r for r in readings if r.document_type != "other"), readings[0])
@@ -302,7 +341,7 @@ def merge(readings: list[Extraction]) -> Extraction:
         document_type=main.document_type,
         summary=main.summary,
         expenses=expenses,
-        plan=plan,
+        plan=_join_plan(plan) if plan is not None else None,
     )
 
 

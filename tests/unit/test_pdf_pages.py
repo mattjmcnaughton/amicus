@@ -20,3 +20,49 @@ def test_chunks_hold_at_most_ten_pages_or_the_character_budget():
     assert llm.chunks([big] * 5) == [[1, 2], [3, 4], [5]]
     # A page over the budget goes alone; pages without text count as pages only.
     assert llm.chunks(["x" * (llm.CHUNK_CHARS + 1), "", short]) == [[1], [2, 3]]
+
+
+def test_an_sbc_is_read_a_page_per_chunk_and_split_rows_are_joined():
+    from amicus.services.extraction_schema import Extraction
+
+    title = "Summary of Benefits and Coverage: What this Plan Covers & What You Pay"
+    assert llm.chunks([title, "Page two", "Page three"]) == [[1], [2], [3]]
+
+    def reading(page: int, plan: dict) -> Extraction:
+        return Extraction.model_validate(
+            {"document_type": "sbc", "summary": f"p{page}", "plan": plan}
+        )
+
+    row = {"tier": "in", "category": "specialist"}
+    merged = llm.merge(
+        [
+            reading(
+                1,
+                {
+                    "payer": "Example Mutual Health",
+                    "covered_members": ["Robin"],
+                    "coverage_period_start": "01/01/2026",  # as the SBC prints it
+                    "cost_shares": [{**row, "copayment": 5000}],
+                },
+            ),
+            # Page two repeats the person and finishes the row a page break split.
+            reading(
+                2,
+                {
+                    "covered_members": ["Robin", "Casey"],
+                    "coverage_period_end": "late 2026",  # unreadable: unknown
+                    "cost_shares": [
+                        {**row, "copayment": 9999, "deductible_applies": False}
+                    ],
+                },
+            ),
+        ]
+    )
+    plan = merged.plan
+    assert plan is not None
+    assert plan.payer == "Example Mutual Health"
+    assert plan.covered_members == ["Robin", "Casey"]
+    assert str(plan.coverage_period_start) == "2026-01-01"
+    assert plan.coverage_period_end is None
+    (share,) = plan.cost_shares
+    assert (share.copayment, share.deductible_applies) == (5000, False)
