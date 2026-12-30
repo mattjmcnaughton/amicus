@@ -188,6 +188,31 @@ export const screenTitle = "text-title font-semibold tracking-tight md:text-3xl"
 /** A section's label: semibold, sentence case, never capitals. */
 export const sectionLabel = "text-label font-semibold text-ink";
 
+/** A titled part of a screen: its label, a line about it, one action, then its content. */
+export function Section({
+  title,
+  note,
+  action,
+  children,
+}: { title: string; note?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h2 className={sectionLabel}>{title}</h2>
+          {note && <p className="max-w-prose text-sm text-muted">{note}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A list set on the ground as ruled rows, and one of its rows. */
+export const rowsClass = "divide-y divide-line border-y border-line";
+export const rowClass = "flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 py-2";
+
 // [fill, text]
 const PILLS = {
   pine: ["bg-pine-soft", "text-pine-strong"],

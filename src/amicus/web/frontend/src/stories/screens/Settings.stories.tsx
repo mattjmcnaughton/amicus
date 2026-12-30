@@ -4,7 +4,7 @@ import { localActions } from "../../features/actions";
 import type { AgentSettings } from "../../features/api";
 import { OutsideAgents } from "../../features/settings/OutsideAgents";
 import { Settings } from "../../features/settings/Settings";
-import { Frame } from "../../ui";
+import { Kit } from "../../kit";
 import { agentKeys, agentWrites, entities, members, people } from "../mocks/fixtures";
 
 function Stateful(args: Omit<ComponentProps<typeof Settings>, "actions">) {
@@ -25,11 +25,9 @@ const meta = {
   component: Stateful,
   decorators: [
     (Story) => (
-      <Frame>
-        <main>
-          <Story />
-        </main>
-      </Frame>
+      <Kit className="min-h-dvh">
+        <Story />
+      </Kit>
     ),
   ],
   args: { entity: entities[0], members, people, me: members[0].email },

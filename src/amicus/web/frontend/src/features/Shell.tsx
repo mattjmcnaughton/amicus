@@ -316,9 +316,9 @@ export function Shell({
         />
       )}
     >
-      <Legacy>
-        {/* Keep both mounted so the Log's state survives a visit to Settings. */}
-        <div hidden={screen === "settings"}>
+      {/* Keep both mounted so the Log's state survives a visit to Settings. */}
+      <div hidden={screen === "settings"}>
+        <Legacy>
           <Log
             expenses={expenses}
             people={people}
@@ -326,19 +326,19 @@ export function Shell({
             coverage={coverage}
             onAddFromDocument={() => setScreen("chat")}
           />
-        </div>
-        <div hidden={screen !== "settings"}>
-          <Settings
-            entity={entity}
-            members={members}
-            people={people}
-            actions={actions}
-            me={members[0]?.email ?? ""}
-            plans={plans}
-            modelKey={{ hint: "a1f9", model: "openai/gpt-6-luna", provider: "OpenRouter" }}
-          />
-        </div>
-      </Legacy>
+        </Legacy>
+      </div>
+      <div hidden={screen !== "settings"}>
+        <Settings
+          entity={entity}
+          members={members}
+          people={people}
+          actions={actions}
+          me={members[0]?.email ?? ""}
+          plans={plans}
+          modelKey={{ hint: "a1f9", model: "openai/gpt-6-luna", provider: "OpenRouter" }}
+        />
+      </div>
     </AppShell>
   );
 }

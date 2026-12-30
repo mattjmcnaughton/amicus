@@ -160,57 +160,61 @@ export function LiveApp() {
         />
       )}
     >
-      <Legacy>
-        {agentWaiting > 0 && screen !== "settings" && (
-          <p className="next-step">
-            <button type="button" className="linkish" onClick={() => setScreen("settings")}>
-              {agentWaiting === 1
-                ? "1 change from an agent waits for you in Settings"
-                : `${agentWaiting} changes from agents wait for you in Settings`}
-            </button>
-          </p>
-        )}
-        {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
-        {screen !== "settings" && expenses.data && (
-          <Log
-            expenses={expenses.data}
-            people={entity.people}
-            actions={actions}
-            coverage={coverage.data}
-            onAddFromDocument={() => setScreen("chat")}
-          />
-        )}
-        {screen === "settings" && members.data && (
-          <Settings
-            entity={entity.name}
-            members={members.data}
-            people={entity.people}
-            actions={actions}
-            me={session.data.email}
-            onSignOut={
-              signedIn
-                ? async () => {
-                    await signOut();
-                    window.location.assign("/");
-                  }
-                : undefined
-            }
-            modelKey={modelKey.data}
-            onSaveKey={(key) => keyChanged(saveModelKey(key))}
-            onRemoveKey={() => keyChanged(removeModelKey())}
-            plans={plans.data}
-            planActions={planActions}
-            agents={
-              <LiveOutsideAgents
-                entityId={id}
-                isOwner={members.data.some(
-                  (m) => m.role === "owner" && m.email === session.data.email,
-                )}
-              />
-            }
-          />
-        )}
-      </Legacy>
+      {screen !== "settings" && (
+        <Legacy>
+          {agentWaiting > 0 && (
+            <p className="next-step">
+              <button type="button" className="linkish" onClick={() => setScreen("settings")}>
+                {agentWaiting === 1
+                  ? "1 change from an agent waits for you in Settings"
+                  : `${agentWaiting} changes from agents wait for you in Settings`}
+              </button>
+            </p>
+          )}
+          {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
+          {expenses.data && (
+            <Log
+              expenses={expenses.data}
+              people={entity.people}
+              actions={actions}
+              coverage={coverage.data}
+              onAddFromDocument={() => setScreen("chat")}
+            />
+          )}
+        </Legacy>
+      )}
+      {screen === "settings" && members.data && (
+        <Settings
+          entity={entity.name}
+          members={members.data}
+          people={entity.people}
+          actions={actions}
+          me={session.data.email}
+          onSignOut={
+            signedIn
+              ? async () => {
+                  await signOut();
+                  window.location.assign("/");
+                }
+              : undefined
+          }
+          modelKey={modelKey.data}
+          onSaveKey={(key) => keyChanged(saveModelKey(key))}
+          onRemoveKey={() => keyChanged(removeModelKey())}
+          plans={plans.data}
+          planActions={planActions}
+          agents={
+            <LiveOutsideAgents
+              entityId={id}
+              isOwner={members.data.some(
+                (m) => m.role === "owner" && m.email === session.data.email,
+              )}
+            />
+          }
+          // More sections, one per feature, each a kit Section.
+          extra={null}
+        />
+      )}
     </AppShell>
   );
 }
