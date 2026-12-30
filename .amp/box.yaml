@@ -19,6 +19,5 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
     # Migrations run before each start, as in the orb.
     command: >-
-      sh -c 'export UPLOAD_DIR="$AMP_DEPLOYMENT_DATA_DIRECTORY/uploads" &&
-      python3 -m alembic upgrade head &&
+      sh -c 'python3 -m alembic upgrade head &&
       exec python3 -m uvicorn amicus.app:app --host 0.0.0.0 --port "$PORT" --no-access-log'
