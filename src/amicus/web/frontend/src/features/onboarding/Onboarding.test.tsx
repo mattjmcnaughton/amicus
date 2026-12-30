@@ -30,7 +30,7 @@ const heading = () => document.getElementById("setup-step")?.textContent;
 
 describe("resumeAt", () => {
   it("passes over done and skipped steps, and returns to skipped ones when nothing else is left", () => {
-    expect(resumeAt({ ...none, plan: true }, ["people"])).toBe("providers");
+    expect(resumeAt({ ...none, model_key: true }, ["people"])).toBe("plan");
     expect(resumeAt({ ...none, plan: true, providers: true }, ["people", "model_key"])).toBe(
       "people",
     );
@@ -38,17 +38,38 @@ describe("resumeAt", () => {
 });
 
 describe("Onboarding", () => {
-  it("records a skip and moves on to the next step", () => {
+  it("asks for the key before the coverage it is needed to read, and moves on after a skip", () => {
     const p = props({ status: { ...none, people: true } });
     render(<Onboarding {...p} />);
-    expect(heading()).toBe("2. Upload your plan coverage");
+    expect(heading()).toBe("2. Add your OpenRouter key");
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-    expect(p.onSkip).toHaveBeenCalledWith("plan");
-    expect(heading()).toBe("3. Add your care providers");
+    expect(p.onSkip).toHaveBeenCalledWith("model_key");
+    expect(heading()).toBe("3. Upload your plan coverage");
+  });
+
+  it("keeps showing a read under way, after a reload or a visit to another step", async () => {
+    let finish = (_: boolean) => {};
+    const sbcReading = new Promise<boolean>((r) => {
+      finish = r;
+    });
+    render(
+      <Onboarding {...props({ status: { ...none, people: true, model_key: true }, sbcReading })} />,
+    );
+    expect(heading()).toBe("3. Upload your plan coverage");
+    expect(await screen.findByRole("button", { name: "Reading your SBC…" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Step 4/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Step 3/ }));
+    expect(await screen.findByRole("button", { name: "Reading your SBC…" })).toBeDisabled();
+    finish(true);
+    expect(await screen.findByRole("button", { name: "Upload your SBC" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says so when an upload brings no plan", async () => {
-    const p = props({ status: { ...none, people: true }, onUploadSbc: vi.fn(async () => false) });
+    const p = props({
+      status: { ...none, people: true, model_key: true },
+      onUploadSbc: vi.fn(async () => false),
+    });
     const { container } = render(<Onboarding {...p} />);
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');
     fireEvent.change(input as HTMLInputElement, {
@@ -64,17 +85,18 @@ describe("Onboarding", () => {
       <Onboarding
         {...props({
           status: { ...none, people: true },
+          skipped: ["model_key"],
           modelKey: { hint: null, model: "openai/gpt-6-luna", provider: "OpenRouter" },
         })}
       />,
     );
     expect(screen.getByRole("button", { name: "Upload your SBC" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Add your key first" }));
-    expect(heading()).toBe("4. Add your OpenRouter key");
+    expect(heading()).toBe("2. Add your OpenRouter key");
   });
 
   it("adds a provider with its kind", async () => {
-    const p = props({ status: { ...none, plan: true, people: true } });
+    const p = props({ status: { ...none, plan: true, people: true, model_key: true } });
     render(<Onboarding {...p} />);
     fireEvent.change(screen.getByLabelText("Provider name"), {
       target: { value: " Cedar Hollow Pharmacy " },

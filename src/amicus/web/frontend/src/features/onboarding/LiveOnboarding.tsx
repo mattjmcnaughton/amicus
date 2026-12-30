@@ -6,13 +6,14 @@ import {
   apiActions,
   apiChatActions,
   apiPlanActions,
+  getConversation,
   getModelKey,
   getOnboarding,
   getPlans,
   removeModelKey,
   saveModelKey,
 } from "../api";
-import type { ModelKey } from "../chat/types";
+import { type Conversation, type ModelKey, proposalsOf } from "../chat/types";
 import { Onboarding, SetupPrompt, type StepId } from "./Onboarding";
 
 // Skipped steps are a per-browser nicety, so they live in localStorage, not the server.
@@ -24,6 +25,56 @@ const readSkipped = (entityId: string): StepId[] => {
     return [];
   }
 };
+
+/**
+ * An SBC read runs for up to a minute in one request, and the server shows
+ * nothing of it until the reply is saved. So the browser remembers which
+ * conversation is reading, and after a reload watches it for the reply.
+ */
+const readingKey = (entityId: string) => `amicus.setup.sbc.${entityId}`;
+const reads = new Map<string, Promise<boolean>>();
+const READ_TIMEOUT_MS = 5 * 60_000;
+
+/** Whether the conversation's reply proposed a plan; undefined while there is no reply yet. */
+const readPlan = (c: Conversation) =>
+  c.messages.some((m) => m.role === "assistant")
+    ? c.messages.some((m) => proposalsOf(m).some((p) => p.kind === "plan"))
+    : undefined;
+
+function track(entityId: string, read: Promise<boolean>) {
+  const tracked = read.finally(() => {
+    reads.delete(entityId);
+    localStorage.removeItem(readingKey(entityId));
+  });
+  reads.set(entityId, tracked);
+  return tracked;
+}
+
+/** The read under way for this Entity, picking one up from before a reload. */
+function readUnderWay(entityId: string, changed: () => Promise<unknown>) {
+  const underWay = reads.get(entityId);
+  if (underWay) return underWay;
+  let saved: { conversation: string; at: number } | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(readingKey(entityId)) ?? "null");
+  } catch {}
+  if (!saved?.conversation) return undefined;
+  const { conversation, at } = saved;
+  return track(
+    entityId,
+    (async () => {
+      while (Date.now() - at < READ_TIMEOUT_MS) {
+        const found = readPlan(await getConversation(entityId, conversation));
+        if (found !== undefined) {
+          await changed();
+          return found;
+        }
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+      throw new Error("Reading your SBC didn't finish. Upload it again.");
+    })(),
+  );
+}
 
 /** The stub model needs no key, so a development build counts that step as done. */
 const effective = (status: OnboardingStatus, key?: ModelKey): OnboardingStatus => ({
@@ -79,6 +130,7 @@ export function LiveOnboarding({
     );
 
   const chat = apiChatActions(entityId, changed);
+  const sbcReading = readUnderWay(entityId, changed);
   const keyChanged = async (write: Promise<unknown>) => {
     await write;
     await queryClient.invalidateQueries({ queryKey: ["model-key"] });
@@ -96,15 +148,24 @@ export function LiveOnboarding({
       onClose={onClose}
       plans={plans.data}
       planActions={apiPlanActions(entityId, changed)}
-      onUploadSbc={async (file) => {
-        // The SBC is read in its own conversation, as if attached in Chat.
-        const before = plans.data.length;
-        const conversation = await chat.newConversation();
-        await chat.send(conversation, "This is my plan's Summary of Benefits and Coverage.", [
-          file,
-        ]);
-        return (await getPlans(entityId)).length > before;
-      }}
+      sbcReading={sbcReading}
+      onUploadSbc={(file) =>
+        track(
+          entityId,
+          (async () => {
+            // The SBC is read in its own conversation, as if attached in Chat.
+            const conversation = await chat.newConversation();
+            localStorage.setItem(
+              readingKey(entityId),
+              JSON.stringify({ conversation, at: Date.now() }),
+            );
+            await chat.send(conversation, "This is my plan's Summary of Benefits and Coverage.", [
+              file,
+            ]);
+            return readPlan(await getConversation(entityId, conversation)) ?? false;
+          })(),
+        )
+      }
       people={people}
       actions={actions}
       providers={providers.data}

@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -24,13 +24,14 @@ export type StepId = keyof OnboardingStatus;
 
 /**
  * The steps in the order onboarding asks them: [id, title, short title]. The
- * family comes first so the plan review can tick who the plan covers.
+ * family comes first so the plan review can tick who the plan covers, and the
+ * key before the coverage because reading the SBC needs it.
  */
 export const STEPS: [StepId, string, string][] = [
   ["people", "Add your family", "Family"],
+  ["model_key", "Add your OpenRouter key", "Assistant"],
   ["plan", "Upload your plan coverage", "Coverage"],
   ["providers", "Add your care providers", "Providers"],
-  ["model_key", "Add your OpenRouter key", "Assistant"],
 ];
 
 export const doneCount = (status: OnboardingStatus) => STEPS.filter(([id]) => status[id]).length;
@@ -50,6 +51,8 @@ export interface OnboardingProps {
   planActions: PlanActions;
   /** Reads an SBC in Chat; resolves false when no plan came of it. */
   onUploadSbc: (file: File) => Promise<boolean>;
+  /** An SBC read already under way, started before a reload or a visit to another step. */
+  sbcReading?: Promise<boolean>;
   people: string[];
   actions: Actions;
   providers: Provider[];
@@ -61,8 +64,8 @@ export interface OnboardingProps {
 }
 
 /**
- * Getting set up, one step at a time: the plan's coverage from its SBC, the
- * family, care providers and the OpenRouter key. Any step can be skipped and
+ * Getting set up, one step at a time: the family, the OpenRouter key, the
+ * plan's coverage from its SBC and care providers. Any step can be skipped and
  * picked up later; the Log asks until all four are done.
  */
 export function Onboarding(props: OnboardingProps) {
@@ -83,8 +86,8 @@ export function Onboarding(props: OnboardingProps) {
           </Button>
         </div>
         <p className="max-w-prose text-muted">
-          Four steps, so Amicus knows your family, your coverage, where you get care and which model
-          reads your documents. Skip any of them and come back later.
+          Four steps, so Amicus knows your family, which model reads your documents, your coverage
+          and where you get care. Skip any of them and come back later.
         </p>
       </header>
 
@@ -184,28 +187,38 @@ function PlanStep({
   plans,
   planActions,
   onUploadSbc,
+  sbcReading,
   people,
   modelKey,
   onKeyStep,
 }: OnboardingProps & { onKeyStep: () => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const reading = useRef<Promise<boolean>>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const keyMissing = !!modelKey && modelKey.model !== "stub" && !modelKey.hint;
-  const upload = async (file: File) => {
+  // Reading an SBC takes up to a minute, so "Reading…" follows the read, not this component.
+  const follow = async (read: Promise<boolean>) => {
+    if (reading.current === read) return;
+    reading.current = read;
     setBusy(true);
     setError("");
     try {
-      if (!(await onUploadSbc(file)))
+      if (!(await read))
         setError(
           "Amicus couldn't find a plan in that file. Upload the Summary of Benefits and Coverage itself.",
         );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
-      setBusy(false);
+      if (reading.current === read) setBusy(false);
     }
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow only reads refs and setters.
+  useEffect(() => {
+    if (sbcReading) follow(sbcReading);
+  }, [sbcReading]);
+  const upload = (file: File) => follow(onUploadSbc(file));
   return (
     <div className="space-y-4">
       <Lead>
