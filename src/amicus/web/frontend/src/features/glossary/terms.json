@@ -19,6 +19,10 @@
     "amicus": {
       "label": "Amicus, from EOB wording",
       "url": ""
+    },
+    "nsa": {
+      "label": "CMS: No Surprises Act",
+      "url": "https://www.cms.gov/nosurprises"
     }
   },
   "groups": {
@@ -127,7 +131,24 @@
       "short": "The plan's approval, before you get some services, that they're medically necessary.",
       "more": "It isn't a promise to pay. Skipping a required preauthorization can mean the plan pays less or denies the claim.",
       "source": "cms",
-      "related": ["claim", "denial"]
+      "related": ["claim", "denial", "referral"]
+    },
+    "referral": {
+      "name": "Referral",
+      "group": "plan",
+      "short": "A written order from your primary care provider for you to see a specialist or get certain services.",
+      "more": "Many HMO and POS plans need one before specialist care, or they may not pay. Your SBC says whether you need one to see a specialist. In-network OB-GYN care never needs one.",
+      "source": "cms",
+      "related": ["preauthorization", "network"]
+    },
+    "good_faith_estimate": {
+      "name": "Good Faith Estimate",
+      "group": "plan",
+      "aka": ["GFE"],
+      "short": "A provider's written estimate of what your care will cost, which you can get when you don't have insurance or aren't using it.",
+      "more": "Ask for one when you book; a provider must send it when you schedule at least 3 business days ahead. If the bill comes in $400 or more above it, you can dispute the bill.",
+      "source": "nsa",
+      "related": ["billed_amount"]
     },
     "excluded_services": {
       "name": "Excluded services",
