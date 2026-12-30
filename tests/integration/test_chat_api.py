@@ -82,9 +82,17 @@ def test_a_discarded_receipt_saves_nothing(client):
     c = conversation(client)
     proposal = send(client, c, pdf="receipt-cedar-hollow-pharmacy.pdf")["proposal"]
     assert proposal["kind"] == "expense_new"
+    waiting = client.get(f"{ENTITY}/proposals").json()
+    assert waiting == [
+        {"id": proposal["id"], "kind": "expense_new", "conversation_id": c}
+    ]
+    client.act_as("casey@example.test")  # a proposal stays in its own User's chat
+    assert client.get(f"{ENTITY}/proposals").json() == []
+    client.act_as("jordan@example.test")
     discard = client.post(f"{ENTITY}/proposals/{proposal['id']}/discard")
     assert discard.json()["status"] == "discarded"
     assert len(client.get(f"{ENTITY}/expenses").json()) == 12
+    assert client.get(f"{ENTITY}/proposals").json() == []
 
 
 def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):

@@ -149,6 +149,27 @@ def proposal_out(p: Proposal) -> dict:
     }
 
 
+async def waiting_proposals(
+    session: AsyncSession, entity: Entity, user: User
+) -> list[dict]:
+    """Proposals still waiting for a decision in the User's conversations."""
+    rows = await session.execute(
+        select(Proposal.id, Proposal.kind, Message.conversation_id)
+        .join(Message, Message.id == Proposal.message_id)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(
+            Proposal.entity_id == entity.id,
+            Proposal.status == "proposed",
+            Conversation.user_id == user.id,
+        )
+        .order_by(Message.created_at)
+    )
+    return [
+        {"id": str(pid), "kind": kind, "conversation_id": str(cid)}
+        for pid, kind, cid in rows
+    ]
+
+
 async def conversation_out(
     session: AsyncSession, entity: Entity, user: User, conversation_id: uuid.UUID
 ) -> dict:

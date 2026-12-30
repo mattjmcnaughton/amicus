@@ -103,6 +103,15 @@ async def post_message(
 # --- Proposals ----------------------------------------------------------------
 
 
+@router.get(ENTITY + "/proposals")
+async def waiting_proposals(
+    entity_id: uuid.UUID, session: Session, user: CurrentUser
+) -> list[dict]:
+    """Proposals still waiting for a decision, across the User's conversations."""
+    entity = await entity_for(session, user, entity_id)
+    return await chat.waiting_proposals(session, entity, user)
+
+
 @router.post(ENTITY + "/proposals/{proposal_id}/confirm")
 async def confirm_proposal(
     entity_id: uuid.UUID,
