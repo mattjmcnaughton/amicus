@@ -215,7 +215,7 @@ function Members({
 }
 
 /** The people expenses are for: names on the Entity, not logins. */
-function People({ people, actions }: { people: string[]; actions: Actions }) {
+export function People({ people, actions }: { people: string[]; actions: Actions }) {
   const [adding, setAdding] = useState("");
   const [editing, setEditing] = useState<string>();
   const [name, setName] = useState("");
@@ -307,7 +307,7 @@ function People({ people, actions }: { people: string[]; actions: Actions }) {
 }
 
 /** Which model reads what is sent in Chat, on the User's own key. */
-function Assistant({
+export function Assistant({
   modelKey,
   onSaveKey,
   onRemoveKey,

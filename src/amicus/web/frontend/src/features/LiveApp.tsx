@@ -35,6 +35,7 @@ import { LiveReportBug } from "./bugReport/ReportBug";
 import { Chat } from "./chat/Chat";
 import { Landing } from "./landing/Landing";
 import { Log } from "./log/Log";
+import { LiveOnboarding, LiveSetupPrompt } from "./onboarding/LiveOnboarding";
 import { LiveChatAccess } from "./settings/ChatAccess";
 import { LiveOutsideAgents } from "./settings/OutsideAgents";
 import { Settings } from "./settings/Settings";
@@ -62,6 +63,7 @@ export function LiveApp() {
   // The screen is in the address (/?tab=chat), so Back and a reload keep it.
   const search = home.useSearch();
   const screen = search.tab ?? "log";
+  const setup = search.setup;
   const navigate = home.useNavigate();
   const setScreen = (s: Screen) => navigate({ search: { tab: s === "log" ? undefined : s } });
   const session = useQuery({ queryKey: ["session"], queryFn: getSession, retry: false });
@@ -179,8 +181,18 @@ export function LiveApp() {
       )}
     >
       {screen === "spending" && <LiveSpending entityId={id} expenses={expenses.data ?? []} />}
-      {screen === "log" && (
-        <div className="mx-auto max-w-3xl px-4 pt-4 empty:hidden md:px-8 md:pt-6">
+      {setup && (
+        <LiveOnboarding
+          key={id}
+          entityId={id}
+          people={entity.people}
+          changed={changed}
+          onClose={() => navigate({ search: {} })}
+        />
+      )}
+      {screen === "log" && !setup && (
+        <div className="mx-auto max-w-3xl space-y-3 px-4 pt-4 empty:hidden md:px-8 md:pt-6">
+          <LiveSetupPrompt entityId={id} onOpen={() => navigate({ search: { setup: true } })} />
           <CheckinCard week={checkin.checkin?.current} onOpen={() => showCheckin(true)} />
         </div>
       )}
@@ -195,7 +207,7 @@ export function LiveApp() {
           onClose={() => showCheckin(false)}
         />
       )}
-      {(screen === "log" || screen === "chat") && (
+      {(screen === "log" || screen === "chat") && !setup && (
         <>
           {(agentWaiting > 0 || expenses.isError) && (
             <div className="px-4 pt-4 md:px-8 md:pt-6">

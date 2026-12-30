@@ -586,3 +586,16 @@ export interface ActivityPage {
 
 export const getActivity = (entityId: string, before?: number | null) =>
   call<ActivityPage>(`/api/entities/${entityId}/activity${before ? `?before=${before}` : ""}`);
+
+// --- Onboarding and providers -------------------------------------------------
+
+/** Which setup steps an Entity has done, in the order onboarding asks. */
+export interface OnboardingStatus {
+  plan: boolean;
+  people: boolean;
+  providers: boolean;
+  model_key: boolean;
+}
+
+export const getOnboarding = (entityId: string) =>
+  call<OnboardingStatus>(`/api/entities/${entityId}/onboarding`);
