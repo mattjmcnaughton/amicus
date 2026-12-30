@@ -22,6 +22,7 @@ from amicus.models import (
     NetworkTier,
     Plan,
     PlanDeadline,
+    Proposal,
 )
 from amicus.services import plan_math
 from amicus.services.errors import NotFoundError, RejectionError
@@ -241,6 +242,16 @@ async def edit(
     return plan
 
 
+async def _decide_proposals(session: AsyncSession, plan: Plan, status: str) -> None:
+    """The chat proposals for this plan are decided on its review screen too."""
+    for proposal in await session.scalars(
+        select(Proposal).where(
+            Proposal.plan_id == plan.id, Proposal.status == "proposed"
+        )
+    ):
+        proposal.status = status
+
+
 async def confirm(session: AsyncSession, entity: Entity, plan_id: uuid.UUID) -> Plan:
     plan = await plan_of(session, entity.id, plan_id)
     missing = [
@@ -264,12 +275,14 @@ async def confirm(session: AsyncSession, entity: Entity, plan_id: uuid.UUID) -> 
     plan.provenance = _confirm_all(plan.provenance)
     for row in (*plan.accumulators, *plan.cost_shares, *plan.deadlines):
         row.provenance = _confirm_all(row.provenance)
+    await _decide_proposals(session, plan, "confirmed")
     await session.commit()
     return plan
 
 
 async def discard(session: AsyncSession, entity: Entity, plan_id: uuid.UUID) -> None:
     plan = await plan_of(session, entity.id, plan_id)
+    await _decide_proposals(session, plan, "discarded")
     await session.delete(plan)
     await session.commit()
 

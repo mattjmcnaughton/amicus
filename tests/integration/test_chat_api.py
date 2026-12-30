@@ -128,7 +128,11 @@ def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypat
     reply = send(client, c, "How close is Robin to the deductible?")
     assert "No confirmed plan covers Robin" in reply["text"]
 
+    waiting = {p["kind"] for p in client.get(f"{ENTITY}/proposals").json()}
+    assert "plan" in waiting
     assert client.post(f"{ENTITY}/plans/{plan_id}/confirm").status_code == 200
+    # Confirming on the review screen decides the chat proposal too.
+    assert client.get(f"{ENTITY}/proposals").json() == []
     # FSA dates are never extracted, only entered by hand.
     assert plan["fsa_run_out_date"] is None
     edited = client.patch(
