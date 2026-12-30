@@ -353,7 +353,7 @@ REPORT_COLLECTIONS = (
 REPORT_WORDS = (
     "access-requests|agent-settings|apply|approve|auth|callback|checkin-schedule"
     "|claim|decline"
-    "|confirm|coverage|deny|discard|file|login|logout|messages|model-key|oauth"
+    "|confirm|coverage|deny|discard|file|login|logout|messages|model-key|oauth|onboarding"
     "|service-lines|session"
 )
 REPORT_PATH = (

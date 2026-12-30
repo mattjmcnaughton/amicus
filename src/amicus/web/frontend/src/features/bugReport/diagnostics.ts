@@ -67,6 +67,7 @@ const WORDS = [
   "messages",
   "model-key",
   "oauth",
+  "onboarding",
   "service-lines",
   "session",
 ];
