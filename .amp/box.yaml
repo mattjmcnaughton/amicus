@@ -3,12 +3,17 @@
 # would point at the build machine) and builds the frontend into the package.
 # Amicus itself is installed only for its package metadata; src/ comes first on
 # PYTHONPATH so the copy with the built frontend is the one imported.
+# Bytecode is compiled at build time (hash-checked, so file times don't matter):
+# the release is read-only, and compiling on each start outlasts the deploy's
+# wait for the port.
 # Secrets and settings come from the deployment's environment, never this file.
 build: >-
   uv export --frozen --no-dev --no-emit-project --no-hashes --quiet -o requirements.txt &&
   uv pip install --quiet --target pydeps --python 3.12
   --python-platform x86_64-manylinux_2_28 --only-binary :all: --no-binary caio -r requirements.txt &&
   uv pip install --quiet --target pydeps --python 3.12 --no-deps . &&
+  uv run --quiet --no-project --python 3.12 python -m compileall -q -j 0
+  --invalidation-mode unchecked-hash pydeps src &&
   cd src/amicus/web/frontend && pnpm install --frozen-lockfile && pnpm build
 source: false
 artifacts: [pydeps, src, alembic, alembic.ini]
