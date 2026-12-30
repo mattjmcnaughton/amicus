@@ -10,7 +10,7 @@ Writes from a signed-in browser need `Origin` equal to `BROWSER_ORIGIN` and the
 `X-CSRF-Token` from `/api/session`, or answer 403. A User's first sign-in claims a
 User added by email who never signed in; a new User gets one Entity of their own.
 With `ENVIRONMENT=development` and `DEV_USER_EMAIL` set, requests without a session
-act as that seeded synthetic User. Everything except health and sign-in answers
+act as that seeded synthetic User. Everything except health, sign-in and requesting access answers
 `401 not_signed_in` without a session (a test walks every operation). Production
 refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 
@@ -19,6 +19,7 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | GET | `/healthz`, `/readyz` | Liveness; readiness checks the database |
 | GET | `/api/auth/login`, `/api/auth/callback` | Start sign-in, and the issuer's redirect back |
 | POST | `/api/auth/logout` | End the browser session |
+| POST | `/api/access-requests` | No sign-in. `{email, note?, website}` from the landing page; always 202 `{requested: true}`, whether the email is new, already listed or `website` (a honeypot) is filled. 429 `too_many_requests` past `ACCESS_REQUESTS_PER_HOUR` (default 30) new requests across everyone. The operator answers with `python -m amicus.access_requests` |
 | GET | `/api/session` | The User's email, reachable Entities with role, people and `checkin_schedule`, `csrf_token`, and `admin` (in `ADMIN_EMAILS`) |
 | GET, POST | `/api/entities/{id}/expenses` | List (newest first) or create an expense |
 | PUT, DELETE | `/api/entities/{id}/expenses/{expense_id}` | Edit or delete; an edit may not drop `amount_paid` below what is reimbursed |
