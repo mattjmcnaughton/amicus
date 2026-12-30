@@ -2,9 +2,9 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { householdSpending, midYearSpending } from "../../stories/mocks/spending";
-import type { Expense } from "../domain";
+import type { Expense, ServiceLine } from "../domain";
 import { Spending } from "./Spending";
-import { script } from "./scripts";
+import { kindsFor, script, suggestedKind } from "./scripts";
 
 afterEach(cleanup);
 
@@ -70,4 +70,54 @@ it("offers a script only for a bill with a balance, asking 20% off what is owed"
   expect(script("discount", "phone", { ...bill, coverage: "Covered" })).not.toContain(
     "Good Faith Estimate",
   );
+});
+
+it("cites each coded line and asks for a coding review, never a code for coverage", () => {
+  const coded = (code: string, extra: Partial<ServiceLine>): ServiceLine => ({
+    code,
+    modifiers: [],
+    revenueCode: "",
+    diagnosisCodes: [],
+    placeOfService: "",
+    explanations: [],
+    flags: [],
+    description: "",
+    date: null,
+    units: 1,
+    billedAmount: null,
+    allowedAmount: null,
+    planPaid: null,
+    patientResponsibility: null,
+    ...extra,
+  });
+  const checkup: Expense = {
+    ...bill,
+    coverage: "Covered",
+    lifecycle: { ...bill.lifecycle, payment: "check_before_paying" },
+    serviceLines: [
+      coded("99396", { description: "Preventive visit", billedAmount: 26000 }),
+      coded("99214", {
+        modifiers: ["25"],
+        description: "Office visit",
+        billedAmount: 18800,
+        allowedAmount: 15400,
+      }),
+      coded("", { description: "Supplies" }),
+    ],
+  };
+  expect(suggestedKind(checkup)).toBe("codes");
+  expect(suggestedKind({ ...checkup, serviceLines: [] })).toBe("itemized");
+
+  const email = script("codes", "email", checkup);
+  expect(email).toContain("Subject: Coding review request");
+  expect(email).toContain(
+    "line 2, 99214-25 (Office visit), billed $188.00, allowed $154.00 by my plan",
+  );
+  // The uncoded line isn't cited, so line numbers follow the coded lines.
+  expect(email).not.toContain("line 3");
+  expect(email).toContain("same day as my preventive visit");
+  expect(email).toContain("Line 2 is billed at a high visit level (99214)");
+  expect(email).toContain("not for a different code to get coverage");
+  expect(kindsFor(checkup).map(([k]) => k)).toEqual(["discount", "codes", "assistance", "plan"]);
+  expect(kindsFor(bill).map(([k]) => k)).toEqual(["discount", "itemized", "assistance", "plan"]);
 });

@@ -14,8 +14,9 @@ import {
   paymentLabel,
   remaining,
 } from "../domain";
-import { EobWalkthrough, type EobFigures } from "../glossary/EobWalkthrough";
+import { type EobFigures, EobWalkthrough } from "../glossary/EobWalkthrough";
 import { Term } from "../glossary/Term";
+import { LineCodes, codeText } from "./Codes";
 import { ExpenseSheet } from "./ExpenseSheet";
 import {
   Amount,
@@ -197,7 +198,7 @@ export function ClaimSheet({
               // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id and are replaced together
               <li key={i} className="space-y-1 py-2">
                 <p className="text-sm font-semibold">
-                  {l.code && <code className="mr-1.5">{l.code}</code>}
+                  {codeText(l) && <code className="mr-1.5">{codeText(l)}</code>}
                   {l.description || "Service"}
                   {l.units > 1 && <span className="font-normal text-muted"> × {l.units}</span>}
                 </p>
@@ -218,12 +219,18 @@ export function ClaimSheet({
                     </div>
                   ))}
                 </dl>
+                <LineCodes line={l} />
               </li>
             ))}
           </ul>
         ) : (
           <p className="text-sm text-muted">No service lines yet. They come from the EOB.</p>
         )}
+        {(v.codeFlags ?? []).map((f) => (
+          <Notice key={f} tone="honey">
+            {f}
+          </Notice>
+        ))}
       </Group>
 
       <Group title="Payments">

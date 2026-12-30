@@ -12,18 +12,19 @@ import type {
   WaitingProposal,
 } from "./chat/types";
 import type {
-  DocumentType,
-  Member,
-  CoverageKind,
-  NetworkStatus,
-  PaymentMethod,
-  ReimbursementSource,
   Claim,
+  CodeExplanation,
+  CoverageKind,
+  DocumentType,
   Expense,
   ExpenseInput,
   Lifecycle,
+  Member,
+  NetworkStatus,
+  PaymentMethod,
   Provider,
   ProviderInput,
+  ReimbursementSource,
   ServiceLine,
   Visit,
   VisitInput,
@@ -107,6 +108,12 @@ const key = <T extends string>(map: Record<string, T>, value: T) =>
 
 interface ApiServiceLine {
   code: string;
+  modifiers: string[];
+  revenue_code: string;
+  diagnosis_codes: string[];
+  place_of_service: string;
+  explanations: CodeExplanation[];
+  flags: string[];
   description: string;
   date: string | null;
   units: number;
@@ -121,6 +128,7 @@ interface ApiExpense {
   visit_id: string | null;
   provider_id: string;
   service_lines: ApiServiceLine[];
+  code_flags: string[];
   payments: {
     payment_id: string;
     date: string;
@@ -159,6 +167,12 @@ interface ApiExpense {
 
 const toServiceLine = (l: ApiServiceLine): ServiceLine => ({
   code: l.code,
+  modifiers: l.modifiers,
+  revenueCode: l.revenue_code,
+  diagnosisCodes: l.diagnosis_codes,
+  placeOfService: l.place_of_service,
+  explanations: l.explanations,
+  flags: l.flags,
   description: l.description,
   date: l.date,
   units: l.units,
@@ -173,6 +187,7 @@ const toExpense = (v: ApiExpense): Expense => ({
   visitId: v.visit_id,
   providerId: v.provider_id,
   serviceLines: v.service_lines.map(toServiceLine),
+  codeFlags: v.code_flags,
   payments: v.payments.map((p) => ({
     paymentId: p.payment_id,
     date: p.date,

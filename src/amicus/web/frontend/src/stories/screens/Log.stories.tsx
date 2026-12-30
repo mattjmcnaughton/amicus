@@ -66,6 +66,13 @@ export const NoEobYet: Story = { args: { visitId: "visit-allergy" } };
 /** A claim's service lines, a payment without proof, and a partly received reimbursement. */
 export const ClaimDetail: Story = { args: { visitId: "visit-pt", claimId: "v03" } };
 /** The unlinked anesthesia claim, opened (/?claim=…): it needs a visit. */
+export const VisitWithCodes: Story = { args: { visitId: "visit-primary" } };
+export const ClaimCodes: Story = { args: { visitId: "visit-primary", claimId: "v08" } };
+export const ClaimCodesPhone: Story = {
+  ...phone,
+  args: { visitId: "visit-primary", claimId: "v08" },
+};
+
 export const ClaimNeedsAVisit: Story = { args: { claimId: "v11" } };
 export const Providers: Story = { args: { view: "providers" } };
 export const Loading: Story = { args: { ledger: "loading" } };

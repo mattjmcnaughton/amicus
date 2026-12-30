@@ -7,6 +7,7 @@ import {
   paymentLabel,
   shortDate,
 } from "../domain";
+import { ClaimCodes } from "./Codes";
 import { type VisitPrep, VisitPrepPanel } from "./VisitPrep";
 import { Amount, ClaimNumber, Failed, shortDateYear, useSubmit } from "./parts";
 import { KIT_TONE, type VisitRow, patientShare } from "./rollup";
@@ -178,6 +179,7 @@ export function VisitDetail({
                     </span>
                     <span className="text-sm font-semibold">{share(c)}</span>
                   </button>
+                  <ClaimCodes claim={c} />
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ClaimNumber value={c.claim?.claimNumber} />
                     <Pill tone={KIT_TONE[claimTone]}>{claimText}</Pill>

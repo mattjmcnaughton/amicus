@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Kit } from "../../kit";
 import { Spending } from "../../features/spending/Spending";
+import { Kit } from "../../kit";
 import { expenses } from "../mocks/fixtures";
 import { emptySpending, householdSpending, midYearSpending } from "../mocks/spending";
 
@@ -25,3 +25,14 @@ export const Household: Story = {};
 export const MidYear: Story = { args: { summary: midYearSpending } };
 /** One person and nothing spent, and no bill with a balance. */
 export const NothingYet: Story = { args: { summary: emptySpending, expenses: [] } };
+/** A bill with coded lines that disagrees with the EOB: Codes replaces Itemized. */
+export const CodedBillToCheck: Story = {
+  args: {
+    expenses: expenses
+      .filter((e) => e.id === "v08")
+      .map((e) => ({
+        ...e,
+        lifecycle: { ...e.lifecycle, payment: "check_before_paying" as const, owed: 13800 },
+      })),
+  },
+};

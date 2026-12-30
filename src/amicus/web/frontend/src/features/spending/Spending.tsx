@@ -20,6 +20,7 @@ import {
   SCRIPT_KINDS,
   type ScriptKind,
   balanceOf,
+  kindsFor,
   negotiable,
   script,
   suggestedKind,
@@ -575,7 +576,7 @@ function ScriptSheet({ expense, onClose }: { expense: Expense; onClose: () => vo
       <Segmented
         legend="Ask for"
         value={kind}
-        options={SCRIPT_KINDS.map(([k, label]): [ScriptKind, string] => [k, label])}
+        options={kindsFor(expense).map(([k, label]): [ScriptKind, string] => [k, label])}
         onChange={(k) => pick(k, channel)}
       />
       <p className="text-sm text-muted">{SCRIPT_KINDS.find(([k]) => k === kind)?.[2]}</p>

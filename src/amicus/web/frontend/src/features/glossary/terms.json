@@ -23,6 +23,10 @@
     "nsa": {
       "label": "CMS: No Surprises Act",
       "url": "https://www.cms.gov/nosurprises"
+    },
+    "cms_coding": {
+      "label": "CMS coding systems (HCPCS, ICD-10, place of service)",
+      "url": "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system"
     }
   },
   "groups": {
@@ -283,10 +287,91 @@
     "service_code": {
       "name": "Procedure code",
       "group": "eob",
-      "aka": ["CPT code", "HCPCS code", "service line"],
+      "aka": ["service line"],
       "short": "The code for each billed service on a claim, such as a 5-digit CPT code for an office visit. One claim can list several.",
       "source": "cms",
-      "related": ["claim", "billed_amount"]
+      "related": ["cpt", "hcpcs", "modifier", "claim", "billed_amount"]
+    },
+    "cpt": {
+      "name": "CPT code",
+      "group": "eob",
+      "aka": ["Current Procedural Terminology", "CPT"],
+      "short": "A five-character code for what a clinician did, such as an office visit, a test or a surgery. The American Medical Association maintains it.",
+      "more": "Office visits have levels, such as 99212 to 99215 for a returning patient: a higher level should mean more complex decision making or more time, and costs more. CPT descriptions are copyrighted, so Amicus explains a CPT code by its range and shows the description your bill printed.",
+      "source": "cms_coding",
+      "related": ["service_code", "modifier", "upcoding", "itemized_bill"]
+    },
+    "hcpcs": {
+      "name": "HCPCS code",
+      "group": "eob",
+      "aka": ["HCPCS Level II", "HCPCS"],
+      "short": "A letter and four digits for supplies, drugs, equipment and services CPT doesn't cover, such as J1100 for a dose of a drug. Medicare maintains it.",
+      "more": "A J code bills a drug by the dose in its description, so 10 units of a 1 mg code means 10 mg. Amicus shows CMS's own description of each HCPCS code.",
+      "source": "cms_coding",
+      "related": ["service_code", "cpt"]
+    },
+    "icd10cm": {
+      "name": "Diagnosis code (ICD-10-CM)",
+      "group": "eob",
+      "aka": ["ICD-10", "ICD-10-CM", "ICD code", "diagnosis code"],
+      "short": "Why you got care, as a code such as Z00.00 for a routine adult checkup. Each service line points to one or more.",
+      "more": "A checkup or screening diagnosis (Z00 to Z13) on a visit billed as a problem visit is worth asking about: preventive care is covered in network with no cost sharing.",
+      "source": "cms_coding",
+      "related": ["cpt", "preventive_care"]
+    },
+    "modifier": {
+      "name": "Modifier",
+      "group": "eob",
+      "aka": ["CPT modifier", "HCPCS modifier"],
+      "short": "Two characters after a procedure code that change what it means, such as 25 in 99214-25: a separate visit on the same day as another service.",
+      "more": "Modifiers 25 and 59 often explain an extra charge. Modifier 25 bills a problem visit alongside a checkup or procedure; 59 marks a service as separate from another done the same day.",
+      "source": "cms_coding",
+      "related": ["cpt", "unbundling"]
+    },
+    "revenue_code": {
+      "name": "Revenue code",
+      "group": "eob",
+      "aka": ["rev code", "UB-04 revenue code"],
+      "short": "A four-digit code on a hospital or facility bill for the department or kind of charge, such as 0450 for the emergency room.",
+      "more": "Facility bills often list a revenue code beside each CPT or HCPCS code. A clinic revenue code (051x) can mean a facility fee on top of the clinician's bill.",
+      "source": "amicus",
+      "related": ["service_code", "itemized_bill"]
+    },
+    "place_of_service": {
+      "name": "Place of service",
+      "group": "eob",
+      "aka": ["POS", "place of service code"],
+      "short": "A two-digit code for where you got care, such as 11 for an office or 22 for a hospital outpatient department.",
+      "more": "Care billed at a hospital outpatient department can bring a separate facility fee.",
+      "source": "cms_coding",
+      "related": ["service_code"]
+    },
+    "itemized_bill": {
+      "name": "Itemized bill",
+      "group": "eob",
+      "aka": ["itemized statement"],
+      "short": "A bill that lists every service with its date, code, description and charge, instead of one total. You can ask any provider for one.",
+      "more": "With it you can check each line against your EOB and ask why a line cost what it did.",
+      "source": "amicus",
+      "related": ["cpt", "upcoding", "unbundling"]
+    },
+    "upcoding": {
+      "name": "Upcoding",
+      "group": "eob",
+      "aka": ["up-coding"],
+      "short": "Billing a more expensive code than the care supports, such as a level 5 visit for a short, simple one.",
+      "more": "If a code looks too high, ask the provider which level the visit notes document and to correct the claim if it's wrong. Ask for the right code, never for a code chosen to get coverage.",
+      "source": "amicus",
+      "related": ["cpt", "unbundling", "itemized_bill"]
+    },
+    "unbundling": {
+      "name": "Unbundling",
+      "group": "eob",
+      "aka": ["unbundled"],
+      "short": "Billing the parts of one procedure as separate services so the total costs more.",
+      "more": "Modifiers 59 and XE, XP, XS or XU mark a service as separate; if it was part of one procedure, ask the provider to review the coding.",
+      "source": "amicus",
+      "related": ["modifier", "upcoding"]
     },
     "amount_paid": {
       "name": "Amount paid",

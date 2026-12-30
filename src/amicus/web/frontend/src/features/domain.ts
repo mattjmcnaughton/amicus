@@ -20,9 +20,33 @@ export interface Reimbursement {
   pending?: boolean;
 }
 
-/** A billable service inside a claim (CPT, HCPCS or revenue code), from an EOB. */
-export interface ServiceLine {
+/** One billing code in plain language, as the API explains it. */
+export interface CodeExplanation {
   code: string;
+  kind: "cpt" | "hcpcs" | "dental" | "modifier" | "revenue" | "icd10cm" | "pos";
+  /** "CPT", "Modifier", "ICD-10-CM" and so on. */
+  label: string;
+  title: string;
+  detail: string;
+  /** What the code can mean for the charge and what to ask; may be empty. */
+  implication: string;
+  source: string;
+}
+
+/** A billable service inside a claim, with the codes its bill or EOB printed. */
+export interface ServiceLine {
+  /** The procedure code: CPT or HCPCS. */
+  code: string;
+  modifiers: string[];
+  /** A facility's UB-04 revenue code, such as 0450. */
+  revenueCode: string;
+  /** ICD-10-CM, such as Z00.00. */
+  diagnosisCodes: string[];
+  /** CMS place of service, such as 11 (office). */
+  placeOfService: string;
+  explanations: CodeExplanation[];
+  /** What the line's codes say together. */
+  flags: string[];
   description: string;
   date: string | null;
   units: number;
@@ -51,6 +75,8 @@ export interface Expense {
   visitId: string | null;
   providerId?: string;
   serviceLines: ServiceLine[];
+  /** What the codes across the claim say together, such as a duplicate line. */
+  codeFlags?: string[];
   payments: Allocation[];
   suggestedVisitIds: string[];
   date: string;

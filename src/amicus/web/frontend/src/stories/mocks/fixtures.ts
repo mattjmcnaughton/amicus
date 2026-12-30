@@ -17,6 +17,7 @@ import type {
   ServiceLine,
   Visit,
 } from "../../features/domain";
+import { CHECKUP_FLAGS, CODES } from "./codes";
 
 export const entities = ["Example Household", "Jordan's own"];
 export const people = ["Jordan", "Casey", "Robin"];
@@ -279,6 +280,15 @@ const claim = (claimNumber: string, status: Claim["status"] = "processed"): Clai
   denialReason: "",
 });
 
+const NO_CODES = {
+  modifiers: [],
+  revenueCode: "",
+  diagnosisCodes: [],
+  placeOfService: "",
+  explanations: [],
+  flags: [],
+};
+
 const line = (
   code: string,
   description: string,
@@ -286,6 +296,7 @@ const line = (
   allowed: number,
   planPaid: number,
 ): ServiceLine => ({
+  ...(CODES[code] ?? NO_CODES),
   code,
   description,
   date: null,
@@ -334,7 +345,15 @@ const ROLLUP: Record<string, Partial<Expense>> = {
   v05: { visitId: "visit-vision" },
   v06: { visitId: "visit-therapy" },
   v07: { visitId: "visit-rx" },
-  v08: { visitId: "visit-primary" },
+  v08: {
+    visitId: "visit-primary",
+    serviceLines: [
+      line("99396", "Preventive visit, est. patient", 26000, 21000, 21000),
+      line("99214", "Office visit, est. patient", 18800, 15400, 1600),
+      line("36415", "Blood draw", 5000, 3000, 0),
+    ],
+    codeFlags: CHECKUP_FLAGS,
+  },
   v09: { visitId: "visit-allergy-june" },
   v10: { visitId: "visit-acupuncture" },
   v11: { visitId: null, claim: claim("SYN-CLM-71044"), suggestedVisitIds: ["visit-dental"] },
