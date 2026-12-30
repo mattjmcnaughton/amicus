@@ -227,7 +227,10 @@ function People({ people, actions }: { people: string[]; actions: Actions }) {
       title="Patients"
       note="The people expenses are for. Renaming changes the name on every expense and plan."
     >
-      <ul className={rowsClass}>
+      {people.length === 0 && (
+        <p className="text-sm text-muted">No one yet. Add the first person below.</p>
+      )}
+      <ul className={people.length > 0 ? rowsClass : ""}>
         {people.map((p) =>
           editing === p ? (
             <li key={p} className={rowClass}>

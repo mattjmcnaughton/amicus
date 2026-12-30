@@ -9,6 +9,7 @@ import {
   Notice,
   Pill,
   Sheet,
+  Skeleton,
   inputClass,
   sectionLabel,
 } from "../../kit";
@@ -59,7 +60,7 @@ interface Props {
 const HINTS = [
   "How close am I to my deductible?",
   "What will a specialist visit cost me?",
-  "What will an MRI for $1,200 cost Robin?",
+  "What will an MRI for $1,200 cost me?",
 ];
 
 const LABELS: Record<string, string> = {
@@ -446,6 +447,8 @@ export function Chat({
   const log = useRef<HTMLDivElement>(null);
   const compact = place?.compact ?? false;
   const messages = conversation?.messages ?? [];
+  // There are conversations and the open one has not arrived: it is on its way.
+  const loading = !conversation && conversations.length > 0;
 
   // The box grows with what is typed, up to about six lines.
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured again whenever the text changes
@@ -550,7 +553,15 @@ export function Chat({
         </header>
         <div ref={log} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
           <div className="mx-auto flex max-w-2xl flex-col gap-4">
-            {messages.length === 0 && !busy && (
+            {loading && (
+              <div className="flex gap-3 pt-2">
+                <Mark />
+                <div className="min-w-0 flex-1 pt-1.5">
+                  <Skeleton rows={3} />
+                </div>
+              </div>
+            )}
+            {messages.length === 0 && !busy && !loading && (
               <div className="space-y-4 pt-2">
                 <div className="flex gap-3">
                   <Mark />
@@ -563,6 +574,11 @@ export function Chat({
                   </div>
                 </div>
                 <ul className="flex flex-col items-start gap-2 pl-10">
+                  <li>
+                    <Button variant="primary" icon="attach" onClick={() => picker.current?.click()}>
+                      Attach a document
+                    </Button>
+                  </li>
                   {HINTS.map((h) => (
                     <li key={h}>
                       <button

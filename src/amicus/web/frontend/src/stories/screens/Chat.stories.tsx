@@ -62,6 +62,17 @@ export const ProposalConfirmed: Story = {
   },
 };
 export const Empty: Story = { args: { conversations: [] } };
+/** The conversations have arrived and the open one has not yet. */
+export const Loading: Story = {
+  render: (args) => (
+    <Chat
+      {...args}
+      conversation={undefined}
+      onSelect={() => {}}
+      actions={localChatActions(() => {})}
+    />
+  ),
+};
 /** Chat as the panel beside the Log: narrow, with the conversations behind a button. */
 export const Panel: Story = {
   args: { place: { compact: true, onExpand() {}, onHide() {}, onDock() {} } },

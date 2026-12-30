@@ -90,6 +90,52 @@
   }
 }
 
+/*
+ * Screens still on ui/amicus.css, set inside a kit screen, take the kit's
+ * colours through that stylesheet's own variables, so they follow the theme
+ * too. Its few fixed colours are set again here. Goes when the last one moves.
+ */
+.kit .am {
+  --bg: var(--color-ground);
+  --card: var(--color-card);
+  --ink: var(--color-ink);
+  --muted: var(--color-muted);
+  --line: var(--color-line);
+  --accent: var(--color-pine);
+  --accent-soft: var(--color-pine-soft);
+  --warn: var(--color-honey);
+  --warn-soft: var(--color-honey-soft);
+  --bad: var(--color-danger);
+  --bad-soft: var(--color-danger-soft);
+  --blue: var(--color-sky);
+  --blue-soft: var(--color-sky-soft);
+  --soon: var(--color-plum);
+  --soon-soft: var(--color-plum-soft);
+  color-scheme: inherit;
+  color: var(--color-ink);
+}
+.kit .am select,
+.kit .am input,
+.kit .am textarea,
+.kit .am .btn.ghost {
+  background: var(--color-card);
+}
+.kit .am .btn.ghost,
+.kit .am .chip.ok {
+  color: var(--color-pine-strong);
+}
+.kit .am .btn:disabled {
+  background: var(--color-ground-deep);
+  color: var(--color-faint);
+}
+.kit .am .chip.grey {
+  background: var(--color-stone-soft);
+}
+.kit .am th,
+.kit .am tr.row:hover td {
+  background: var(--color-ground-deep);
+}
+
 /* A reply in Markdown (Markdown.tsx): answers about costs are mostly figures. */
 .kit .md {
   display: flex;

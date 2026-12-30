@@ -1,3 +1,17 @@
+@import "./kit/tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* The page behind the app takes the ground colour in the system's theme, so
+ * nothing flashes white before a screen draws or past its edge on overscroll. */
+html {
+  color-scheme: light dark;
+  background: var(--color-ground);
+}
+/* A page still on ui/amicus.css has light colours only, unless a kit screen
+ * holds it (kit.css). */
+.am {
+  color-scheme: light;
+}

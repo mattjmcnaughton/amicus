@@ -103,8 +103,7 @@ export function AppShell({
   const full = screen === "chat";
   const switcher = <EntitySwitch entities={entities} entity={entity} onEntity={onEntity} />;
   return (
-    // Light until every screen is on the kit: the ones on ui/amicus.css have no dark theme.
-    <Kit theme="light" className="flex h-dvh flex-col overflow-hidden">
+    <Kit className="flex h-dvh flex-col overflow-hidden">
       {notice && (
         <p className="h-6 shrink-0 truncate bg-honey-soft px-4 text-center text-2xs leading-6 font-semibold text-honey">
           {notice}

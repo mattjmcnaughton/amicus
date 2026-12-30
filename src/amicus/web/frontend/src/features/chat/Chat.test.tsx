@@ -107,3 +107,26 @@ it("saves a proposal only on Confirm, as it was read, and Dismiss saves nothing"
     ]),
   );
 });
+
+it("holds the screen's shape while the open conversation loads, and invites only when there is none", () => {
+  const actions: ChatActions = {
+    newConversation: async () => "c1",
+    send: async () => {},
+    confirm: async () => {},
+    discard: async () => {},
+  };
+  const chat = (conversations: { id: string; title: string }[]) => (
+    <Chat
+      conversations={conversations}
+      onSelect={() => {}}
+      actions={actions}
+      modelLabel="a synthetic model"
+    />
+  );
+  const { rerender } = render(chat([{ id: "c1", title: "Bills" }]));
+  expect(screen.getByText("Loading")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Attach a document" })).toBeNull();
+  rerender(chat([]));
+  expect(screen.queryByText("Loading")).toBeNull();
+  expect(screen.getByRole("button", { name: "Attach a document" })).toBeTruthy();
+});

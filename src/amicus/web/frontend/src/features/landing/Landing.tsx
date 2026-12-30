@@ -296,7 +296,7 @@ export function Landing({
   refused?: boolean;
 }) {
   return (
-    <Kit theme="light" className="min-h-dvh">
+    <Kit className="min-h-dvh">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-[max(var(--safe-top),1.25rem)] md:px-8">
         <Logo />
         <a className={buttonClass("ghost")} href={SIGN_IN}>
