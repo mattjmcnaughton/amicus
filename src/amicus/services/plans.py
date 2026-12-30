@@ -68,6 +68,29 @@ CHILD = {
 }
 TIER_LABELS = {"in": "In-network", "out": "Out-of-network", "preferred": "Preferred"}
 UNKNOWN = (None, "", "unknown", [])
+# How sentences name each SBC row (service category).
+CATEGORY_LABELS = {
+    "primary_care": "primary care visit",
+    "specialist": "specialist visit",
+    "preventive": "preventive visit",
+    "mental_health_outpatient": "outpatient mental health visit",
+    "mental_health_inpatient": "inpatient mental health stay",
+    "urgent_care": "urgent care visit",
+    "emergency_room": "emergency room visit",
+    "ambulance": "ambulance ride",
+    "diagnostic_test": "diagnostic test",
+    "imaging": "imaging scan",
+    "outpatient_surgery": "outpatient surgery",
+    "hospital_stay": "hospital stay",
+    "rx_generic": "generic prescription",
+    "rx_preferred_brand": "preferred brand prescription",
+    "rx_nonpreferred_brand": "non-preferred brand prescription",
+    "rx_specialty": "specialty prescription",
+}
+
+
+def plan_label(p: Plan) -> str:
+    return " ".join(x for x in (p.payer, p.name) if x) or "Health plan"
 
 
 def _provenance(evidence: Evidenced, document_id: uuid.UUID | None) -> dict:

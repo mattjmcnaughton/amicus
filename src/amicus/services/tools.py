@@ -47,6 +47,7 @@ from amicus.models import (
 from amicus.repositories import ledger as repo
 from amicus.services import ledger, lifecycle, plan_math, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
+from amicus.services.plans import CATEGORY_LABELS, plan_label
 
 GLOSSARY = (
     Path(__file__).resolve().parents[1]
@@ -60,24 +61,6 @@ Category = Literal[
     "rx_generic", "rx_preferred_brand", "rx_nonpreferred_brand", "rx_specialty",
     "other",
 ]  # fmt: skip
-CATEGORY_LABELS = {
-    "primary_care": "primary care visit",
-    "specialist": "specialist visit",
-    "preventive": "preventive visit",
-    "mental_health_outpatient": "outpatient mental health visit",
-    "mental_health_inpatient": "inpatient mental health stay",
-    "urgent_care": "urgent care visit",
-    "emergency_room": "emergency room visit",
-    "ambulance": "ambulance ride",
-    "diagnostic_test": "diagnostic test",
-    "imaging": "imaging scan",
-    "outpatient_surgery": "outpatient surgery",
-    "hospital_stay": "hospital stay",
-    "rx_generic": "generic prescription",
-    "rx_preferred_brand": "preferred brand prescription",
-    "rx_nonpreferred_brand": "non-preferred brand prescription",
-    "rx_specialty": "specialty prescription",
-}
 NOTHING_TO_DO = "Nothing to do."
 
 
@@ -137,10 +120,6 @@ def claim_label(e: Expense) -> str:
 
 def visit_label(v: Visit) -> str:
     return f"{v.patient} · {v.summary} · {_day(v.date)}"
-
-
-def plan_label(p: Plan) -> str:
-    return " ".join(x for x in (p.payer, p.name) if x) or "Health plan"
 
 
 def claim_stage(e: Expense, all_plans: list[Plan]) -> lifecycle.Lifecycle:
