@@ -7,11 +7,16 @@ Every image is decoded and re-encoded before it is stored, so EXIF and other
 metadata (GPS location, camera, device, comments) never reach storage or a
 model. The EXIF orientation is applied first, so phone photos stay upright.
 PNG screenshots stay PNG; JPEG, HEIC/HEIF (iPhone photos) and WebP become JPEG.
+Stored images are capped at STORED_MAX_SIDE on their longest side, so a 48 MP
+phone photo does not become a huge file; that is still far sharper than any
+model needs. A model gets a smaller copy (`for_model`), never the stored file.
+
+A PDF's text layer is read here too (services/pdf_pages.py), which also refuses
+PDFs longer than pdf_pages.MAX_PAGES.
 """
 
 import hashlib
 import io
-import re
 import uuid
 from dataclasses import dataclass
 
@@ -21,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus.config import settings
 from amicus.models import DocumentFile
-from amicus.services import crypto
+from amicus.services import crypto, pdf_pages
 from amicus.services.errors import NotFoundError, RejectionError
 
 pillow_heif.register_heif_opener()
@@ -35,6 +40,13 @@ MAGIC = (
 # ISO BMFF `ftyp` brands of HEIC/HEIF images (phone photos).
 HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"mif1", b"msf1"}
 JPEG_QUALITY = 90
+STORED_MAX_SIDE = 4000
+# What a model sees of an image: about 2000 px on the longest side keeps the
+# small print of a portal screenshot or a phone photo of an EOB legible (vision
+# models downsample larger images to about this size anyway) while a big photo
+# costs a fraction of the tokens and upload. JPEG at 85 keeps text edges clean.
+MODEL_MAX_SIDE = 2000
+MODEL_JPEG_QUALITY = 85
 
 
 @dataclass(frozen=True)
@@ -45,6 +57,8 @@ class Stored:
     sha256: str
     # The bytes stored: re-encoded without metadata for images, else as sent.
     data: bytes
+    # A PDF's text layer, one entry per page ("" for none); empty for images.
+    page_texts: tuple[str, ...] = ()
 
 
 def _is_heif(data: bytes) -> bool:
@@ -72,8 +86,8 @@ def content_type_of(data: bytes) -> str:
     )
 
 
-def clean_image(data: bytes, content_type: str) -> tuple[bytes, str]:
-    """The image upright and re-encoded without metadata, and its content type."""
+def _open(data: bytes, max_side: int) -> Image.Image:
+    """The image upright, at most `max_side` px on its longest side."""
     try:
         with Image.open(io.BytesIO(data)) as opened:
             image = ImageOps.exif_transpose(opened)
@@ -84,26 +98,41 @@ def clean_image(data: bytes, content_type: str) -> tuple[bytes, str]:
         raise RejectionError(
             "unreadable_image", "This image could not be read.", status_code=415
         ) from None
-    # Nothing from the original's info (EXIF, XMP, ICC, comments) is written.
-    image.info = {}
-    out = io.BytesIO()
-    if content_type == "image/png":
-        image.save(out, format="PNG")
-        return out.getvalue(), "image/png"
+    if max(image.size) > max_side:
+        image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    return image
+
+
+def _jpeg(image: Image.Image, quality: int) -> bytes:
     if image.mode in ("RGBA", "LA", "PA"):
         rgba = image.convert("RGBA")
         image = Image.new("RGB", rgba.size, "white")
         image.paste(rgba, mask=rgba.getchannel("A"))
     elif image.mode not in ("RGB", "L"):
         image = image.convert("RGB")
-    image.save(out, format="JPEG", quality=JPEG_QUALITY)
-    return out.getvalue(), "image/jpeg"
+    out = io.BytesIO()
+    image.save(out, format="JPEG", quality=quality)
+    return out.getvalue()
 
 
-def page_count(data: bytes, content_type: str) -> int:
-    if content_type != "application/pdf":
-        return 1
-    return max(1, len(re.findall(rb"/Type\s*/Page(?![a-z])", data)))
+def clean_image(data: bytes, content_type: str) -> tuple[bytes, str]:
+    """The image upright, capped in size and re-encoded without metadata, and
+    its content type."""
+    image = _open(data, STORED_MAX_SIDE)
+    # Nothing from the original's info (EXIF, XMP, ICC, comments) is written.
+    image.info = {}
+    if content_type == "image/png":
+        out = io.BytesIO()
+        image.save(out, format="PNG")
+        return out.getvalue(), "image/png"
+    return _jpeg(image, JPEG_QUALITY), "image/jpeg"
+
+
+def for_model(data: bytes) -> bytes:
+    """A stored image as a model reads it: a JPEG at most MODEL_MAX_SIDE px."""
+    image = _open(data, MODEL_MAX_SIDE)
+    image.info = {}
+    return _jpeg(image, MODEL_JPEG_QUALITY)
 
 
 def save(session: AsyncSession, document_id: uuid.UUID, data: bytes) -> Stored:
@@ -121,7 +150,10 @@ def save(session: AsyncSession, document_id: uuid.UUID, data: bytes) -> Stored:
             status_code=413,
         )
     content_type = content_type_of(data)
-    if content_type != "application/pdf":
+    texts: list[str] = []
+    if content_type == "application/pdf":
+        texts = pdf_pages.page_texts(data)
+    else:
         data, content_type = clean_image(data, content_type)
     version, wrapped, ciphertext = crypto.seal_file(data, document_id.bytes)
     session.add(
@@ -135,9 +167,10 @@ def save(session: AsyncSession, document_id: uuid.UUID, data: bytes) -> Stored:
     return Stored(
         content_type=content_type,
         size_bytes=len(data),
-        pages=page_count(data, content_type),
+        pages=max(1, len(texts)),
         sha256=hashlib.sha256(data).hexdigest(),
         data=data,
+        page_texts=tuple(texts),
     )
 
 

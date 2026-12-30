@@ -35,8 +35,8 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | DELETE | `/api/entities/{id}/members/{user_id}` | The owner removes a member, or a member leaves |
 | GET, PUT, DELETE | `/api/model-key` | The User's own OpenRouter key: PUT `{key}` checks it with OpenRouter and stores it encrypted; responses carry only its last four characters (`hint`) |
 | GET, POST | `/api/entities/{id}/conversations` | List or start the User's conversations |
-| GET | `/api/entities/{id}/conversations/{cid}` | Messages, each with its document and proposal |
-| POST | `/api/entities/{id}/conversations/{cid}/messages` | Multipart `text` and optional `file` (PDF, PNG or JPEG, up to 10 MB; 415 `unsupported_file`). A document becomes a proposal; a question is answered from figures Amicus computes |
+| GET | `/api/entities/{id}/conversations/{cid}` | Messages, each with its document, `proposals` (every proposal the reply made: one per claim an EOB lists, in document order) and `proposal` (the first, or null) |
+| POST | `/api/entities/{id}/conversations/{cid}/messages` | Multipart `text` and optional `file` (PDF, PNG or JPEG, up to 10 MB; 415 `unsupported_file`). A document becomes a proposal, or one per claim when an EOB lists several; the response adds `proposals`, all this post made. A PDF over 300 pages is refused (413 `too_many_pages`), as is one that cannot be read (415 `unreadable_pdf`). A question is answered from figures Amicus computes |
 | POST | `/api/entities/{id}/proposals/{pid}/confirm` | `{edits}`; creates or updates the expense, attaches the document, adds any reimbursement. 409 `already_decided` |
 | POST | `/api/entities/{id}/proposals/{pid}/discard` | Saves nothing |
 | GET | `/api/entities/{id}/documents/{did}/file` | The stored file, `Cache-Control: private, no-store` |

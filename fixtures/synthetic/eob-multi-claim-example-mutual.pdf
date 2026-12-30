@@ -1,0 +1,337 @@
+%PDF-1.3
+%“Œ‹ž ReportLab Generated PDF document (opensource)
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R /F3 4 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding /Name /F3 /Subtype /Type1 /Type /Font
+>>
+endobj
+5 0 obj
+<<
+/Contents 12 0 R /MediaBox [ 0 0 612 792 ] /Parent 11 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+6 0 obj
+<<
+/Contents 13 0 R /MediaBox [ 0 0 612 792 ] /Parent 11 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+7 0 obj
+<<
+/Contents 14 0 R /MediaBox [ 0 0 612 792 ] /Parent 11 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+8 0 obj
+<<
+/Contents 15 0 R /MediaBox [ 0 0 612 792 ] /Parent 11 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+9 0 obj
+<<
+/PageMode /UseNone /Pages 11 0 R /Type /Catalog
+>>
+endobj
+10 0 obj
+<<
+/Author (Amicus synthetic fixtures) /CreationDate (D:20000101000000+00'00') /Creator (anonymous) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (unspecified) /Title (Explanation of Benefits) /Trapped /False
+>>
+endobj
+11 0 obj
+<<
+/Count 4 /Kids [ 5 0 R 6 0 R 7 0 R 8 0 R ] /Type /Pages
+>>
+endobj
+12 0 obj
+<<
+/Length 1817
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+BT /F2 15 Tf 18 TL ET
+BT 1 0 0 1 54 732 Tm (Example Mutual Health) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 712 Tm (PO Box 0000, Springfield, ST 00000 \267 Member services \(555\) 555-0199) Tj T* ET
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 54 689 Tm (EXPLANATION OF BENEFITS \267 THIS IS NOT A BILL) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 672 Tm (Document type: Explanation of benefits) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 657 Tm (Subscriber: Jordan Example \267 Member ID EX-48213-01) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 642 Tm (Group number: EX-GRP-0042) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 627 Tm (Statement date: 2026-12-20) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 612 Tm (This statement lists 3 claims.) Tj T* ET
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 591 Tm (Claim) Tj T* ET
+BT 1 0 0 1 160 591 Tm (Patient) Tj T* ET
+BT 1 0 0 1 260 591 Tm (Provider) Tj T* ET
+BT 1 0 0 1 480 591 Tm (You owe) Tj T* ET
+n 54 582 m 558 582 l S
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 570 Tm (EX-CLM-70101) Tj T* ET
+BT 1 0 0 1 160 570 Tm (Robin Example) Tj T* ET
+BT 1 0 0 1 260 570 Tm (Sunrise Allergy Clinic \(in network\)) Tj T* ET
+BT 1 0 0 1 480 570 Tm ($66.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 555 Tm (EX-CLM-70102) Tj T* ET
+BT 1 0 0 1 160 555 Tm (Casey Example) Tj T* ET
+BT 1 0 0 1 260 555 Tm (Juniper Hill Radiology \(in network\)) Tj T* ET
+BT 1 0 0 1 480 555 Tm ($175.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 540 Tm (EX-CLM-70103) Tj T* ET
+BT 1 0 0 1 160 540 Tm (Casey Example) Tj T* ET
+BT 1 0 0 1 260 540 Tm (Brookside Orthopedics \(out of network\)) Tj T* ET
+BT 1 0 0 1 480 540 Tm ($286.00) Tj T* ET
+BT /F3 7 Tf 8.4 TL ET
+BT 1 0 0 1 54 30 Tm (SAMPLE DOCUMENT \267 synthetic data generated for Amicus tests \267 not real) Tj T* ET
+ 
+endstream
+endobj
+13 0 obj
+<<
+/Length 2100
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 54 732 Tm (Claim 1 of 3) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 715 Tm (Claim number: EX-CLM-70101) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 700 Tm (Patient: Robin Example) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 685 Tm (Provider: Sunrise Allergy Clinic \(in network\)) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 670 Tm (Date of service: 2026-12-08) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 655 Tm (Processed on: 2026-12-18) Tj T* ET
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 634 Tm (Code) Tj T* ET
+BT 1 0 0 1 100 634 Tm (Service) Tj T* ET
+BT 1 0 0 1 290 634 Tm (Billed) Tj T* ET
+BT 1 0 0 1 345 634 Tm (Allowed) Tj T* ET
+BT 1 0 0 1 400 634 Tm (Deductible) Tj T* ET
+BT 1 0 0 1 460 634 Tm (Plan paid) Tj T* ET
+BT 1 0 0 1 515 634 Tm (You owe) Tj T* ET
+n 54 625 m 558 625 l S
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 613 Tm (EX301) Tj T* ET
+BT 1 0 0 1 100 613 Tm (Allergy follow-up visit) Tj T* ET
+BT 1 0 0 1 290 613 Tm ($185.00) Tj T* ET
+BT 1 0 0 1 345 613 Tm ($140.00) Tj T* ET
+BT 1 0 0 1 400 613 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 460 613 Tm ($112.00) Tj T* ET
+BT 1 0 0 1 515 613 Tm ($28.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 598 Tm (EX302) Tj T* ET
+BT 1 0 0 1 100 598 Tm (Allergen skin testing) Tj T* ET
+BT 1 0 0 1 290 598 Tm ($260.00) Tj T* ET
+BT 1 0 0 1 345 598 Tm ($190.00) Tj T* ET
+BT 1 0 0 1 400 598 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 460 598 Tm ($152.00) Tj T* ET
+BT 1 0 0 1 515 598 Tm ($38.00) Tj T* ET
+n 54 589 m 558 589 l S
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 577 Tm (Total) Tj T* ET
+BT 1 0 0 1 290 577 Tm ($445.00) Tj T* ET
+BT 1 0 0 1 345 577 Tm ($330.00) Tj T* ET
+BT 1 0 0 1 400 577 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 460 577 Tm ($264.00) Tj T* ET
+BT 1 0 0 1 515 577 Tm ($66.00) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 554 Tm (You may appeal this decision within 180 days of the date of this) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 539 Tm (notice.) Tj T* ET
+BT /F3 7 Tf 8.4 TL ET
+BT 1 0 0 1 54 30 Tm (SAMPLE DOCUMENT \267 synthetic data generated for Amicus tests \267 not real) Tj T* ET
+ 
+endstream
+endobj
+14 0 obj
+<<
+/Length 2097
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 54 732 Tm (Claim 2 of 3) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 715 Tm (Claim number: EX-CLM-70102) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 700 Tm (Patient: Casey Example) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 685 Tm (Provider: Juniper Hill Radiology \(in network\)) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 670 Tm (Date of service: 2026-11-22) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 655 Tm (Processed on: 2026-12-10) Tj T* ET
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 634 Tm (Code) Tj T* ET
+BT 1 0 0 1 100 634 Tm (Service) Tj T* ET
+BT 1 0 0 1 290 634 Tm (Billed) Tj T* ET
+BT 1 0 0 1 345 634 Tm (Allowed) Tj T* ET
+BT 1 0 0 1 400 634 Tm (Deductible) Tj T* ET
+BT 1 0 0 1 460 634 Tm (Plan paid) Tj T* ET
+BT 1 0 0 1 515 634 Tm (You owe) Tj T* ET
+n 54 625 m 558 625 l S
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 613 Tm (EX311) Tj T* ET
+BT 1 0 0 1 100 613 Tm (X-ray, wrist, two views) Tj T* ET
+BT 1 0 0 1 290 613 Tm ($210.00) Tj T* ET
+BT 1 0 0 1 345 613 Tm ($120.00) Tj T* ET
+BT 1 0 0 1 400 613 Tm ($120.00) Tj T* ET
+BT 1 0 0 1 460 613 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 515 613 Tm ($120.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 598 Tm (EX312) Tj T* ET
+BT 1 0 0 1 100 598 Tm (Radiologist reading) Tj T* ET
+BT 1 0 0 1 290 598 Tm ($90.00) Tj T* ET
+BT 1 0 0 1 345 598 Tm ($55.00) Tj T* ET
+BT 1 0 0 1 400 598 Tm ($55.00) Tj T* ET
+BT 1 0 0 1 460 598 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 515 598 Tm ($55.00) Tj T* ET
+n 54 589 m 558 589 l S
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 577 Tm (Total) Tj T* ET
+BT 1 0 0 1 290 577 Tm ($300.00) Tj T* ET
+BT 1 0 0 1 345 577 Tm ($175.00) Tj T* ET
+BT 1 0 0 1 400 577 Tm ($175.00) Tj T* ET
+BT 1 0 0 1 460 577 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 515 577 Tm ($175.00) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 554 Tm (You may appeal this decision within 180 days of the date of this) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 539 Tm (notice.) Tj T* ET
+BT /F3 7 Tf 8.4 TL ET
+BT 1 0 0 1 54 30 Tm (SAMPLE DOCUMENT \267 synthetic data generated for Amicus tests \267 not real) Tj T* ET
+ 
+endstream
+endobj
+15 0 obj
+<<
+/Length 2100
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 54 732 Tm (Claim 3 of 3) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 715 Tm (Claim number: EX-CLM-70103) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 700 Tm (Patient: Casey Example) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 685 Tm (Provider: Brookside Orthopedics \(out of network\)) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 670 Tm (Date of service: 2026-12-15) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 655 Tm (Processed on: 2026-12-19) Tj T* ET
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 634 Tm (Code) Tj T* ET
+BT 1 0 0 1 100 634 Tm (Service) Tj T* ET
+BT 1 0 0 1 290 634 Tm (Billed) Tj T* ET
+BT 1 0 0 1 345 634 Tm (Allowed) Tj T* ET
+BT 1 0 0 1 400 634 Tm (Deductible) Tj T* ET
+BT 1 0 0 1 460 634 Tm (Plan paid) Tj T* ET
+BT 1 0 0 1 515 634 Tm (You owe) Tj T* ET
+n 54 625 m 558 625 l S
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 613 Tm (EX321) Tj T* ET
+BT 1 0 0 1 100 613 Tm (Orthopedic consultation) Tj T* ET
+BT 1 0 0 1 290 613 Tm ($320.00) Tj T* ET
+BT 1 0 0 1 345 613 Tm ($200.00) Tj T* ET
+BT 1 0 0 1 400 613 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 460 613 Tm ($120.00) Tj T* ET
+BT 1 0 0 1 515 613 Tm ($200.00) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 598 Tm (EX322) Tj T* ET
+BT 1 0 0 1 100 598 Tm (Splint application) Tj T* ET
+BT 1 0 0 1 290 598 Tm ($140.00) Tj T* ET
+BT 1 0 0 1 345 598 Tm ($90.00) Tj T* ET
+BT 1 0 0 1 400 598 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 460 598 Tm ($54.00) Tj T* ET
+BT 1 0 0 1 515 598 Tm ($86.00) Tj T* ET
+n 54 589 m 558 589 l S
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 54 577 Tm (Total) Tj T* ET
+BT 1 0 0 1 290 577 Tm ($460.00) Tj T* ET
+BT 1 0 0 1 345 577 Tm ($290.00) Tj T* ET
+BT 1 0 0 1 400 577 Tm ($0.00) Tj T* ET
+BT 1 0 0 1 460 577 Tm ($174.00) Tj T* ET
+BT 1 0 0 1 515 577 Tm ($286.00) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 554 Tm (You may appeal this decision within 180 days of the date of this) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 54 539 Tm (notice.) Tj T* ET
+BT /F3 7 Tf 8.4 TL ET
+BT 1 0 0 1 54 30 Tm (SAMPLE DOCUMENT \267 synthetic data generated for Amicus tests \267 not real) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 16
+0000000000 65535 f 
+0000000061 00000 n 
+0000000112 00000 n 
+0000000219 00000 n 
+0000000331 00000 n 
+0000000446 00000 n 
+0000000641 00000 n 
+0000000836 00000 n 
+0000001031 00000 n 
+0000001226 00000 n 
+0000001295 00000 n 
+0000001588 00000 n 
+0000001666 00000 n 
+0000003535 00000 n 
+0000005687 00000 n 
+0000007836 00000 n 
+trailer
+<<
+/ID 
+[<d8f33edd655962ed010b3e8862991b04><d8f33edd655962ed010b3e8862991b04>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 10 0 R
+/Root 9 0 R
+/Size 16
+>>
+startxref
+9988
+%%EOF

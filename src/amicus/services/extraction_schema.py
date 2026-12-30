@@ -6,9 +6,9 @@ never zero.
 """
 
 import datetime as dt
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from amicus.dtos import Category, DocumentType
 
@@ -144,5 +144,19 @@ class Extraction(BaseModel):
     summary: str = Field(
         max_length=1500, description="Plain-language explanation of the document"
     )
-    expense: ExtractedExpense | None = None
+    expenses: list[ExtractedExpense] = Field(
+        default_factory=list,
+        description="One entry per claim (EOB) or visit (bill, receipt), in order",
+    )
     plan: ExtractedPlan | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_expense(cls, data: Any) -> Any:
+        """Reads the former single `expense` as a one-entry `expenses`."""
+        if isinstance(data, dict) and "expense" in data:
+            data = dict(data)
+            one = data.pop("expense")
+            if one is not None and not data.get("expenses"):
+                data["expenses"] = [one]
+        return data

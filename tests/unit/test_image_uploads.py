@@ -79,8 +79,8 @@ def test_the_stub_reads_a_synthetic_screenshot_only_from_the_original():
 
     found = stub_model.extract(stored, "image/png", original)
     assert found.document_type == "eob"
-    expense = found.expense
-    assert expense is not None and expense.claim is not None
+    (expense,) = found.expenses
+    assert expense.claim is not None
     assert (expense.patient, expense.provider) == (
         "Casey",
         "Example Coast Oral Surgery",
@@ -91,3 +91,35 @@ def test_the_stub_reads_a_synthetic_screenshot_only_from_the_original():
         ("EX101", 64000),
         ("EX102", 18000),
     ]
+
+
+def _image(size: tuple[int, int], mode: str = "RGB", fmt: str = "JPEG") -> bytes:
+    from PIL import ImageDraw
+
+    image = Image.new(mode, size, "white")
+    ImageDraw.Draw(image).text((20, 20), "Synthetic Amicus test image", fill="black")
+    out = io.BytesIO()
+    image.save(out, fmt)
+    return out.getvalue()
+
+
+def test_stored_images_are_capped_at_their_longest_side():
+    photo, _ = storage.clean_image(_image((6000, 4500)), "image/jpeg")
+    assert _open(photo).size == (4000, 3000)
+    tall, _ = storage.clean_image(_image((1500, 5000), fmt="PNG"), "image/png")
+    assert _open(tall).size == (1200, 4000)
+    small, _ = storage.clean_image(_image((800, 600)), "image/jpeg")
+    assert _open(small).size == (800, 600)
+
+
+def test_a_model_gets_a_downscaled_jpeg_and_the_stored_file_is_unchanged():
+    stored, _ = storage.clean_image(_image((3600, 2400)), "image/jpeg")
+    sent = storage.for_model(stored)
+    image = _open(sent)
+    assert (image.format, image.size) == ("JPEG", (2000, 1333))
+    assert not image.getexif()
+    assert len(sent) < len(stored)
+    assert _open(stored).size == (3600, 2400)
+    # A small screenshot keeps its size; transparency goes onto white.
+    screenshot = storage.for_model(_image((900, 500), "RGBA", "PNG"))
+    assert (_open(screenshot).format, _open(screenshot).size) == ("JPEG", (900, 500))

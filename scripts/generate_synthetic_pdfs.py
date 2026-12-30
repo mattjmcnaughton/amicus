@@ -123,6 +123,79 @@ def eob():
     d.save()
 
 
+EOB_CLAIMS = [
+    # claim number, patient, provider (network), date of service, processed on,
+    # service lines (code, service, billed, allowed, deductible, plan paid, you
+    # owe) and the total row
+    ("EX-CLM-70101", "Robin Example", "Sunrise Allergy Clinic (in network)",
+     "2026-12-08", "2026-12-18",
+     [("EX301", "Allergy follow-up visit",
+       "$185.00", "$140.00", "$0.00", "$112.00", "$28.00"),
+      ("EX302", "Allergen skin testing",
+       "$260.00", "$190.00", "$0.00", "$152.00", "$38.00")],
+     ("$445.00", "$330.00", "$0.00", "$264.00", "$66.00")),
+    ("EX-CLM-70102", "Casey Example", "Juniper Hill Radiology (in network)",
+     "2026-11-22", "2026-12-10",
+     [("EX311", "X-ray, wrist, two views",
+       "$210.00", "$120.00", "$120.00", "$0.00", "$120.00"),
+      ("EX312", "Radiologist reading",
+       "$90.00", "$55.00", "$55.00", "$0.00", "$55.00")],
+     ("$300.00", "$175.00", "$175.00", "$0.00", "$175.00")),
+    ("EX-CLM-70103", "Casey Example", "Brookside Orthopedics (out of network)",
+     "2026-12-15", "2026-12-19",
+     [("EX321", "Orthopedic consultation",
+       "$320.00", "$200.00", "$0.00", "$120.00", "$200.00"),
+      ("EX322", "Splint application",
+       "$140.00", "$90.00", "$0.00", "$54.00", "$86.00")],
+     ("$460.00", "$290.00", "$0.00", "$174.00", "$286.00")),
+]  # fmt: skip
+CLAIM_XS = [54, 100, 290, 345, 400, 460, 515]
+
+
+def eob_multi_claim():
+    """An EOB statement listing three claims, one per page after a summary."""
+    d = Doc("eob-multi-claim-example-mutual.pdf", "Explanation of Benefits")
+    d.text("Example Mutual Health", 15, bold=True)
+    d.text("PO Box 0000, Springfield, ST 00000 · Member services (555) 555-0199")
+    d.y -= 8
+    d.text("EXPLANATION OF BENEFITS · THIS IS NOT A BILL", 12, bold=True)
+    d.text("Document type: Explanation of benefits")
+    d.text("Subscriber: Jordan Example · Member ID EX-48213-01")
+    d.text("Group number: EX-GRP-0042")
+    d.text("Statement date: 2026-12-20")
+    d.text(f"This statement lists {len(EOB_CLAIMS)} claims.")
+    d.y -= 6
+    d.row(["Claim", "Patient", "Provider", "You owe"], [54, 160, 260, 480], bold=True)
+    d.rule()
+    for number, patient, provider, *_rest, total in EOB_CLAIMS:
+        d.row([number, patient, provider, total[-1]], [54, 160, 260, 480])
+    for n, (number, patient, provider, served, processed, lines, total) in enumerate(
+        EOB_CLAIMS, 1
+    ):
+        d.page()
+        d.text(f"Claim {n} of {len(EOB_CLAIMS)}", 12, bold=True)
+        d.text(f"Claim number: {number}")
+        d.text(f"Patient: {patient}")
+        d.text(f"Provider: {provider}")
+        d.text(f"Date of service: {served}")
+        d.text(f"Processed on: {processed}")
+        d.y -= 6
+        d.row(
+            ["Code", "Service", "Billed", "Allowed", "Deductible", "Plan paid",
+             "You owe"],
+            CLAIM_XS, bold=True,
+        )  # fmt: skip
+        d.rule()
+        for line in lines:
+            d.row(list(line), CLAIM_XS)
+        d.rule()
+        d.row(["Total", *total], [54, *CLAIM_XS[2:]], bold=True)
+        d.y -= 8
+        d.text("You may appeal this decision within 180 days of the date of this")
+        d.text("notice.")
+    d.save()
+
+
 def receipt():
     d = Doc("receipt-cedar-hollow-pharmacy.pdf", "Pharmacy receipt")
     d.text("Cedar Hollow Pharmacy", 15, bold=True)
@@ -260,7 +333,7 @@ def eoc():
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for make in (bill, eob, receipt, sbc, eoc):
+    for make in (bill, eob, eob_multi_claim, receipt, sbc, eoc):
         make()
     print(f"wrote synthetic PDFs to {OUT}")
 

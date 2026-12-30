@@ -21,6 +21,7 @@ from amicus.models import (
     Claim,
     Conversation,
     Document,
+    DocumentPage,
     Entity,
     Expense,
     Message,
@@ -30,7 +31,7 @@ from amicus.models import (
     User,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import assistant, keys, ledger, llm, plans, storage
+from amicus.services import assistant, keys, ledger, llm, pdf_pages, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
 from amicus.services.extraction_schema import ExtractedExpense
 from amicus.services.rules import check_reimbursement, check_visit_amounts
@@ -121,7 +122,7 @@ async def waiting_proposals(
             Proposal.status == "proposed",
             Conversation.user_id == user.id,
         )
-        .order_by(Message.created_at)
+        .order_by(Message.created_at, Proposal.position)
     )
     return [
         {"id": str(pid), "kind": kind, "conversation_id": str(cid)}
@@ -135,12 +136,11 @@ async def conversation_out(
     conversation = await _conversation(session, entity, user, conversation_id)
     await session.refresh(conversation, ["messages"])
     ids = [m.id for m in conversation.messages]
-    proposals = {
-        p.message_id: p
-        for p in await session.scalars(
-            select(Proposal).where(Proposal.message_id.in_(ids))
-        )
-    }
+    proposals: dict[uuid.UUID, list[dict]] = {}
+    for p in await session.scalars(
+        select(Proposal).where(Proposal.message_id.in_(ids)).order_by(Proposal.position)
+    ):
+        proposals.setdefault(p.message_id, []).append(proposal_out(p))
     documents = {
         d.id: d
         for d in await session.scalars(
@@ -164,9 +164,10 @@ async def conversation_out(
                 "document": _document_out(documents.get(m.document_id))
                 if m.document_id
                 else None,
-                "proposal": proposal_out(proposals[m.id])
-                if m.id in proposals
-                else None,
+                # Every proposal the reply made (an EOB's claims, in order);
+                # `proposal` is the first, for clients that show one.
+                "proposals": proposals.get(m.id, []),
+                "proposal": proposals[m.id][0] if m.id in proposals else None,
             }
             for m in conversation.messages
         ],
@@ -199,10 +200,11 @@ async def post(
     its own Document, read on its own: the first file goes on the user message
     with the typed text, each further file on its own user message with no
     text, and every one is followed by the assistant reply carrying that
-    document's proposal. So each message still has at most one `document` and
-    one `proposal`, and a several-file upload is a run of (document, reply)
-    pairs. The response is conversation_out plus `proposals`: those this post
-    made, in upload order. All files are checked before any is read; one
+    document's proposals: one per claim an EOB lists, else at most one. So each
+    message has at most one `document`, a reply has its `proposals` (and
+    `proposal`, the first), and a several-file upload is a run of (document,
+    reply) pairs. The response is conversation_out plus `proposals`: those this
+    post made, in upload order. All files are checked before any is read; one
     refused file refuses the whole message.
     """
     conversation = await _conversation(session, entity, user, conversation_id)
@@ -214,7 +216,7 @@ async def post(
         raise RejectionError(
             "too_many_files", f"Attach up to {MAX_FILES} files at a time."
         )
-    documents: list[tuple[Document, bytes, bytes]] = []
+    documents: list[tuple[Document, bytes, bytes, list[str]]] = []
     for upload in uploads:
         document = Document(
             id=uuid.uuid4(),
@@ -230,7 +232,17 @@ async def post(
         document.size_bytes = stored.size_bytes
         document.pages = stored.pages
         document.sha256 = stored.sha256
-        documents.append((document, stored.data, upload))
+        # Each PDF page's own text layer, read locally, kept sealed.
+        for page, page_text in enumerate(stored.page_texts, 1):
+            session.add(
+                DocumentPage(
+                    document_id=document.id,
+                    page=page,
+                    text=page_text,
+                    has_text=pdf_pages.has_text(page_text),
+                )
+            )
+        documents.append((document, stored.data, upload, list(stored.page_texts)))
     if conversation.title == "New conversation":
         conversation.title = (text or "Document")[:60] if text else "Document"
     start = time.perf_counter()
@@ -253,11 +265,18 @@ async def post(
         try:
             key = await keys.key_for(session, user)
             if item is not None:
-                document, stored_data, original = item
+                document, stored_data, original, texts = item
                 # What the model reads from the document is chat's doing.
                 async with audit.acting(session, audit.chat(user.id)):
                     outcome = await _read_document(
-                        session, entity, document, stored_data, key, reply, original
+                        session,
+                        entity,
+                        document,
+                        stored_data,
+                        key,
+                        reply,
+                        original,
+                        texts,
                     )
             else:
                 answered = await assistant.answer(
@@ -292,7 +311,7 @@ async def post(
     out = await conversation_out(session, entity, user, conversation.id)
     reply_ids = {str(r.id) for r in replies}
     out["proposals"] = [
-        m["proposal"] for m in out["messages"] if m["id"] in reply_ids and m["proposal"]
+        p for m in out["messages"] if m["id"] in reply_ids for p in m["proposals"]
     ]
     return out
 
@@ -305,9 +324,12 @@ async def _read_document(
     key,
     reply: Message,
     original: bytes,
+    texts: list[str],
 ) -> str:
     assert document.content_type is not None
-    extraction = await llm.extract(key, data, document.content_type, original)
+    extraction = await llm.extract(
+        key, data, document.content_type, original, texts or None
+    )
     document.type = extraction.document_type
     document.label = f"{extraction.document_type}-{document.label[4:]}"
     reply.text = extraction.summary
@@ -328,21 +350,12 @@ async def _read_document(
         )
         reply.text += " Review the proposed plan, then confirm it."
         return "plan_proposed"
-    if extraction.expense is not None:
-        expense = await _match(session, entity, extraction.expense)
-        found = extraction.expense
-        # The payload keeps the service lines (without evidence) for review.
-        payload = found.model_dump(
-            mode="json",
-            exclude={"evidence": True, "service_lines": {"__all__": {"evidence"}}},
-            exclude_none=True,
-        )
-        if not payload.get("service_lines"):
-            payload.pop("service_lines", None)
-        provenance = plans._provenance(found.evidence, document.id)
-        for n, line in enumerate(found.service_lines):
-            for name, entry in plans._provenance(line.evidence, document.id).items():
-                provenance[f"service_lines.{n}.{name}"] = entry
+    if not extraction.expenses:
+        return "nothing_extracted"
+    matched = []
+    for position, found in enumerate(extraction.expenses):
+        expense = await _match(session, entity, found)
+        matched.append((found, expense))
         session.add(
             Proposal(
                 entity_id=entity.id,
@@ -350,10 +363,13 @@ async def _read_document(
                 document_id=document.id,
                 kind="expense_update" if expense else "expense_new",
                 expense_id=expense.id if expense else None,
-                payload=payload,
-                provenance=provenance,
+                payload=_payload(found),
+                provenance=_found_provenance(found, document.id),
+                position=position,
             )
         )
+    if len(matched) == 1:
+        expense = matched[0][1]
         reply.text += (
             f" It matches the {expense.date:%b %d} {expense.provider} expense "
             "in your Log."
@@ -361,7 +377,41 @@ async def _read_document(
             else " Check the proposed expense before saving it."
         )
         return "visit_proposed"
-    return "nothing_extracted"
+    what = "EOB" if extraction.document_type == "eob" else "document"
+    noun = "claims" if extraction.document_type == "eob" else "expenses"
+    reply.text += (
+        f" This {what} lists {len(matched)} {noun}; each has its own proposal."
+    )
+    updates = [(f, e) for f, e in matched if e is not None]
+    for found, e in updates:
+        number = found.claim.claim_number if found.claim else None
+        reply.text += (
+            f" {f'Claim {number}' if number else 'One'} matches the "
+            f"{e.date:%b %d} {e.provider} expense in your Log."
+        )
+    if len(updates) < len(matched):
+        reply.text += " Check each proposed expense before saving it."
+    return "visits_proposed"
+
+
+def _payload(found: ExtractedExpense) -> dict:
+    """The payload keeps the service lines (without evidence) for review."""
+    payload = found.model_dump(
+        mode="json",
+        exclude={"evidence": True, "service_lines": {"__all__": {"evidence"}}},
+        exclude_none=True,
+    )
+    if not payload.get("service_lines"):
+        payload.pop("service_lines", None)
+    return payload
+
+
+def _found_provenance(found: ExtractedExpense, document_id: uuid.UUID) -> dict:
+    provenance = plans._provenance(found.evidence, document_id)
+    for n, line in enumerate(found.service_lines):
+        for name, entry in plans._provenance(line.evidence, document_id).items():
+            provenance[f"service_lines.{n}.{name}"] = entry
+    return provenance
 
 
 async def _match(

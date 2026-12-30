@@ -3,7 +3,8 @@
 It reads the text of the uncompressed synthetic PDFs that
 scripts/generate_synthetic_pdfs.py writes, and pulls fields out by their labels,
 the way a real model reads a document. It is not a general PDF reader: any other
-file gets an "other" document with nothing extracted.
+file gets an "other" document with nothing extracted. An EOB with several
+"Claim number:" lines gives one expense per claim, each read from its own lines.
 
 It cannot read pixels either. The synthetic screenshots and photos that
 scripts/generate_synthetic_images.py writes carry the strings they draw, in
@@ -112,6 +113,23 @@ class _Reader:
     def __init__(self, pages: list[list[str]]):
         self.lines = [(n + 1, s) for n, page in enumerate(pages) for s in page]
 
+    def claims(self) -> list["_Reader"]:
+        """An EOB listing several claims, one reader per claim: from each
+        "Claim number:" line to the next. Otherwise just this reader."""
+        starts = [
+            i
+            for i, (_p, line) in enumerate(self.lines)
+            if line.startswith("Claim number: ")
+        ]
+        if len(starts) < 2:
+            return [self]
+        out = []
+        for start, end in zip(starts, [*starts[1:], len(self.lines)], strict=True):
+            part = _Reader([])
+            part.lines = self.lines[start:end]
+            out.append(part)
+        return out
+
     def find(self, pattern: str) -> tuple[int, str, re.Match] | None:
         for page, line in self.lines:
             m = re.search(pattern, line)
@@ -171,7 +189,10 @@ def _visit(r: _Reader, kind: str) -> ExtractedExpense:
                 ("patient_responsibility", 5),
             ):
                 money(field, "Total", offset)
-            v.type, v.category = "Oral surgery", "outpatient_surgery"
+            v.type, v.category = next(
+                (kind for word, kind in EOB_KINDS if word in (v.provider or "")),
+                (None, None),
+            )
         elif row:
             for field, offset in (
                 ("billed_amount", 1),
@@ -217,6 +238,15 @@ def _visit(r: _Reader, kind: str) -> ExtractedExpense:
         elif r.find(r"Dermatology|biopsy"):
             v.type, v.category = "Specialist", "specialist"
     return v
+
+
+# What kind of care an EOB's claim was, by the synthetic provider's name.
+EOB_KINDS = (
+    ("Oral Surgery", ("Oral surgery", "outpatient_surgery")),
+    ("Allergy", ("Specialist", "specialist")),
+    ("Orthopedics", ("Specialist", "specialist")),
+    ("Radiology", ("X-ray", "diagnostic_test")),
+)
 
 
 def _service_lines(r: _Reader, v: ExtractedExpense) -> None:
@@ -384,10 +414,18 @@ def extract(
     hit = r.find(r"^Document type: (.+)$") if pages else None
     kind = TYPES.get(hit[2].group(1), "other") if hit else "other"
     if kind in ("bill", "receipt", "eob"):
-        expense = _visit(r, kind)
+        expenses = (
+            [_visit(part, kind) for part in r.claims()]
+            if kind == "eob"
+            else [_visit(r, kind)]
+        )
         return Extraction(
-            document_type=kind, summary=_visit_summary(kind, expense), expense=expense
-        )  # type: ignore[arg-type]
+            document_type=kind,  # type: ignore[arg-type]
+            summary=_visit_summary(kind, expenses[0])
+            if len(expenses) == 1
+            else _claims_summary(expenses),
+            expenses=expenses,
+        )
     if kind in ("sbc", "eoc"):
         plan = _plan(r)
         return Extraction(
@@ -421,6 +459,19 @@ def _visit_summary(kind: str, v: ExtractedExpense) -> str:
         f"{v.patient}'s expense on {when}. Amount paid: {_money(v.amount_paid)}"
         + (f" by {v.payment_method}." if v.payment_method else ".")
     )
+
+
+def _claims_summary(claims: list[ExtractedExpense]) -> str:
+    listed = "; ".join(
+        f"{v.patient} at {v.provider} on "
+        f"{v.date.strftime('%b %d') if v.date else 'an unknown date'}, patient "
+        f"responsibility {_money(v.patient_responsibility)}"
+        for v in claims
+    )
+    return (
+        f"This is an Explanation of Benefits, not a bill. It lists {len(claims)} "
+        f"claims: {listed}."
+    )[:1500]
 
 
 def _plan_summary(kind: str, p: ExtractedPlan) -> str:

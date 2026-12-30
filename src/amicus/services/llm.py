@@ -1,11 +1,22 @@
 """Model calls: the deterministic stub, or OpenRouter on the User's own key.
 
 Every OpenRouter request is routed only to zero-data-retention endpoints with
-data collection denied, and PDFs are read by the model itself (the native
-engine), never by a separate parsing service. Prompts, documents and replies
-are never logged; logs carry the operation, status and timing only.
+data collection denied. A PDF's own text layer is read locally
+(services/pdf_pages.py) and the model gets that text, page by page; only pages
+without a text layer (scans, photos) go to it as a PDF of just those pages, read
+by the model itself (the native engine), never by a separate parsing service.
+Images go downscaled (storage.for_model). Prompts, documents and replies are
+never logged; logs carry the operation, status, counts and timing only.
+
+Long documents are read in chunks of pages: at most CHUNK_PAGES pages and about
+CHUNK_CHARS characters of page text each (about 15,000 tokens; a page longer
+than that goes alone), at most PARALLEL_CHUNKS at a time. The chunks' expenses
+are joined, one per claim number, and an evidence page outside the pages a
+chunk was given is dropped rather than trusted. pdf_pages.MAX_PAGES bounds the
+number of chunks.
 """
 
+import asyncio
 import base64
 import json
 import time
@@ -13,26 +24,35 @@ from typing import Any
 
 import httpx
 import structlog
-from pydantic import SecretStr, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from amicus.config import settings
-from amicus.services import stub_model
+from amicus.services import pdf_pages, storage, stub_model
 from amicus.services.errors import RejectionError
-from amicus.services.extraction_schema import Extraction
+from amicus.services.extraction_schema import Evidence, ExtractedExpense, Extraction
 
 log = structlog.get_logger()
 STUB = "stub"
 PROVIDER = {"zdr": True, "data_collection": "deny"}
 # Tests replace this with an httpx.MockTransport.
 transport: httpx.AsyncBaseTransport | None = None
+CHUNK_PAGES = 20
+CHUNK_CHARS = 60_000
+PARALLEL_CHUNKS = 4
 
 EXTRACT_PROMPT = """You read one health document (a bill, receipt, explanation of
 benefits, summary of benefits and coverage, or evidence of coverage) and return
 JSON matching the schema. Amounts are integer cents. Leave anything the document
 does not state as null; never guess and never use zero for unknown. For each
 value you fill, add an evidence entry under the same field name with the 1-based
-page, the exact quoted text and a confidence from 0 to 1. Put expense facts in
-`expense` and plan facts in `plan`. People are first names only. Use the terms
+page, the exact quoted text and a confidence from 0 to 1. The document may come
+as its text, each page labelled "Page N:"; cite those page numbers. Pages
+without text come as an attached PDF, with the page numbers they have in the
+document; cite those. Put expense facts in `expenses` and plan facts in `plan`.
+An EOB or statement often lists several claims (different providers or dates of
+service, each with its own claim number): add one `expenses` entry per claim,
+each with its own claim number, amounts and service lines. A bill or receipt
+for one visit is one entry. People are first names only. Use the terms
 of the CMS uniform glossary: billed amount, allowed amount, plan paid, amount
 applied to the deductible, and patient responsibility (what the plan says the
 patient owes, such as "You owe" on an EOB). Fill amount paid only when the
@@ -40,10 +60,10 @@ document shows a payment was made; patient responsibility is not a payment.
 Coverage is covered, self_pay or excluded; network status applies only to
 covered care. The document may be a screenshot of an insurer's member portal or
 a phone photo; read it the same way. When an EOB or itemized bill lists
-services, add one entry per row to `expense.service_lines`, in order, with its
-code (CPT, HCPCS or revenue code), description, date, units and that row's
+services, add one entry per row to that claim's `service_lines`, in order, with
+its code (CPT, HCPCS or revenue code), description, date, units and that row's
 amounts; leave service lines empty when no rows are listed. Put the plan's claim
-number from an EOB in `expense.claim.claim_number`. The summary explains in
+number from an EOB in that entry's `claim.claim_number`. The summary explains in
 plain language, using those terms, what the document says and what, if
 anything, the patient owes. You only propose; a
 person confirms."""
@@ -121,54 +141,83 @@ async def _complete(key: SecretStr, body: dict) -> dict:
     return response.json()
 
 
-def _file_part(data: bytes, content_type: str) -> dict:
+def _pdf_part(data: bytes) -> dict:
     encoded = base64.b64encode(data).decode()
-    if content_type == "application/pdf":
-        return {
-            "type": "file",
-            "file": {
-                "filename": "document.pdf",
-                "file_data": f"data:application/pdf;base64,{encoded}",
-            },
-        }
     return {
-        "type": "image_url",
-        "image_url": {"url": f"data:{content_type};base64,{encoded}"},
+        "type": "file",
+        "file": {
+            "filename": "document.pdf",
+            "file_data": f"data:application/pdf;base64,{encoded}",
+        },
     }
 
 
-async def extract(
-    key: SecretStr | None,
-    data: bytes,
-    content_type: str,
-    original: bytes | None = None,
-) -> Extraction:
-    """Reads the stored document `data` (images already stripped of metadata).
+def _image_part(data: bytes) -> dict:
+    encoded = base64.b64encode(storage.for_model(data)).decode()
+    return {
+        "type": "image_url",
+        "image_url": {"url": f"data:image/jpeg;base64,{encoded}"},
+    }
 
-    `original` is the upload as sent. Only the stub reads it, because the
-    synthetic screenshots carry their text in a metadata field that storage
-    strips (see stub_model); it is never sent to a model.
-    """
-    if settings.model == STUB:
-        return stub_model.extract(data, content_type, original)
-    assert key is not None
-    reply = await _complete(
-        key,
-        {
-            "messages": [
-                {"role": "system", "content": EXTRACT_PROMPT},
-                {"role": "user", "content": [_file_part(data, content_type)]},
-            ],
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "extraction",
-                    "schema": Extraction.model_json_schema(),
-                },
+
+def chunks(texts: list[str]) -> list[list[int]]:
+    """The document's 1-based pages, in order, in chunks read one call each."""
+    out: list[list[int]] = [[]]
+    size = 0
+    for page, text in enumerate(texts, 1):
+        chars = len(text) if pdf_pages.has_text(text) else 0
+        if out[-1] and (len(out[-1]) >= CHUNK_PAGES or size + chars > CHUNK_CHARS):
+            out.append([])
+            size = 0
+        out[-1].append(page)
+        size += chars
+    return out
+
+
+def _chunk_parts(
+    data: bytes, texts: list[str], pages: list[int], chunked: bool
+) -> list[dict]:
+    """A chunk's pages as the model reads them: text pages as text, the rest as a
+    PDF of just those pages (the whole file when that is every page)."""
+    written = [p for p in pages if pdf_pages.has_text(texts[p - 1])]
+    scanned = [p for p in pages if p not in written]
+    lines = []
+    if chunked:
+        lines.append(
+            f"These are pages {pages[0]}-{pages[-1]} of a {len(texts)}-page "
+            "document; other requests read the rest. Report what these pages "
+            "show, including a claim that starts or continues here."
+        )
+    lines += [f"Page {p}:\n{texts[p - 1].strip()}" for p in written]
+    if scanned:
+        lines.append(
+            "Pages without a text layer are attached as a PDF holding document "
+            f"pages {', '.join(map(str, scanned))}, in that order."
+        )
+    parts: list[dict] = [{"type": "text", "text": "\n\n".join(lines)}] if lines else []
+    if scanned:
+        whole = len(scanned) == len(texts)
+        parts.append(_pdf_part(data if whole else pdf_pages.subset(data, scanned)))
+    return parts
+
+
+async def _read(key: SecretStr, parts: list[dict]) -> Extraction:
+    body: dict[str, Any] = {
+        "messages": [
+            {"role": "system", "content": EXTRACT_PROMPT},
+            {"role": "user", "content": parts},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "extraction",
+                "schema": Extraction.model_json_schema(),
             },
-            "plugins": [{"id": "file-parser", "pdf": {"engine": "native"}}],
         },
-    )
+    }
+    if any(part["type"] == "file" for part in parts):
+        body["plugins"] = [{"id": "file-parser", "pdf": {"engine": "native"}}]
+    reply = await _complete(key, body)
     try:
         content = reply["choices"][0]["message"]["content"]
         return Extraction.model_validate(json.loads(content))
@@ -179,6 +228,113 @@ async def extract(
             "The model's reading of this document could not be used. Try again.",
             502,
         ) from None
+
+
+def _drop_other_pages(model: BaseModel, pages: set[int]) -> None:
+    """Evidence citing a page this chunk was not given is unknown, not trusted."""
+    for name in type(model).model_fields:
+        value = getattr(model, name)
+        items = (
+            value.values()
+            if isinstance(value, dict)
+            else value
+            if isinstance(value, list)
+            else [value]
+        )
+        for item in items:
+            if isinstance(item, Evidence):
+                if item.page not in pages:
+                    item.page = None
+            elif isinstance(item, BaseModel):
+                _drop_other_pages(item, pages)
+
+
+def _combine[M: BaseModel](a: M, b: M) -> M:
+    """`a` with what only `b` states: lists joined, evidence added, else a's."""
+    values: dict[str, Any] = {}
+    for name in type(a).model_fields:
+        x, y = getattr(a, name), getattr(b, name)
+        if isinstance(x, list):
+            values[name] = x + y
+        elif isinstance(x, dict):
+            values[name] = {**y, **x}
+        elif isinstance(x, BaseModel) and isinstance(y, BaseModel):
+            values[name] = _combine(x, y)
+        else:
+            values[name] = y if x is None else x
+    return a.model_copy(update=values)
+
+
+def _claim_number(found: ExtractedExpense) -> str | None:
+    number = found.claim.claim_number if found.claim else None
+    return number.strip().upper() if number and number.strip() else None
+
+
+def merge(readings: list[Extraction]) -> Extraction:
+    """One document's chunk readings as one: an expense per claim number."""
+    main = next((r for r in readings if r.document_type != "other"), readings[0])
+    expenses: list[ExtractedExpense] = []
+    by_number: dict[str, int] = {}
+    plan = None
+    for reading in readings:
+        for found in reading.expenses:
+            number = _claim_number(found)
+            if number is not None and number in by_number:
+                at = by_number[number]
+                expenses[at] = _combine(expenses[at], found)
+                continue
+            if number is not None:
+                by_number[number] = len(expenses)
+            expenses.append(found)
+        if reading.plan is not None:
+            plan = reading.plan if plan is None else _combine(plan, reading.plan)
+    return Extraction(
+        document_type=main.document_type,
+        summary=main.summary,
+        expenses=expenses,
+        plan=plan,
+    )
+
+
+async def extract(
+    key: SecretStr | None,
+    data: bytes,
+    content_type: str,
+    original: bytes | None = None,
+    pages: list[str] | None = None,
+) -> Extraction:
+    """Reads the stored document `data` (images already stripped of metadata).
+
+    `pages` is a PDF's text layer, page by page, as storage read it (read again
+    when not given). `original` is the upload as sent. Only the stub reads it,
+    because the synthetic screenshots carry their text in a metadata field that
+    storage strips (see stub_model); it is never sent to a model.
+    """
+    if settings.model == STUB:
+        return stub_model.extract(data, content_type, original)
+    assert key is not None
+    if content_type != "application/pdf":
+        return await _read(key, [_image_part(data)])
+    texts = pages if pages is not None else pdf_pages.page_texts(data)
+    groups = chunks(texts)
+    limit = asyncio.Semaphore(PARALLEL_CHUNKS)
+
+    async def read(group: list[int]) -> Extraction:
+        async with limit:
+            reading = await _read(
+                key, _chunk_parts(data, texts, group, len(groups) > 1)
+            )
+        _drop_other_pages(reading, set(group))
+        return reading
+
+    readings = await asyncio.gather(*(read(group) for group in groups))
+    log.info(
+        "extraction_read",
+        pages=len(texts),
+        scanned=sum(1 for t in texts if not pdf_pages.has_text(t)),
+        chunks=len(groups),
+    )
+    return merge(list(readings))
 
 
 async def chat_turn(

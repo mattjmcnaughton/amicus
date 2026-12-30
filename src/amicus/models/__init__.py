@@ -592,6 +592,23 @@ class DocumentFile(Base):
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class DocumentPage(Base):
+    """One PDF page's own text layer, read locally (services/pdf_pages.py), sealed.
+
+    `has_text` is false for a page without a text layer (a scan or photo), which
+    is the only kind a model is sent as an image.
+    """
+
+    __tablename__ = "document_pages"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    page: Mapped[int] = mapped_column(Integer, primary_key=True)  # 1-based
+    text: Mapped[str] = mapped_column(SealedText)
+    has_text: Mapped[bool] = mapped_column(Boolean)
+
+
 class Claim(Base):
     """The request to the plan for an expense (CMS "Claim"). One per expense for now."""
 
@@ -721,6 +738,8 @@ class Proposal(Base):
     )
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
+    # Order among one reply's proposals: an EOB's claims, as the document lists them.
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Plan(Base):

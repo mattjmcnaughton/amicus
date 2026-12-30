@@ -122,3 +122,29 @@ def test_screenshot_and_photo_uploads_stay_out_of_logs(client, capsys):
         "EX101", "82000", "64000", "$820", "2026-11-18", CANARY_NOTE,
     ):  # fmt: skip
         assert value not in output, value
+
+
+def test_multi_claim_eob_page_text_stays_out_of_logs(client, capsys):
+    entity = f"/api/entities/{HOUSEHOLD}"
+    c = client.post(f"{entity}/conversations").json()["id"]
+    eob = (FIXTURES / "eob-multi-claim-example-mutual.pdf").read_bytes()
+    reply = client.post(
+        f"{entity}/conversations/{c}/messages",
+        data={"text": CANARY_NOTE},
+        files={"file": ("eob.pdf", eob, "application/pdf")},
+    )
+    assert reply.status_code == 200
+    proposals = reply.json()["proposals"]
+    assert len(proposals) == 3
+    for proposal in proposals:
+        client.post(f"{entity}/proposals/{proposal['id']}/confirm", json={})
+
+    printed = capsys.readouterr()
+    output = printed.out + printed.err
+    assert '"event": "chat_message"' in output
+    # The claims' people, providers, claim numbers, codes, dates and amounts.
+    for value in (
+        "Robin", "Casey", "Sunrise", "Juniper", "Brookside", "EX-CLM-7010",
+        "EX301", "44500", "$445", "2026-12-08", "Page 2", CANARY_NOTE,
+    ):  # fmt: skip
+        assert value not in output, value

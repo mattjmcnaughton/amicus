@@ -4,9 +4,12 @@ The stub model reads the generated fixtures, so nothing leaves the test.
 """
 
 import asyncio
+import base64
 import datetime as dt
 import io
 import json
+import re
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -188,10 +191,18 @@ def test_files_that_are_not_documents_are_refused(client):
     assert response.json()["code"] == "unsupported_file"
 
 
+class Calls(list):
+    """The requests the fake OpenRouter saw. A test may set `reply` to a function
+    from a request body to the extraction to return."""
+
+    reply: Callable[[dict], dict] | None = None
+
+
 @pytest.fixture
 def openrouter(monkeypatch):
     """A fake OpenRouter that records each request; no request leaves the test."""
-    seen: list[httpx.Request] = []
+    seen = Calls()
+    # The former single `expense` shape, which still reads as one expense.
     extraction = {
         "document_type": "receipt",
         "summary": "A pharmacy receipt.",
@@ -202,7 +213,8 @@ def openrouter(monkeypatch):
         seen.append(request)
         if request.url.path.endswith("/key"):
             return httpx.Response(200, json={"data": {}})
-        content = json.dumps(extraction)
+        found = seen.reply(json.loads(request.content)) if seen.reply else extraction
+        content = json.dumps(found)
         return httpx.Response(
             200, json={"choices": [{"message": {"content": content}}]}
         )
@@ -395,13 +407,15 @@ def test_an_eob_with_service_lines_replaces_a_logged_expenses_lines(
         return Extraction(
             document_type="eob",
             summary="An EOB.",
-            expense=ExtractedExpense(
-                date=dt.date(2026, 10, 30),
-                patient="Jordan",
-                provider="Fernwood Physical Therapy",
-                allowed_amount=30000,
-                service_lines=lines,
-            ),
+            expenses=[
+                ExtractedExpense(
+                    date=dt.date(2026, 10, 30),
+                    patient="Jordan",
+                    provider="Fernwood Physical Therapy",
+                    allowed_amount=30000,
+                    service_lines=lines,
+                )
+            ],
         )
 
     monkeypatch.setattr(stub_model, "extract", read)
@@ -424,3 +438,253 @@ def test_an_eob_with_service_lines_replaces_a_logged_expenses_lines(
     client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
     replaced = expense(client, PHYSICAL_THERAPY)["service_lines"]
     assert [(s["code"], s["units"]) for s in replaced] == [("EX201", 3)]
+
+
+# --- EOBs listing several claims, page text and long PDFs -------------------------
+
+MULTI_CLAIM_EOB = "eob-multi-claim-example-mutual.pdf"
+
+
+def test_an_eob_listing_three_claims_makes_a_proposal_for_each(client):
+    c = conversation(client)
+    response = client.post(
+        f"{ENTITY}/conversations/{c}/messages",
+        files={"file": (MULTI_CLAIM_EOB, (FIXTURES / MULTI_CLAIM_EOB).read_bytes())},
+    )
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    reply = body["messages"][-1]
+    assert "This EOB lists 3 claims" in reply["text"]
+    allergy, xray, ortho = body["proposals"]
+    assert reply["proposals"] == body["proposals"]
+    assert reply["proposal"] == allergy  # the first, for clients that show one
+    assert {p["document_id"] for p in body["proposals"]} == {
+        body["messages"][0]["document"]["id"]
+    }
+    assert [p["kind"] for p in body["proposals"]] == ["expense_new"] * 3
+    assert [p["payload"]["claim"]["claim_number"] for p in body["proposals"]] == [
+        "EX-CLM-70101",
+        "EX-CLM-70102",
+        "EX-CLM-70103",
+    ]
+    assert [
+        [line["code"] for line in p["payload"]["service_lines"]]
+        for p in body["proposals"]
+    ] == [["EX301", "EX302"], ["EX311", "EX312"], ["EX321", "EX322"]]
+    # Each claim's evidence cites its own page.
+    assert [p["provenance"]["claim"]["page"] for p in body["proposals"]] == [2, 3, 4]
+    assert xray["provenance"]["service_lines.1.code"]["page"] == 3
+    # The conversation shows them too, and they wait in document order.
+    again = client.get(f"{ENTITY}/conversations/{c}").json()["messages"][-1]
+    assert again["proposals"] == body["proposals"]
+    waiting = client.get(f"{ENTITY}/proposals").json()
+    assert [w["id"] for w in waiting] == [p["id"] for p in body["proposals"]]
+
+    # Robin's claim lands on her Dec 8 allergy visit (same patient and date).
+    done = client.post(f"{ENTITY}/proposals/{allergy['id']}/confirm", json={})
+    assert done.status_code == 200, done.json()
+    first = expense(client, done.json()["expense_id"])
+    assert first["visit_id"] == ROBIN_ALLERGY_VISIT
+    assert first["claim"]["claim_number"] == "EX-CLM-70101"
+    assert [(s["code"], s["plan_paid"]) for s in first["service_lines"]] == [
+        ("EX301", 11200),
+        ("EX302", 15200),
+    ]
+    # Casey's Nov 22 X-ray is four days from her dental visit: Needs a visit.
+    done = client.post(f"{ENTITY}/proposals/{xray['id']}/confirm", json={})
+    second = expense(client, done.json()["expense_id"])
+    assert second["visit_id"] is None
+    assert second["suggested_visit_ids"] == [DENTAL_VISIT]
+    assert second["claim"]["claim_number"] == "EX-CLM-70102"
+    assert second["patient_responsibility"] == 17500
+    # Casey's Dec 15 consultation is near no visit of hers: it starts one.
+    done = client.post(f"{ENTITY}/proposals/{ortho['id']}/confirm", json={})
+    third = expense(client, done.json()["expense_id"])
+    assert third["visit_id"] not in (None, DENTAL_VISIT, ROBIN_ALLERGY_VISIT)
+    assert third["claim"]["claim_number"] == "EX-CLM-70103"
+    assert [s["code"] for s in third["service_lines"]] == ["EX321", "EX322"]
+    assert third["network_status"] == "out"
+    assert client.get(f"{ENTITY}/proposals").json() == []
+    assert len(client.get(f"{ENTITY}/expenses").json()) == 15
+
+
+def test_each_pdf_pages_text_is_stored_sealed(client):
+    send(client, conversation(client), pdf=MULTI_CLAIM_EOB)
+
+    async def raw():
+        async with async_session() as session:
+            rows = await session.execute(
+                text("SELECT page, text, has_text FROM document_pages ORDER BY page")
+            )
+            return rows.all()
+
+    rows = asyncio.run(raw())
+    assert [(page, has) for page, _text, has in rows] == [
+        (1, True),
+        (2, True),
+        (3, True),
+        (4, True),
+    ]
+    assert all(t.startswith("enc:v") for _p, t, _h in rows)
+    assert not any("Sunrise" in t or "EX-CLM" in t for _p, t, _h in rows)
+
+
+def _pdf(pages: list[list[str]]) -> bytes:
+    """A synthetic PDF with these lines on each page; a page with none gets only
+    a drawn box, like a scan without a text layer."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    out = io.BytesIO()
+    canvas = Canvas(out, invariant=1)
+    for lines in pages:
+        if not lines:
+            canvas.rect(72, 72, 300, 400, fill=1)
+        for n, line in enumerate(lines):
+            canvas.drawString(72, 720 - 16 * n, line)
+        canvas.showPage()
+    canvas.save()
+    return out.getvalue()
+
+
+def _long_statement() -> bytes:
+    """60 pages of a synthetic EOB statement: a claim every 10 pages, and claim
+    EX-CLM-90002 runs across pages 20 and 21, where a chunk ends."""
+    pages = [
+        [f"Example Mutual Health statement, page {n}", "Synthetic filler text."]
+        for n in range(1, 61)
+    ]
+    for page, number, code in (
+        (5, "EX-CLM-90001", "EX401"),
+        (20, "EX-CLM-90002", "EX402"),
+        (21, "EX-CLM-90002", "EX403"),
+        (35, "EX-CLM-90003", "EX404"),
+        (55, "EX-CLM-90004", "EX405"),
+    ):
+        pages[page - 1] += [f"Claim number: {number}", f"{code} Synthetic service"]
+    return _pdf(pages)
+
+
+def _read_like_a_model(body: dict) -> dict:
+    """What a model would find in the page text it was sent."""
+    content = body["messages"][1]["content"]
+    sent = "\n".join(part["text"] for part in content if part["type"] == "text")
+    expenses: dict[str, dict] = {}
+    for chunk in re.split(r"(?=^Page \d+:$)", sent, flags=re.M):
+        page = re.match(r"Page (\d+):", chunk)
+        claim = re.search(r"Claim number: (\S+)", chunk)
+        if not (page and claim):
+            continue
+        n = int(page.group(1))
+        code = re.search(r"(EX\d{3}) ", chunk)
+        found = expenses.setdefault(
+            claim.group(1),
+            {
+                "date": "2026-03-02",
+                "patient": "Robin",
+                "provider": "Example Statement Clinic",
+                "claim": {"claim_number": claim.group(1)},
+                "service_lines": [],
+                # The real page, and one this chunk was never given.
+                "evidence": {
+                    "claim": {"page": n, "quote": claim.group(0)},
+                    "provider": {"page": 999, "quote": "Example Statement Clinic"},
+                },
+            },
+        )
+        found["service_lines"].append(
+            {"code": code.group(1) if code else None, "evidence": {"code": {"page": n}}}
+        )
+    return {
+        "document_type": "eob",
+        "summary": "A synthetic statement.",
+        "expenses": list(expenses.values()),
+    }
+
+
+def test_a_long_pdf_goes_to_the_model_as_page_text_in_chunks(client, openrouter):
+    key = "sk-or-v1-" + "0" * 40 + "wxyz"  # privacy-scan: allow
+    client.put("/api/model-key", json={"key": key})
+    openrouter.reply = _read_like_a_model
+    pdf = _long_statement()
+    response = client.post(
+        f"{ENTITY}/conversations/{conversation(client)}/messages",
+        files={"file": ("statement.pdf", pdf, "application/pdf")},
+    )
+    assert response.status_code == 200, response.json()
+
+    calls = [
+        json.loads(r.content)
+        for r in openrouter
+        if r.url.path.endswith("/chat/completions")
+    ]
+    assert len(calls) == 3  # 60 pages, 20 a chunk
+    for n, body in enumerate(calls):
+        assert body["provider"] == {"zdr": True, "data_collection": "deny"}
+        assert body["model"] == "example/model"
+        assert "plugins" not in body  # no PDF is sent
+        content = body["messages"][1]["content"]
+        assert [part["type"] for part in content] == ["text"]
+        sent = content[0]["text"]
+        assert f"pages {20 * n + 1}-{20 * n + 20} of a 60-page document" in sent
+        assert f"Page {20 * n + 1}:\nExample Mutual Health statement" in sent
+        assert f"Page {20 * n + 21}:" not in sent
+    assert "Page 20:" in calls[0]["messages"][1]["content"][0]["text"]
+    assert "%PDF" not in json.dumps(calls)
+
+    proposals = response.json()["proposals"]
+    # One proposal per claim: the claim split across two chunks is one.
+    assert [p["payload"]["claim"]["claim_number"] for p in proposals] == [
+        "EX-CLM-90001",
+        "EX-CLM-90002",
+        "EX-CLM-90003",
+        "EX-CLM-90004",
+    ]
+    split = proposals[1]
+    assert [s["code"] for s in split["payload"]["service_lines"]] == [
+        "EX402",
+        "EX403",
+    ]
+    assert split["provenance"]["claim"]["page"] == 20
+    assert split["provenance"]["service_lines.1.code"]["page"] == 21
+    assert [p["provenance"]["claim"]["page"] for p in proposals] == [5, 20, 35, 55]
+    # A page the model was never given is not trusted as evidence.
+    assert all(p["provenance"]["provider"]["page"] is None for p in proposals)
+
+
+def test_only_pages_without_text_go_to_the_model_as_a_pdf(client, openrouter):
+    from pypdf import PdfReader
+
+    client.put("/api/model-key", json={"key": "sk-or-v1-" + "0" * 44})
+    pdf = _pdf(
+        [
+            ["Synthetic page one text for Amicus tests"],
+            [],
+            ["Synthetic page three text here"],
+        ]
+    )
+    send_pdf = client.post(
+        f"{ENTITY}/conversations/{conversation(client)}/messages",
+        files={"file": ("scan.pdf", pdf, "application/pdf")},
+    )
+    assert send_pdf.status_code == 200, send_pdf.json()
+    body = json.loads(openrouter[-1].content)
+    assert body["provider"] == {"zdr": True, "data_collection": "deny"}
+    assert body["plugins"] == [{"id": "file-parser", "pdf": {"engine": "native"}}]
+    words, attached = body["messages"][1]["content"]
+    assert "Page 1:\nSynthetic page one" in words["text"]
+    assert "Page 3:\nSynthetic page three" in words["text"]
+    assert "Page 2:" not in words["text"]
+    assert "document pages 2, in that order" in words["text"]
+    data = attached["file"]["file_data"].removeprefix("data:application/pdf;base64,")
+    assert len(PdfReader(io.BytesIO(base64.b64decode(data))).pages) == 1
+
+
+def test_a_pdf_over_the_page_limit_is_refused(client):
+    c = conversation(client)
+    response = client.post(
+        f"{ENTITY}/conversations/{c}/messages",
+        files={"file": ("long.pdf", _pdf([[]] * 301), "application/pdf")},
+    )
+    assert response.status_code == 413
+    assert response.json()["code"] == "too_many_pages"
+    assert client.get(f"{ENTITY}/conversations/{c}").json()["messages"] == []

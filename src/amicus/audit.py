@@ -277,6 +277,7 @@ FOLDED: dict[type, tuple[type, str, str]] = {
     m.CostShare: (m.Plan, "plan_id", "cost_shares"),
     m.PlanDeadline: (m.Plan, "plan_id", "deadlines"),
     m.DocumentFile: (m.Document, "document_id", "file"),
+    m.DocumentPage: (m.Document, "document_id", "page_text"),
 }
 
 NOT_LOGGED: dict[type, str] = {
