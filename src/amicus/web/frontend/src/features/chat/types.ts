@@ -48,10 +48,10 @@ export interface WaitingProposal {
 /** A record an answer cites as [n]; read from the record when the conversation loads. */
 export interface Citation {
   n: number;
-  kind: "claim" | "visit" | "plan" | "provider" | "term" | "document";
+  kind: "claim" | "visit" | "plan" | "provider" | "term" | "document" | "web";
   id: string;
   label: string;
-  /** Set for glossary terms: /glossary#<id>. */
+  /** Set for glossary terms (/glossary#<id>) and web pages (their http(s) address). */
   href: string | null;
 }
 
@@ -84,6 +84,8 @@ export interface Message {
   actions?: ChatAction[];
   /** The answer came from the stronger, costlier model ("Think harder"). */
   thought_harder?: boolean;
+  /** What the answer searched on the web, exactly as sent. */
+  web_searches?: string[];
 }
 
 /** Every proposal a reply carries, in the order they were read. */

@@ -11,6 +11,7 @@ import {
   needsFullAccessConversation,
   photoReceiptConversation,
   severalDocumentsConversation,
+  webAnswerConversation,
 } from "../mocks/fixtures";
 
 type Args = Omit<
@@ -191,6 +192,10 @@ export const CitedAnswerPanel: Story = {
 /** With Summaries access, a record-level question points to the setting. */
 export const NeedsFullAccess: Story = {
   args: { conversations: [needsFullAccessConversation], onOpen() {} },
+};
+/** An answer that used the web: it shows what was searched and links each page, which opens in a new tab. */
+export const SearchedTheWeb: Story = {
+  args: { conversations: [webAnswerConversation], onOpen() {} },
 };
 /** "Think harder": an answer from the stronger model says it cost more. Press the bulb to switch it on. */
 export const ThoughtHarder: Story = {

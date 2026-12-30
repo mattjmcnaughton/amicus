@@ -75,9 +75,15 @@ The approved privacy plan applies (no OpenTelemetry or Logfire; logs to stdout).
 - Models are reached only through OpenRouter zero-data-retention endpoints with
   `data_collection: deny`, on the signed-in User's own key. There is no operator
   key. Tests and dev use the stub model; tests refuse real model requests.
-- Web search uses Exa on the User's own key, with no shared fallback key. A
-  query never carries health details (names, dates, amounts, IDs, conditions,
-  procedures, document text) unless the User explicitly asked for that search.
+- Web search is chat's `search_web` tool (`src/amicus/services/web_search.py`):
+  Exa through OpenRouter's web search server tool, on the User's own OpenRouter
+  key, in a request whose only input is the query. OpenRouter's zero-data
+  retention does not cover Exa, which may keep queries. `check_query` refuses,
+  in code, any query with a person's or the household's name, an amount, a
+  date, an email or phone number, or an ID, even when the User asks; keep it
+  that way and add a test for each new kind of detail. Conditions and
+  procedures go in a query only when the User asked about them. Chat shows every
+  query sent. MCP does not get the tool.
 - The model proposes; a person confirms. Nothing is saved without confirmation.
 
 ## Development

@@ -149,6 +149,16 @@ same key and routing. It answers questions only; documents are always read by
 than `openai/gpt-6-luna`'s. Claude's zero-retention endpoints (Vertex and
 Bedrock) accept only `tool_choice` `auto` and `none`.
 
+Chat can search the web (`services/web_search.py`): the model calls
+`search_web`, Amicus checks the query (no names, amounts, dates or IDs), and
+one OpenRouter request on the User's key runs the `openrouter:web_search` server
+tool with `engine: exa` and `max_uses: 1`; results come from its `url_citation`
+annotations. Each search costs about $0.007 plus a short `MODEL` request, even in
+Think harder; at most 2 run per answer. With `MODEL=stub`, "Search the web for
+X" searches X as typed and returns pages on `example.test`, so tests can try
+to leak details. The `web_` cases in `scripts/eval_assistant.py` check a real
+model's queries against the question's own personal details.
+
 ```sh
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```

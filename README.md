@@ -53,6 +53,11 @@ built to keep them:
   key, wrapped by a master key; chat messages, conversation titles and quoted lines
   are encrypted too. This is encryption at rest, not end to end: the server decrypts
   them to show you and to send to your own model.
+- **Web search sends only a checked query.** Chat can search the web through Exa,
+  via OpenRouter on your key. The search request carries only a short general
+  query, which Amicus refuses if it holds a name, amount, date or ID number,
+  and the answer shows exactly what was searched. Exa is not zero-retention, so
+  treat a query as public.
 - **No telemetry.** No analytics, trackers or OpenTelemetry. Logs go to stdout and
   carry event names, IDs, counts and timings, never amounts, names, notes or
   document text.

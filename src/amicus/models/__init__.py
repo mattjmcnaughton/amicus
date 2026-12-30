@@ -736,6 +736,9 @@ class Message(Base):
     access_needed: Mapped[bool] = mapped_column(default=False, server_default="false")
     # The answer came from the stronger, costlier model ("Think harder").
     thought_harder: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # What the answer searched on the web and the pages it cited, sealed:
+    # {queries: [str], sources: [{url, title}]}; web citations number into it.
+    web_search: Mapped[dict[str, list] | None] = mapped_column(SealedJSON)
     # clock_timestamp, not now(): a question and its reply share a transaction,
     # and now() would give both the same time and no reliable order.
     created_at: Mapped[datetime] = mapped_column(

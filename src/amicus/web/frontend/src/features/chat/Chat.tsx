@@ -955,6 +955,20 @@ export function Chat({
                         <Markdown text={m.text} />
                       </div>
                     )}
+                    {m.web_searches && m.web_searches.length > 0 && (
+                      <p className="flex items-start gap-1.5 text-2xs text-muted">
+                        <Icon name="search" className="mt-px size-3.5 shrink-0" />
+                        <span>
+                          Searched the web for{" "}
+                          {m.web_searches.map((q, i) => (
+                            <span key={`${i}-${q}`}>
+                              {i > 0 && " and "}
+                              <q className="font-semibold text-ink">{q}</q>
+                            </span>
+                          ))}
+                        </span>
+                      </p>
+                    )}
                     {m.thought_harder && (
                       <Pill tone="plum" icon="bulb">
                         Thought harder · cost more

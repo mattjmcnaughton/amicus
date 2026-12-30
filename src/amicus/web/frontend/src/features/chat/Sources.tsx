@@ -9,7 +9,17 @@ const KIND_LABELS: Record<Citation["kind"], string> = {
   provider: "Provider",
   term: "Glossary",
   document: "Document",
+  web: "Web",
 };
+
+/** A web page's site, such as cms.gov, so the person sees where a fact is from. */
+function site(href: string): string {
+  try {
+    return new URL(href).hostname.replace(/^www\./, "");
+  } catch {
+    return "Web";
+  }
+}
 // Records the app has an address for; providers and documents are labels only.
 const OPENABLE = new Set<Citation["kind"]>(["claim", "visit", "plan"]);
 
@@ -80,7 +90,17 @@ export function Sources({
               <li key={c.n} className={`${rowClass} min-h-10 flex-nowrap text-sm`}>
                 <span className="w-6 shrink-0 tabular-nums text-muted">[{c.n}]</span>
                 <span className="min-w-0 flex-1">
-                  {c.href ? (
+                  {c.kind === "web" && c.href ? (
+                    // A public page: a new tab, without telling the site where the link was.
+                    <a
+                      className="font-semibold text-pine-strong hover:underline"
+                      href={c.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {c.label}
+                    </a>
+                  ) : c.href ? (
                     <a className="font-semibold text-pine-strong hover:underline" href={c.href}>
                       {c.label}
                     </a>
@@ -96,7 +116,12 @@ export function Sources({
                     <span className="font-semibold">{c.label}</span>
                   )}
                 </span>
-                <span className="shrink-0 text-2xs text-muted">{KIND_LABELS[c.kind]}</span>
+                {c.kind === "web" && c.href ? (
+                  // A long site name gives way to the title on a phone.
+                  <span className="max-w-[35%] truncate text-2xs text-muted">{site(c.href)}</span>
+                ) : (
+                  <span className="shrink-0 text-2xs text-muted">{KIND_LABELS[c.kind]}</span>
+                )}
               </li>
             ))}
           </ol>

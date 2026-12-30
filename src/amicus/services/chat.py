@@ -210,6 +210,8 @@ async def conversation_out(
                 "role": m.role,
                 "text": m.text,
                 "thought_harder": m.thought_harder,
+                # The queries this answer sent to the web, shown under it.
+                "web_searches": (m.web_search or {}).get("queries", []),
                 "document": _document_out(documents.get(m.document_id))
                 if m.document_id
                 else None,
@@ -348,6 +350,7 @@ async def post(
                 reply.text = answered.text
                 reply.citations = answered.citations
                 reply.access_needed = answered.access_needed
+                reply.web_search = answered.web
                 async with audit.acting(session, audit.chat(user.id)):
                     for payload in answered.visits:
                         await propose_visit(session, entity, reply, payload, {})

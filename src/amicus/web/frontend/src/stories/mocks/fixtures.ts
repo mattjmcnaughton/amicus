@@ -934,6 +934,46 @@ export const needsFullAccessConversation: Conversation = {
   ],
 };
 
+/** An answer that searched the web: the query sent is shown and each page is cited. */
+export const webAnswerConversation: Conversation = {
+  id: "c-web",
+  title: "Can a ground ambulance balance bill me?",
+  messages: [
+    {
+      id: "m-web-1",
+      role: "user",
+      text: "Can a ground ambulance balance bill me?",
+      document: null,
+      proposal: null,
+    },
+    {
+      id: "m-web-2",
+      role: "assistant",
+      text: "Yes, often. The federal No Surprises Act covers air ambulances but not ground ambulances, so an out-of-network ground ambulance can bill you the difference [1]. Some states have their own protections, so check your state's rules [2].",
+      document: null,
+      proposal: null,
+      web_searches: ["No Surprises Act ground ambulance balance billing"],
+      citations: [
+        {
+          n: 1,
+          kind: "web",
+          id: "1",
+          label: "Know your rights: surprise medical bills (synthetic page)",
+          href: "https://www.rights.example.test/surprise-bills",
+        },
+        {
+          n: 2,
+          kind: "web",
+          id: "2",
+          label: "State ground ambulance laws (synthetic page)",
+          href: "https://ambulance-laws.example.test/states",
+        },
+      ],
+      actions: [],
+    },
+  ],
+};
+
 /** Outside agents' keys and connected apps (MCP). */
 export const agentKeys: AgentKey[] = [
   {

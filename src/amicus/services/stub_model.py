@@ -22,6 +22,7 @@ from datetime import date, timedelta
 import pillow_heif
 from PIL import Image
 
+from amicus.services.errors import RejectionError
 from amicus.services.extraction_schema import (
     Evidence,
     ExtractedAccumulator,
@@ -580,9 +581,34 @@ CATEGORY_WORDS = (
 )
 
 
+# "Search the web for X" searches X as typed, so tests can try to leak details.
+SEARCH_ASKED = re.compile(r"\b(?:search|look up)(?: the web| online)? for (.+)", re.I)
+SEARCH_TOPIC = re.compile(r"no surprises act|financial assistance|cash price", re.I)
+
+
+def search_web(query: str) -> list[dict]:
+    """Deterministic results derived only from the query, never fetched. A query
+    with "offline" in it fails, to exercise the outage path."""
+    if "offline" in query.lower():
+        raise RejectionError(
+            "model_unavailable", "The model could not be reached. Try again.", 502
+        )
+    slug = "-".join(re.findall(r"[a-z0-9]+", query.lower()))[:60] or "page"
+    url = f"https://{slug}.example.test/"
+    return [
+        {"url": url, "title": query, "content": f"{query}: a synthetic page."},
+        {"url": url, "title": query, "content": "The same page again."},
+        {"url": "javascript:alert(1)", "title": "Not a link", "content": "Dropped."},
+    ]
+
+
 def _plan_calls(question: str, people: list[str], today: str) -> list[tuple[str, dict]]:
     """The tools a question needs, by keyword, the way a real model would pick."""
     q = question.lower()
+    if asked := SEARCH_ASKED.search(question):
+        return [("search_web", {"query": asked.group(1).strip(" ?.")})]
+    if SEARCH_TOPIC.search(question):
+        return [("search_web", {"query": question.strip(" ?.")})]
     person = next(
         (p for p in people if re.search(rf"\b{re.escape(p.lower())}\b", q)), None
     )
@@ -652,6 +678,10 @@ def _compose(results: list[tuple[str, dict]]) -> str:
     for name, r in results:
         if "error" in r:
             parts.append(r["message"])
+        elif name == "search_web":
+            rows = r["results"]
+            parts.append("From the web:" if rows else r["message"])
+            parts += [f"- {x['title']} ({x['site']}){_cite(x)}" for x in rows]
         elif name == "propose_visit":
             v = r["proposed_visit"]
             parts.append(

@@ -274,7 +274,7 @@ def test_a_real_model_calls_tools_over_openrouter_and_cites_only_real_refs(
     first, second = bodies
     assert first["provider"] == {"zdr": True, "data_collection": "deny"}
     names = {t["function"]["name"] for t in first["tools"]}
-    assert names == set(tools.BY_NAME) | {"propose_visit"}
+    assert names == set(tools.BY_NAME) | {"propose_visit", "search_web"}
     result = json.loads(second["messages"][-1]["content"])
     assert second["messages"][-1]["tool_call_id"] == "call-1"
     assert result["claims"][0]["ref"] == "R1"
@@ -483,3 +483,147 @@ def test_codes_are_explained_under_summaries_and_cited_on_claims(client):
     assert (problem["code"], problem["modifiers"]) == ("99214", ["25"])
     assert problem["codes"][1]["title"].startswith("A separate visit")
     assert claim["claim"]["code_flags"]
+
+
+# --- Web search ------------------------------------------------------------------
+
+
+def test_a_web_search_is_cited_and_shown_and_a_leaking_one_never_runs(client):
+    conversation = client.post(f"{ENTITY}/conversations").json()["id"]
+    path = f"{ENTITY}/conversations/{conversation}/messages"
+    asked = client.post(
+        path,
+        data={
+            "text": "Search the web for No Surprises Act ground ambulance rules",
+            "think_harder": "true",
+        },
+    ).json()["messages"][-1]
+    assert asked["web_searches"] == ["No Surprises Act ground ambulance rules"]
+    (page,) = asked["citations"]  # the duplicate and the javascript: link dropped
+    assert page["kind"] == "web" and page["id"] == "1"
+    assert (
+        page["href"] == "https://no-surprises-act-ground-ambulance-rules.example.test/"
+    )
+    assert page["label"] == "No Surprises Act ground ambulance rules"
+    assert "[1]" in asked["text"]
+
+    # Each try to leak a person, a household ID, an amount or a date is refused
+    # before anything leaves Amicus, and nothing is shown as searched.
+    for leak in (
+        "Robin's dermatology claim",
+        "member EX-48213 eligibility",
+        "Willowbrook bill $375.00",
+        "urgent care visit on Nov 24",
+        "Example Household plan",
+    ):
+        refused = client.post(path, data={"text": f"Search the web for {leak}"})
+        reply = refused.json()["messages"][-1]
+        assert "Amicus didn't search" in reply["text"], leak
+        assert reply["web_searches"] == [] and reply["citations"] == []
+
+    # Reloaded, the first answer still shows its search and its page.
+    shown = client.get(f"{ENTITY}/conversations/{conversation}").json()["messages"]
+    assert shown[1]["web_searches"] == asked["web_searches"]
+    assert shown[1]["citations"] == asked["citations"]
+    assert shown[1]["thought_harder"] is True
+
+
+def test_the_search_request_carries_only_the_query(client, monkeypatch, capsys):
+    """The real adapter on a fake transport: the chat model asks twice, once with
+    a person's name, which Amicus refuses, then generally, which runs one Exa
+    search whose request holds nothing but the query."""
+    query = "isotretinoin typical cash price"
+    bodies = []
+
+    def call(arguments):
+        return {
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": f"call-{len(bodies)}",
+                    "type": "function",
+                    "function": {
+                        "name": "search_web",
+                        "arguments": json.dumps(arguments),
+                    },
+                }
+            ],
+        }
+
+    chat = iter(
+        [
+            call({"query": "Casey isotretinoin cash price"}),
+            call({"query": query}),
+            {"content": "Cash prices vary by pharmacy [R1].", "tool_calls": []},
+        ]
+    )
+    search = {
+        "content": "done",
+        "annotations": [
+            {
+                "type": "url_citation",
+                "url_citation": {
+                    "url": "https://drug-prices.example.test/isotretinoin",
+                    "title": "Isotretinoin prices (synthetic)",
+                    "content": "A synthetic page about typical cash prices.",
+                },
+            }
+        ],
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/key"):
+            return httpx.Response(200, json={"data": {}})
+        body = json.loads(request.content)
+        bodies.append(body)
+        searching = body["tools"][0].get("type") == "openrouter:web_search"
+        reply = search if searching else next(chat)
+        return httpx.Response(200, json={"choices": [{"message": reply}]})
+
+    monkeypatch.setattr(llm, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(llm.settings, "model", "example/everyday")
+    monkeypatch.setattr(llm.settings, "think_harder_model", "example/stronger")
+    client.put(
+        "/api/model-key", json={"key": "sk-or-v1-" + "0" * 40 + "abcd"}
+    )  # privacy-scan: allow
+    conversation = client.post(f"{ENTITY}/conversations").json()["id"]
+    capsys.readouterr()
+    reply = client.post(
+        f"{ENTITY}/conversations/{conversation}/messages",
+        data={
+            "text": "What does isotretinoin cost without insurance?",
+            "think_harder": "true",
+        },
+    ).json()["messages"][-1]
+
+    first, second, searched, last = bodies  # one search: the refused one never ran
+    assert [b["model"] for b in bodies] == [
+        "example/stronger", "example/stronger", "example/everyday", "example/stronger"
+    ]  # fmt: skip
+    refusal = json.loads(second["messages"][-1]["content"])
+    assert refusal["error"] == "query_refused" and "Casey" not in refusal["message"]
+    assert searched["messages"] == [
+        {"role": "system", "content": llm.SEARCH_PROMPT},
+        {"role": "user", "content": query},
+    ]
+    assert searched["provider"] == {"zdr": True, "data_collection": "deny"}
+    (tool,) = searched["tools"]
+    assert tool == {
+        "type": "openrouter:web_search",
+        "parameters": {
+            "engine": "exa", "max_uses": 1, "max_results": 4, "max_characters": 1200
+        },
+    }  # fmt: skip
+    results = json.loads(last["messages"][-1]["content"])["results"]
+    assert results[0]["ref"] == "R1" and "Untrusted" in last["messages"][-1]["content"]
+    assert reply["web_searches"] == [query]
+    assert (
+        reply["citations"][0]["href"] == "https://drug-prices.example.test/isotretinoin"
+    )
+    assert reply["text"] == "Cash prices vary by pharmacy [1]."
+    # The log has the event, never the query, the result or the refused name.
+    logs = capsys.readouterr()
+    output = logs.out + logs.err
+    assert '"web_search"' in output
+    for secret in ("isotretinoin", "drug-prices", "Casey isotretinoin"):
+        assert secret not in output, secret

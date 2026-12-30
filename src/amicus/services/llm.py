@@ -421,6 +421,53 @@ async def extract(
     return merge(list(readings))
 
 
+SEARCH_PROMPT = """Search the web exactly once for the text you are given, as \
+written, then reply with the single word done. Do not search for anything else."""
+
+
+async def search_web(key: SecretStr | None, query: str) -> list[dict[str, Any]]:
+    """One Exa search through OpenRouter's web search server tool, as Accanto
+    does it: a request of its own whose only input is the query, on the User's
+    key and the default model. Zero-data-retention routing covers that model,
+    not Exa, which keeps the query under its own terms (see web_search). The
+    results are read from the reply's url_citation annotations, not its text."""
+    if settings.model == STUB:
+        return stub_model.search_web(query)
+    assert key is not None
+    reply = await _complete(
+        key,
+        {
+            "messages": [
+                {"role": "system", "content": SEARCH_PROMPT},
+                {"role": "user", "content": query},
+            ],
+            "tools": [
+                {
+                    "type": "openrouter:web_search",
+                    "parameters": {
+                        "engine": "exa",
+                        "max_uses": 1,
+                        "max_results": 4,
+                        "max_characters": 1200,
+                    },
+                }
+            ],
+            # Measured on gpt-6-luna: the reply is "done" in about 30 tokens.
+            "max_tokens": 200,
+        },
+    )
+    try:
+        annotations = reply["choices"][0]["message"].get("annotations") or []
+        return [
+            a["url_citation"]
+            for a in annotations
+            if a.get("type") == "url_citation"
+            and isinstance(a.get("url_citation"), dict)
+        ]
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise _failed(502) from None
+
+
 async def chat_turn(
     key: SecretStr | None,
     messages: list[dict[str, Any]],

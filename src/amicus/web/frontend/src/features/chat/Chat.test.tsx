@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
+import { webAnswerConversation } from "../../stories/mocks/fixtures";
 import { Chat } from "./Chat";
 import type { ChatActions } from "./types";
 
@@ -441,6 +442,33 @@ it("fills in a missing amount in Edit, in dollars, before saving", async () => {
   fireEvent.click(sheet.getByRole("button", { name: "Confirm" }));
   // Cents, and a blank amount is not known yet; untouched values are not sent.
   await waitFor(() => expect(saved).toEqual([{ billed_amount: 125050, plan_paid: null }]));
+});
+
+it("shows what an answer searched on the web and opens its pages in a new tab", () => {
+  const actions: ChatActions = {
+    newConversation: async () => "c1",
+    send: async () => {},
+    confirm: async () => {},
+    discard: async () => {},
+  };
+  render(
+    <Chat
+      conversation={webAnswerConversation}
+      conversations={[]}
+      onSelect={() => {}}
+      actions={actions}
+      modelLabel="a synthetic model"
+    />,
+  );
+  expect(screen.getByText(/Searched the web for/).textContent).toContain(
+    "No Surprises Act ground ambulance balance billing",
+  );
+  const page = screen.getByRole("link", { name: /Know your rights/ });
+  expect(page.getAttribute("href")).toBe("https://www.rights.example.test/surprise-bills");
+  expect(page.getAttribute("target")).toBe("_blank");
+  expect(page.getAttribute("rel")).toBe("noopener noreferrer");
+  // Its site, not just "Web", so the person sees where the fact comes from.
+  expect(screen.getByText("rights.example.test")).toBeTruthy();
 });
 
 it("thinks harder for one question, or for the rest of the chat, and says it costs more", async () => {
