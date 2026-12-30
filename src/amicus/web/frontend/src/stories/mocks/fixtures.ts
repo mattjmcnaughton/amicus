@@ -8,7 +8,15 @@ import type {
   OAuthRequest,
 } from "../../features/api";
 import type { Conversation, Coverage, Plan, Provenance } from "../../features/chat/types";
-import type { Expense, Lifecycle, Member } from "../../features/domain";
+import type {
+  Claim,
+  Expense,
+  Lifecycle,
+  Member,
+  Provider,
+  ServiceLine,
+  Visit,
+} from "../../features/domain";
 
 export const entities = ["Example Household", "Jordan's own"];
 export const people = ["Jordan", "Casey", "Robin"];
@@ -27,16 +35,17 @@ const stage = (
   amount: number | null,
   nextStep: string,
   due: string | null = null,
+  proof: Lifecycle["proof"] = "not_needed",
 ): Pick<Expense, "claim" | "lifecycle"> => ({
   claim: null,
-  lifecycle: { claim, payment, reimbursement, owed: null, amount, nextStep, due },
+  lifecycle: { claim, payment, reimbursement, owed: null, amount, nextStep, due, proof },
 });
 const REIMBURSE = (amount: string) =>
   `Reimburse ${amount}: an HSA distribution can be now or later, while an FSA reimbursement must be filed before the plan's deadline.`;
 const STAGES: Record<string, Pick<Expense, "claim" | "lifecycle">> = {
-  v01: stage("processed", "paid", "ready", 10500, REIMBURSE("$105.00")),
+  v01: stage("processed", "paid", "ready", 10500, REIMBURSE("$105.00"), null, "confirmed"),
   v02: stage("processed", "balance_due", "eligible_once_paid", 6000, "Pay the $60.00 balance."),
-  v03: stage("processed", "paid", "partly_received", 11500, REIMBURSE("$115.00")),
+  v03: stage("processed", "paid", "partly_received", 11500, REIMBURSE("$115.00"), null, "missing"),
   v04: stage("processed", "paid", "not_eligible", null, "Nothing to do."),
   v05: stage("no_claim", "paid", "ready", 21230, REIMBURSE("$212.30")),
   v06: stage(
@@ -57,9 +66,21 @@ const STAGES: Record<string, Pick<Expense, "claim" | "lifecycle">> = {
     "Upload an itemized receipt, bill or EOB; a card slip doesn't show the service.",
   ),
   v10: stage("no_claim", "paid", "ready", 9500, REIMBURSE("$95.00")),
+  v11: stage(
+    "processed",
+    "balance_due",
+    "eligible_once_paid",
+    4400,
+    "Pay Example Regional Anesthesia Group the $44.00 balance.",
+  ),
+  v12: stage("processed", "balance_due", "eligible_once_paid", 3000, "Pay the $30.00 balance."),
 };
 
-const seeded: Omit<Expense, "claim" | "lifecycle">[] = [
+type Seeded = Omit<
+  Expense,
+  "claim" | "lifecycle" | "visitId" | "serviceLines" | "payments" | "suggestedVisitIds"
+>;
+const seeded: Seeded[] = [
   {
     id: "v01",
     date: "2026-11-24",
@@ -212,8 +233,245 @@ const seeded: Omit<Expense, "claim" | "lifecycle">[] = [
     documents: [doc("doc-0BWA", "Receipt")],
     reimbursements: [],
   },
+  {
+    id: "v11",
+    date: "2026-11-20",
+    patient: "Casey",
+    provider: "Example Regional Anesthesia Group",
+    type: "Anesthesia",
+    networkStatus: "In-network",
+    coverage: "Covered",
+    billedAmount: 46000,
+    allowedAmount: 46000,
+    planPaid: 41600,
+    patientResponsibility: 4400,
+    amountPaid: 0,
+    paymentMethod: "Card",
+    documents: [doc("doc-EOB7", "EOB")],
+    reimbursements: [],
+    source: "Read from an EOB in chat, confirmed by Jordan",
+  },
+  {
+    id: "v12",
+    date: "2026-10-12",
+    patient: "Robin",
+    provider: "Northgate Diagnostic Lab",
+    type: "Lab work",
+    networkStatus: "In-network",
+    coverage: "Covered",
+    billedAmount: 15000,
+    allowedAmount: 15000,
+    planPaid: 12000,
+    patientResponsibility: 3000,
+    amountPaid: 0,
+    paymentMethod: "Card",
+    documents: [doc("doc-EOB8", "EOB")],
+    reimbursements: [],
+  },
 ];
-export const expenses: Expense[] = seeded.map((v) => ({ ...v, ...STAGES[v.id] }));
+
+const claim = (claimNumber: string, status: Claim["status"] = "processed"): Claim => ({
+  status,
+  claimNumber,
+  filedBy: "provider",
+  submittedOn: null,
+  processedOn: null,
+  denialReason: "",
+});
+
+const line = (
+  code: string,
+  description: string,
+  billed: number,
+  allowed: number,
+  planPaid: number,
+): ServiceLine => ({
+  code,
+  description,
+  date: null,
+  units: 1,
+  billedAmount: billed,
+  allowedAmount: allowed,
+  planPaid,
+  patientResponsibility: allowed - planPaid,
+});
+
+/** Which visit each claim belongs to (null: Needs a visit), its claim number, lines and payments. */
+const ROLLUP: Record<string, Partial<Expense>> = {
+  v01: {
+    visitId: "visit-derm",
+    claim: claim("SYN-CLM-64410"),
+    serviceLines: [line("99213", "Office visit, established patient", 37500, 22700, 12200)],
+    payments: [
+      {
+        paymentId: "pay-1",
+        date: "2026-12-02",
+        amount: 10500,
+        paymentMethod: "Card",
+        proven: true,
+      },
+    ],
+  },
+  v02: { visitId: "visit-dental", claim: claim("SYN-CLM-58120") },
+  v03: {
+    visitId: "visit-pt",
+    claim: claim("SYN-CLM-55302"),
+    serviceLines: [
+      line("97110", "Therapeutic exercise", 24000, 14000, 9000),
+      line("97140", "Manual therapy", 18000, 12000, 7500),
+    ],
+    payments: [
+      {
+        paymentId: "pay-2",
+        date: "2026-11-05",
+        amount: 25500,
+        paymentMethod: "Card",
+        proven: false,
+      },
+    ],
+  },
+  v04: { visitId: "visit-urgent", claim: claim("SYN-CLM-71001") },
+  v05: { visitId: "visit-vision" },
+  v06: { visitId: "visit-therapy" },
+  v07: { visitId: "visit-rx" },
+  v08: { visitId: "visit-primary" },
+  v09: { visitId: "visit-allergy-june" },
+  v10: { visitId: "visit-acupuncture" },
+  v11: { visitId: null, claim: claim("SYN-CLM-71044"), suggestedVisitIds: ["visit-dental"] },
+  v12: {
+    visitId: "visit-urgent",
+    claim: claim("SYN-CLM-71002"),
+    serviceLines: [line("80053", "Comprehensive metabolic panel", 15000, 15000, 12000)],
+  },
+};
+
+export const expenses: Expense[] = seeded.map((v) => ({
+  ...v,
+  ...STAGES[v.id],
+  visitId: null,
+  serviceLines: [],
+  payments: [],
+  suggestedVisitIds: [],
+  ...ROLLUP[v.id],
+}));
+
+const visit = (
+  id: string,
+  date: string,
+  patient: string,
+  summary: string,
+  status: Visit["status"],
+  nextStep = "Nothing to do.",
+  suggestedClaimIds: string[] = [],
+): Visit => ({
+  id,
+  date,
+  patient,
+  summary,
+  note: "",
+  allClaimsIn: status === "complete",
+  noClaimExpected: status === "no_claim_expected",
+  claimIds: expenses.filter((v) => v.visitId === id).map((v) => v.id),
+  status,
+  nextStep,
+  suggestedClaimIds,
+});
+const MORE_MAY_BILL =
+  "Another provider from this visit, such as a lab or anesthesiologist, may still bill. Mark All claims in when nothing more is coming.";
+
+/** The visits the claims above roll up into, newest first (as the server lists them). */
+export const visits: Visit[] = [
+  visit(
+    "visit-allergy",
+    "2026-12-08",
+    "Robin",
+    "Allergy follow-up at Sunrise Allergy Clinic",
+    "no_eob_yet",
+    "Upload the EOB when the plan sends it, usually within 30 days.",
+  ),
+  visit(
+    "visit-derm",
+    "2026-11-24",
+    "Robin",
+    "Specialist at Willowbrook Dermatology",
+    "waiting_for_eobs",
+    MORE_MAY_BILL,
+  ),
+  visit(
+    "visit-dental",
+    "2026-11-18",
+    "Casey",
+    "Dental at Lakeview Pediatric Dental",
+    "waiting_for_eobs",
+    MORE_MAY_BILL,
+    ["v11"],
+  ),
+  visit(
+    "visit-pt",
+    "2026-10-30",
+    "Jordan",
+    "Physical therapy at Fernwood Physical Therapy",
+    "complete",
+  ),
+  visit("visit-urgent", "2026-10-12", "Robin", "Urgent care at Northgate Urgent Care", "complete"),
+  visit(
+    "visit-vision",
+    "2026-09-22",
+    "Jordan",
+    "Vision at Cobalt Vision Center",
+    "no_claim_expected",
+  ),
+  visit(
+    "visit-therapy",
+    "2026-09-03",
+    "Casey",
+    "Therapy at Harborline Counseling",
+    "no_eob_yet",
+    "File the claim with the plan; it sends an EOB once it decides.",
+  ),
+  visit("visit-rx", "2026-08-14", "Robin", "Prescription at Pinecrest Pharmacy", "complete"),
+  visit(
+    "visit-primary",
+    "2026-07-09",
+    "Jordan",
+    "Primary care at Maple Grove Family Medicine",
+    "complete",
+  ),
+  visit(
+    "visit-allergy-june",
+    "2026-06-02",
+    "Casey",
+    "Specialist at Sunrise Allergy Clinic",
+    "complete",
+  ),
+  visit(
+    "visit-acupuncture",
+    "2026-05-15",
+    "Jordan",
+    "Acupuncture at Brightwater Acupuncture",
+    "no_claim_expected",
+  ),
+];
+
+const KINDS: Record<string, Provider["kind"]> = {
+  "Northgate Diagnostic Lab": "lab",
+  "Pinecrest Pharmacy": "pharmacy",
+};
+
+/** Every provider the claims name, plus one no claim names yet, so it can be deleted. */
+export const providers: Provider[] = [
+  ...new Set(expenses.map((v) => v.provider)),
+  "Example Parkway Imaging",
+]
+  .sort((a, b) => a.localeCompare(b))
+  .map((name, i) => ({
+    id: `SYN-PRV-${String(i + 1).padStart(2, "0")}`,
+    name,
+    kind: name === "Example Parkway Imaging" ? "facility" : (KINDS[name] ?? "professional"),
+    npi: name === "Willowbrook Dermatology" ? "0123456789" : "",
+    note: name === "Example Parkway Imaging" ? "Imaging centre on Example Parkway." : "",
+    claimCount: expenses.filter((v) => v.provider === name).length,
+  }));
 
 const prov = (page: number, quote: string, status: Provenance["status"] = "proposed") => ({
   document_id: "doc-EOB1",

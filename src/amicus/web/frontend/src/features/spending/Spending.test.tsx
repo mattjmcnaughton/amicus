@@ -10,6 +10,10 @@ afterEach(cleanup);
 
 const bill: Expense = {
   id: "x1",
+  visitId: null,
+  serviceLines: [],
+  payments: [],
+  suggestedVisitIds: [],
   date: "2026-04-07",
   patient: "Robin",
   provider: "Willowbrook Dermatology",
@@ -31,6 +35,7 @@ const bill: Expense = {
     amount: 25000,
     nextStep: "",
     due: null,
+    proof: "not_needed",
   },
 };
 

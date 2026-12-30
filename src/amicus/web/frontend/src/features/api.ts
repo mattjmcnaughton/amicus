@@ -22,6 +22,11 @@ import type {
   Expense,
   ExpenseInput,
   Lifecycle,
+  Provider,
+  ProviderInput,
+  ServiceLine,
+  Visit,
+  VisitInput,
 } from "./domain";
 import type { SpendingSummary } from "./spending/types";
 
@@ -99,8 +104,30 @@ const SOURCE: Record<string, ReimbursementSource> = {
 const key = <T extends string>(map: Record<string, T>, value: T) =>
   Object.keys(map).find((k) => map[k] === value) as string;
 
+interface ApiServiceLine {
+  code: string;
+  description: string;
+  date: string | null;
+  units: number;
+  billed_amount: number | null;
+  allowed_amount: number | null;
+  plan_paid: number | null;
+  patient_responsibility: number | null;
+}
+
 interface ApiExpense {
   id: string;
+  visit_id: string | null;
+  provider_id: string;
+  service_lines: ApiServiceLine[];
+  payments: {
+    payment_id: string;
+    date: string;
+    amount: number;
+    payment_method: string;
+    proven: boolean;
+  }[];
+  suggested_visit_ids: string[];
   date: string;
   patient: string;
   provider: string;
@@ -129,8 +156,30 @@ interface ApiExpense {
   reimbursements: { id: string; date: string; source: string; amount: number; pending: boolean }[];
 }
 
+const toServiceLine = (l: ApiServiceLine): ServiceLine => ({
+  code: l.code,
+  description: l.description,
+  date: l.date,
+  units: l.units,
+  billedAmount: l.billed_amount,
+  allowedAmount: l.allowed_amount,
+  planPaid: l.plan_paid,
+  patientResponsibility: l.patient_responsibility,
+});
+
 const toExpense = (v: ApiExpense): Expense => ({
   id: v.id,
+  visitId: v.visit_id,
+  providerId: v.provider_id,
+  serviceLines: v.service_lines.map(toServiceLine),
+  payments: v.payments.map((p) => ({
+    paymentId: p.payment_id,
+    date: p.date,
+    amount: p.amount,
+    paymentMethod: PAYMENT_METHODS[p.payment_method],
+    proven: p.proven,
+  })),
+  suggestedVisitIds: v.suggested_visit_ids,
   date: v.date,
   patient: v.patient,
   provider: v.provider,
@@ -161,6 +210,8 @@ const toExpense = (v: ApiExpense): Expense => ({
 
 const fromExpense = (v: ExpenseInput) =>
   JSON.stringify({
+    // Left out, an update keeps the claim's visit; null unlinks it.
+    ...("visitId" in v ? { visit_id: v.visitId } : {}),
     date: v.date,
     patient: v.patient,
     provider: v.provider,
@@ -186,6 +237,52 @@ export const signOut = () => call("/api/auth/logout", { method: "POST" });
 
 export const getExpenses = async (entityId: string) =>
   (await call<ApiExpense[]>(`/api/entities/${entityId}/expenses`)).map(toExpense);
+
+interface ApiVisit {
+  id: string;
+  date: string;
+  patient: string;
+  summary: string;
+  note: string;
+  all_claims_in: boolean;
+  no_claim_expected: boolean;
+  claim_ids: string[];
+  status: Visit["status"];
+  next_step: string;
+  suggested_claim_ids: string[];
+}
+
+const toVisit = (v: ApiVisit): Visit => ({
+  id: v.id,
+  date: v.date,
+  patient: v.patient,
+  summary: v.summary,
+  note: v.note,
+  allClaimsIn: v.all_claims_in,
+  noClaimExpected: v.no_claim_expected,
+  claimIds: v.claim_ids,
+  status: v.status,
+  nextStep: v.next_step,
+  suggestedClaimIds: v.suggested_claim_ids,
+});
+
+const fromVisit = (v: VisitInput) =>
+  JSON.stringify({
+    date: v.date,
+    patient: v.patient,
+    summary: v.summary,
+    note: v.note,
+    all_claims_in: v.allClaimsIn,
+    no_claim_expected: v.noClaimExpected,
+  });
+
+type ApiProvider = Omit<Provider, "claimCount"> & { claim_count: number };
+const toProvider = ({ claim_count, ...p }: ApiProvider): Provider => ({
+  ...p,
+  claimCount: claim_count,
+});
+const fromProvider = (p: ProviderInput) =>
+  JSON.stringify({ name: p.name, kind: p.kind, npi: p.npi, note: p.note });
 
 export const getMembers = async (entityId: string): Promise<Member[]> =>
   (
@@ -299,6 +396,39 @@ export function apiActions(entityId: string, changed: () => Promise<unknown>): A
     removePerson: (name) => write(`/people/${encodeURIComponent(name)}`, "DELETE"),
     addMember: (email) => write("/members", "POST", JSON.stringify({ email })),
     removeMember: (userId) => write(`/members/${userId}`, "DELETE"),
+    listVisits: async () => (await call<ApiVisit[]>(`${base}/visits`)).map(toVisit),
+    createVisit: async (v) => {
+      const visit = toVisit(
+        await call<ApiVisit>(`${base}/visits`, { method: "POST", body: fromVisit(v) }),
+      );
+      await changed();
+      return visit;
+    },
+    updateVisit: (id, v) => write(`/visits/${id}`, "PUT", fromVisit(v)),
+    deleteVisit: (id) => write(`/visits/${id}`, "DELETE"),
+    linkClaim: (v, visitId) => write(`/expenses/${v.id}`, "PUT", fromExpense({ ...v, visitId })),
+    findClaims: async (claimNumber) =>
+      (
+        await call<ApiExpense[]>(
+          `${base}/expenses?claim_number=${encodeURIComponent(claimNumber.slice(0, 50))}`,
+        )
+      ).map((v) => v.id),
+    listProviders: async () => (await call<ApiProvider[]>(`${base}/providers`)).map(toProvider),
+    addProvider: (p) => write("/providers", "POST", fromProvider(p)),
+    updateProvider: (id, p) => write(`/providers/${id}`, "PUT", fromProvider(p)),
+    deleteProvider: (id) => write(`/providers/${id}`, "DELETE"),
+    recordPayment: (p) =>
+      write(
+        "/payments",
+        "POST",
+        JSON.stringify({
+          date: p.date,
+          amount: p.amount,
+          payment_method: key(PAYMENT_METHODS, p.paymentMethod),
+          confirmation_id: p.confirmationId,
+          allocations: p.allocations.map((a) => ({ expense_id: a.expenseId, amount: a.amount })),
+        }),
+      ),
   };
 }
 

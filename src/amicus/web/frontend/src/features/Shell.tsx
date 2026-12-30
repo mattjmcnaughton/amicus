@@ -329,15 +329,13 @@ export function Shell({
     >
       {/* Keep both mounted so the Log's state survives a visit to Settings. */}
       <div hidden={screen === "settings" || screen === "spending"}>
-        <Legacy>
-          <Log
-            expenses={expenses}
-            people={people}
-            actions={actions}
-            coverage={coverage}
-            onAddFromDocument={() => setScreen("chat")}
-          />
-        </Legacy>
+        <Log
+          expenses={expenses}
+          people={people}
+          actions={actions}
+          coverage={coverage}
+          onAddFromDocument={() => setScreen("chat")}
+        />
       </div>
       <div hidden={screen !== "spending"}>
         <Spending summary={spending} onYear={() => {}} expenses={expenses} />

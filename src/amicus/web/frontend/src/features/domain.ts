@@ -20,8 +20,39 @@ export interface Reimbursement {
   pending?: boolean;
 }
 
+/** A billable service inside a claim (CPT, HCPCS or revenue code), from an EOB. */
+export interface ServiceLine {
+  code: string;
+  description: string;
+  date: string | null;
+  units: number;
+  billedAmount: number | null;
+  allowedAmount: number | null;
+  planPaid: number | null;
+  patientResponsibility: number | null;
+}
+
+/** The part of a recorded payment that paid this expense. */
+export interface Allocation {
+  paymentId: string;
+  date: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  /** The payment has a receipt or a confirmation ID. */
+  proven: boolean;
+}
+
+/**
+ * One expense is one provider's claim. `visitId` null means it needs a visit;
+ * `suggestedVisitIds` lists the visits it may belong to, best match first.
+ */
 export interface Expense {
   id: string;
+  visitId: string | null;
+  providerId?: string;
+  serviceLines: ServiceLine[];
+  payments: Allocation[];
+  suggestedVisitIds: string[];
   date: string;
   patient: string;
   provider: string;
@@ -91,12 +122,22 @@ export interface Lifecycle {
   amount: number | null;
   nextStep: string;
   due: string | null;
+  /** Paid, confirmed: a receipt, or payments with proof, cover what was paid. */
+  proof: "not_needed" | "missing" | "confirmed";
 }
 
-/** What a person enters for an expense; documents and reimbursements are separate records. */
+/**
+ * What a person enters for an expense; documents and reimbursements are separate
+ * records. `visitId` left out keeps the claim's visit (a new one starts a visit).
+ */
 export type ExpenseInput = Omit<
   Expense,
   | "id"
+  | "visitId"
+  | "providerId"
+  | "serviceLines"
+  | "payments"
+  | "suggestedVisitIds"
   | "documents"
   | "reimbursements"
   | "source"
@@ -105,7 +146,65 @@ export type ExpenseInput = Omit<
   | "patientResponsibility"
   | "claim"
   | "lifecycle"
+> & { visitId?: string | null };
+
+export type VisitStatus = "no_claim_expected" | "no_eob_yet" | "waiting_for_eobs" | "complete";
+
+/** One patient's care on one occasion; it rolls up the claims each provider sent. */
+export interface Visit {
+  id: string;
+  date: string;
+  patient: string;
+  summary: string;
+  note: string;
+  /** Every claim for the visit has arrived. */
+  allClaimsIn: boolean;
+  /** Nothing will be billed to the plan, such as a self-pay visit. */
+  noClaimExpected: boolean;
+  claimIds: string[];
+  status: VisitStatus;
+  nextStep: string;
+  /** Claims without a visit that may belong to this one, best match first. */
+  suggestedClaimIds: string[];
+}
+
+export type VisitInput = Pick<
+  Visit,
+  "date" | "patient" | "summary" | "note" | "allClaimsIn" | "noClaimExpected"
 >;
+
+export type ProviderKind = "facility" | "professional" | "lab" | "pharmacy" | "other";
+
+/** A care provider, shared by every claim from it. */
+export interface Provider {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  /** National Provider Identifier: 10 digits, or empty. */
+  npi: string;
+  note: string;
+  claimCount: number;
+}
+
+export type ProviderInput = Omit<Provider, "id" | "claimCount">;
+
+export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
+  facility: "Facility",
+  professional: "Professional",
+  lab: "Lab",
+  pharmacy: "Pharmacy",
+  other: "Other",
+};
+
+/** Money that left your pocket, split across the claims it paid. */
+export interface PaymentInput {
+  date: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  /** A transaction or confirmation ID from the card statement or HSA portal. */
+  confirmationId: string;
+  allocations: { expenseId: string; amount: number }[];
+}
 
 export interface Member {
   userId: string;
@@ -146,6 +245,8 @@ export function paymentLabel(v: Expense): [string, Tone] {
     case "on_hold":
       return ["On hold", "grey"];
     default:
+      if (v.lifecycle.proof === "missing") return ["Paid, no proof yet", "wait"];
+      if (v.lifecycle.proof === "confirmed") return ["Paid, confirmed", "ok"];
       return [
         v.paymentMethod === "HSA" || v.paymentMethod === "FSA"
           ? `Paid from ${v.paymentMethod}`

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Button, Empty, Kit, Logo, Notice } from "../kit";
-import { AppShell, Legacy, type Screen } from "./Shell";
+import { AppShell, type Screen } from "./Shell";
 import { LiveActivity } from "./activity/Activity";
 import { CheckinCard } from "./checkin/CheckinCard";
 import { CheckinSettings } from "./checkin/CheckinSettings";
@@ -49,7 +49,7 @@ const home = getRouteApi("/");
 /** A page with no shell around it: signing in, and a User with no Entity. */
 function Front({ children }: { children: ReactNode }) {
   return (
-    <Kit theme="light" className="grid min-h-dvh place-items-center p-6">
+    <Kit className="grid min-h-dvh place-items-center p-6">
       <main className="w-full max-w-sm space-y-5">{children}</main>
     </Kit>
   );
@@ -172,7 +172,7 @@ export function LiveApp() {
     >
       {screen === "spending" && <LiveSpending entityId={id} expenses={expenses.data ?? []} />}
       {screen === "log" && (
-        <div className="mx-auto max-w-[77.5rem] px-3 pt-3 empty:hidden md:px-5 md:pt-5">
+        <div className="mx-auto max-w-3xl px-4 pt-4 empty:hidden md:px-8 md:pt-6">
           <CheckinCard week={checkin.checkin?.current} onOpen={() => showCheckin(true)} />
         </div>
       )}
@@ -188,17 +188,27 @@ export function LiveApp() {
         />
       )}
       {(screen === "log" || screen === "chat") && (
-        <Legacy>
-          {agentWaiting > 0 && (
-            <p className="next-step">
-              <button type="button" className="linkish" onClick={() => setScreen("settings")}>
-                {agentWaiting === 1
-                  ? "1 change from an agent waits for you in Settings"
-                  : `${agentWaiting} changes from agents wait for you in Settings`}
-              </button>
-            </p>
+        <>
+          {(agentWaiting > 0 || expenses.isError) && (
+            <div className="px-4 pt-4 md:px-8 md:pt-6">
+              <div className="mx-auto max-w-3xl space-y-2">
+                {agentWaiting > 0 && (
+                  <Notice tone="sky">
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => setScreen("settings")}
+                    >
+                      {agentWaiting === 1
+                        ? "1 change from an agent waits for you in Settings"
+                        : `${agentWaiting} changes from agents wait for you in Settings`}
+                    </button>
+                  </Notice>
+                )}
+                {expenses.isError && <Notice>The Log could not be loaded. Try again.</Notice>}
+              </div>
+            </div>
           )}
-          {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
           {expenses.data && (
             <Log
               expenses={expenses.data}
@@ -206,9 +216,14 @@ export function LiveApp() {
               actions={actions}
               coverage={coverage.data}
               onAddFromDocument={() => setScreen("chat")}
+              visitId={search.visit}
+              claimId={search.claim}
+              onOpen={(opened) =>
+                navigate({ search: (s) => ({ ...s, visit: opened.visit, claim: opened.claim }) })
+              }
             />
           )}
-        </Legacy>
+        </>
       )}
       {screen === "settings" && members.data && (
         <Settings
