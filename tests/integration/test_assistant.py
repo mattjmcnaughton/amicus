@@ -417,3 +417,28 @@ def test_yesterday_is_yesterday_where_the_household_is(client, monkeypatch):
     assert client.put(f"{ENTITY}/checkin-schedule", json=schedule).is_success
     (card,) = say(client, "I took Robin to Willowbrook yesterday.")["proposals"]
     assert card["payload"]["date"] == "2026-12-29"
+
+
+def test_codes_are_explained_under_summaries_and_cited_on_claims(client):
+    async def read():
+        async with async_session() as session:
+            user = await session.get(User, seed_id("u-jordan"))
+            household = await session.get(Entity, HOUSEHOLD)
+            assert user is not None and household is not None
+            ctx = tools.ReadContext(session, user, household)
+            code = await tools.call(
+                tools.BY_NAME["explain_billing_code"], ctx, {"code": "99214"}
+            )
+            claim = await tools.call(
+                tools.BY_NAME["read_claim"], ctx, {"id": str(seed_id("v08"))}
+            )
+            return code, claim
+
+    assert tools.allowed(tools.BY_NAME["explain_billing_code"], "summaries")
+    code, claim = asyncio.run(read())
+    (visit,) = code["codes"]
+    assert visit["label"] == "CPT" and "upcoding" in visit["implication"]
+    problem = claim["claim"]["service_lines"][1]
+    assert (problem["code"], problem["modifiers"]) == ("99214", ["25"])
+    assert problem["codes"][1]["title"].startswith("A separate visit")
+    assert claim["claim"]["code_flags"]

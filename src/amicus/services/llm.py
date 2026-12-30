@@ -77,8 +77,14 @@ Coverage is covered, self_pay or excluded; network status applies only to
 covered care. The document may be a screenshot of an insurer's member portal or
 a phone photo; read it the same way. When an EOB or itemized bill lists
 services, add one entry per row to that claim's `service_lines`, in order, with
-its code (CPT, HCPCS or revenue code), description, date, units and that row's
-amounts; leave service lines empty when no rows are listed. Copy the provider's
+its description, date, units and that row's amounts; leave service lines empty
+when no rows are listed. Copy each row's codes exactly as printed, into their
+own fields: the CPT or HCPCS procedure code in `code`, modifiers printed with it
+(the 25 in "99213-25") in `modifiers`, a facility's revenue code in
+`revenue_code`, ICD-10-CM diagnosis codes for the row (or, when listed once,
+for its claim) in `diagnosis_codes`, and the place of service in
+`place_of_service`. Never infer, complete or correct a code the document does
+not print; leave it out. Copy the provider's
 NPI and address only when printed. An appointment confirmation or reminder is
 document type appointment, and an after-visit
 summary is visit_summary: put the visit in `visit` (date, patient, provider, a

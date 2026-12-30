@@ -80,9 +80,38 @@ expense for now. An EOB means the plan **processed** (adjudicated) it.
 
 ## Service line
 
-A billable service inside a claim (X12 837 loop 2400, 835 loop 2110): `code`
-(CPT, HCPCS or revenue code), `description`, `date`, `units` and the same
-amounts as the expense, per line.
+A billable service inside a claim (X12 837 loop 2400, 835 loop 2110):
+`description`, `date`, `units`, the same amounts as the expense, per line, and
+the codes the bill or EOB printed for it, each in its own field:
+
+| Field | Code set | Example | Who maintains it |
+| ----- | -------- | ------- | ---------------- |
+| `code` | CPT (HCPCS Level I) or HCPCS Level II procedure code | 99214, J1100 | AMA; CMS |
+| `modifiers` | Up to four two-character modifiers | 25, XS | AMA (numeric); CMS (letters) |
+| `revenue_code` | UB-04 revenue code on a facility bill | 0450 | NUBC (AHA) |
+| `diagnosis_codes` | ICD-10-CM, with the dot | Z00.00 | CMS and CDC |
+| `place_of_service` | CMS place of service | 11 | CMS |
+
+Reading a document copies codes exactly as printed and never infers one.
+`services/billing_codes.py` explains each code in plain language, with what it
+can mean for the charge, for the Log, chat, MCP (`explain_billing_code`) and
+the Codes script in Lower a bill.
+
+What Amicus may show:
+
+- HCPCS Level II codes and modifiers, ICD-10-CM and place of service are US
+  Government works. Their official descriptions ship in
+  `services/hcpcs_2027.json` and `services/icd10cm_2027.tsv.gz`, built from
+  checksum-pinned CMS files by `scripts/billing_code_tables.py`.
+- CPT descriptors and numeric modifiers are copyrighted by the AMA, and revenue
+  code descriptions by the NUBC. Amicus ships none of their text: it names the
+  code range in its own words ("Office or outpatient visit, established patient,
+  level 4 of 5") and shows the description the person's own document printed.
+  CDT dental (D) codes are the ADA's and get the same treatment.
+- Explanations help a person ask the provider to check codes against the visit
+  notes and correct errors (upcoding, unbundling, a preventive visit billed as
+  diagnostic). They never suggest choosing a code to get coverage, which can be
+  insurance fraud.
 
 ## Payment
 

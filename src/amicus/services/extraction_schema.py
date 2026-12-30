@@ -6,11 +6,26 @@ never zero.
 """
 
 import datetime as dt
+import re
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 
-from amicus.dtos import Category, DocumentType
+from amicus.dtos import (
+    Category,
+    DiagnosisCode,
+    DocumentType,
+    ModifierCode,
+    PlaceOfService,
+    RevenueCode,
+)
 
 Tier = Literal["in", "out", "preferred"]
 
@@ -69,10 +84,57 @@ class ExtractedClaim(BaseModel):
     denial_reason: str | None = None
 
 
+def _valid(adapter: TypeAdapter) -> Any:
+    """Keeps a code only when it has its code set's shape; a misread code is
+    better dropped than refusing the whole reading."""
+
+    def keep(value: Any) -> Any:
+        try:
+            return adapter.validate_python(value)
+        except ValidationError:
+            return None
+
+    return keep
+
+
+def _valid_list(adapter: TypeAdapter) -> Any:
+    keep = _valid(adapter)
+
+    def keep_all(value: Any) -> list:
+        if isinstance(value, str):
+            value = value.replace(";", ",").split(",")
+        if not isinstance(value, list):
+            return []
+        return [c for c in (keep(v) for v in value) if c]
+
+    return keep_all
+
+
 class ExtractedServiceLine(BaseModel):
     """One billable service listed on an EOB or itemized bill (dtos.ServiceLineIn)."""
 
-    code: str | None = Field(default=None, description="CPT, HCPCS or revenue code")
+    code: str | None = Field(
+        default=None,
+        description="CPT or HCPCS procedure code exactly as printed, no modifiers",
+    )
+    modifiers: Annotated[
+        list[str], BeforeValidator(_valid_list(TypeAdapter(ModifierCode)))
+    ] = Field(
+        default_factory=list,
+        description="Two-character modifiers printed with it, such as 25 in 99213-25",
+    )
+    revenue_code: Annotated[
+        str | None, BeforeValidator(_valid(TypeAdapter(RevenueCode)))
+    ] = Field(default=None, description="A facility bill's revenue code (Rev, UB-04)")
+    diagnosis_codes: Annotated[
+        list[str], BeforeValidator(_valid_list(TypeAdapter(DiagnosisCode)))
+    ] = Field(
+        default_factory=list,
+        description="ICD-10-CM diagnosis codes printed for this row or its claim",
+    )
+    place_of_service: Annotated[
+        str | None, BeforeValidator(_valid(TypeAdapter(PlaceOfService)))
+    ] = Field(default=None, description="Two-digit place of service (POS) code")
     description: str | None = None
     date: dt.date | None = Field(default=None, description="Date of service")
     units: int | None = None
@@ -86,6 +148,22 @@ class ExtractedServiceLine(BaseModel):
     )
     patient_responsibility: int | None = None
     evidence: Evidenced = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_codes(cls, data: Any) -> Any:
+        """Reads "99213-25" as code 99213 with modifier 25, and a bare
+        four-digit code as the revenue code it is."""
+        if not isinstance(data, dict) or not isinstance(data.get("code"), str):
+            return data
+        data = dict(data)
+        code, *mods = re.split(r"[-\s]+", data["code"].strip())
+        if mods and re.fullmatch(r"\d{5}|\d{4}[FTU]|[A-Z]\d{4}", code.upper()):
+            data["code"] = code
+            data["modifiers"] = [*mods, *(data.get("modifiers") or [])]
+        if re.fullmatch(r"\d{4}", data["code"]) and not data.get("revenue_code"):
+            data["revenue_code"], data["code"] = data["code"], None
+        return data
 
 
 class ExtractedExpense(BaseModel):

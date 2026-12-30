@@ -142,10 +142,10 @@ apply or decline; Apply directly saves them at once. A write's reply includes
 the saved record only with Full access.
 
 The read tools are the same catalog Amicus's chat uses (`services/tools`). With
-Summaries only `plan_progress`, `estimate_cost`, `spending_totals` and
-`explain_term` run; `find_claims`, `read_claim`, `find_visits`, `read_visit`,
-`read_plans`, `list_providers`, `list_proposals`, `read_document` and
-`prepare_for_visit` need Full
+Summaries only `plan_progress`, `estimate_cost`, `spending_totals`,
+`explain_term` and `explain_billing_code` run; `find_claims`, `read_claim`,
+`find_visits`, `read_visit`, `read_plans`, `list_providers`, `list_proposals`,
+`read_document` and `prepare_for_visit` need Full
 access and are otherwise refused with `summaries_only`. `read_document` with
 `include_file` returns the file as its own content block, an image or a PDF
 resource (`amicus://documents/{id}`), and leaves it out of the structured result.

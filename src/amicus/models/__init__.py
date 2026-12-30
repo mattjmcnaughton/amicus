@@ -511,8 +511,22 @@ class ServiceLine(Base):
         ForeignKey("expenses.id", ondelete="CASCADE"), index=True
     )
     position: Mapped[int] = mapped_column(Integer, default=0)
-    # CPT or HCPCS code, or a revenue code on a facility claim.
+    # The procedure code: CPT or HCPCS Level II (or CDT), as printed.
     code: Mapped[str] = mapped_column(String(20), default="")
+    # Up to four two-character modifiers on the procedure code, such as 25.
+    modifiers: Mapped[list[str]] = mapped_column(
+        ARRAY(String(2)), default=list, server_default="{}"
+    )
+    # A facility claim's UB-04 revenue code, four digits such as 0450.
+    revenue_code: Mapped[str] = mapped_column(String(4), default="", server_default="")
+    # ICD-10-CM diagnosis codes the line was billed for, with their dot.
+    diagnosis_codes: Mapped[list[str]] = mapped_column(
+        ARRAY(String(8)), default=list, server_default="{}"
+    )
+    # CMS place of service, two digits such as 11 (office).
+    place_of_service: Mapped[str] = mapped_column(
+        String(2), default="", server_default=""
+    )
     description: Mapped[str] = mapped_column(String(200), default="")
     date: Mapped[date | None] = mapped_column(Date, nullable=True)
     units: Mapped[int] = mapped_column(Integer, default=1)

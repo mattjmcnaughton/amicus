@@ -217,3 +217,38 @@ def test_where_document_claims_land_does_not_depend_on_confirm_order(client):
         == asyncio.run(confirm([b, a], 4))
         == [True, True]
     )
+
+
+def test_service_lines_keep_their_codes_and_explain_them(client):
+    checkup = str(seed_id("v08"))  # Jordan's checkup, with a problem visit billed too
+    claim = by_id(client.get(f"{BASE}/expenses").json())[checkup]
+    visit, problem, _draw = claim["service_lines"]
+    assert [e["code"] for e in problem["explanations"]] == [
+        "99214",
+        "25",
+        "R10.9",
+        "11",
+    ]
+    assert visit["explanations"][1]["title"] == (
+        "Encounter for general adult medical examination without abnormal findings"
+    )
+    assert any("preventive visit and a problem visit" in f for f in claim["code_flags"])
+
+    saved = client.put(
+        f"{BASE}/expenses/{checkup}/service-lines",
+        json=[
+            {"code": "99214", "modifiers": ["25"], "diagnosis_codes": ["z0000"]},
+            {"revenue_code": "510", "description": "Clinic facility fee"},
+        ],
+    ).json()
+    first, fee = saved["service_lines"]
+    assert first["diagnosis_codes"] == ["Z00.00"]
+    assert any("billed as a preventive visit" in f for f in first["flags"])
+    assert (fee["revenue_code"], fee["explanations"][0]["title"]) == (
+        "0510",
+        "Hospital clinic",
+    )
+    refused = client.put(
+        f"{BASE}/expenses/{checkup}/service-lines", json=[{"modifiers": ["9999"]}]
+    )
+    assert refused.status_code == 422

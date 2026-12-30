@@ -989,6 +989,8 @@ def _service_lines(found: list) -> list[dtos.ServiceLineIn]:
                 {
                     **{k: v for k, v in line.items() if v is not None},
                     "code": (line.get("code") or "")[:20],
+                    "modifiers": (line.get("modifiers") or [])[:4],
+                    "diagnosis_codes": (line.get("diagnosis_codes") or [])[:12],
                     "description": (line.get("description") or "")[:200],
                 }
             )

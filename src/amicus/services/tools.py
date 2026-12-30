@@ -5,7 +5,7 @@ steps from `lifecycle`, deductible and out-of-pocket progress and estimates from
 `plan_math`. Nothing here writes.
 
 - **Access.** A tool marked `summary` returns only figures Amicus computes
-  (plan progress, totals, estimates) or term definitions, so it is allowed with
+  (plan progress, totals, estimates) or term and code definitions, so it is allowed with
   Summaries access. Every other tool reads records and needs Full access. The
   catalog never checks access itself: each audience applies its own setting
   with `allowed` (chat's `chat_access`, MCP's `outside_access`).
@@ -33,6 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus.config import settings
+from amicus.dtos import CodeKind
 from amicus.models import (
     Conversation,
     Document,
@@ -46,7 +47,15 @@ from amicus.models import (
     Visit,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import ledger, lifecycle, plan_math, plans, storage, visit_prep
+from amicus.services import (
+    billing_codes,
+    ledger,
+    lifecycle,
+    plan_math,
+    plans,
+    storage,
+    visit_prep,
+)
 from amicus.services.errors import NotFoundError, RejectionError
 from amicus.services.plans import CATEGORY_LABELS, plan_label
 
@@ -597,6 +606,34 @@ async def explain_term(_: ReadContext, args: TermArgs) -> dict[str, Any]:
     return {"term": None, "known_terms": sorted(terms)}
 
 
+class CodeArgs(Args):
+    code: str = Field(
+        min_length=2,
+        max_length=12,
+        description="As printed, such as 99214, J1100, 25, 0450, Z00.00 or 11.",
+    )
+    kind: CodeKind | None = Field(
+        default=None,
+        description=(
+            "cpt or hcpcs (procedure), dental, modifier, revenue, icd10cm "
+            "(diagnosis) or pos (place of service). Omit to get every kind "
+            "the code could be."
+        ),
+    )
+
+
+async def explain_billing_code(_: ReadContext, args: CodeArgs) -> dict[str, Any]:
+    """A billing code in plain language, with what it can mean for a charge."""
+    found = billing_codes.explain(args.code, args.kind)
+    return {
+        "codes": [e.record() for e in found],
+        "note": (
+            "Ask the provider to check a code against the visit notes and "
+            "correct errors. Never suggest picking a code to get coverage."
+        ),
+    }
+
+
 # --- Records (Full access) ----------------------------------------------------
 
 PaymentStatus = Literal[
@@ -730,6 +767,10 @@ async def read_claim(ctx: ReadContext, args: IdArgs) -> dict[str, Any]:
             "service_lines": [
                 {
                     "code": s.code,
+                    "modifiers": s.modifiers,
+                    "revenue_code": s.revenue_code,
+                    "diagnosis_codes": s.diagnosis_codes,
+                    "place_of_service": s.place_of_service,
                     "description": s.description,
                     "date": s.date,
                     "units": s.units,
@@ -740,9 +781,14 @@ async def read_claim(ctx: ReadContext, args: IdArgs) -> dict[str, Any]:
                     "copayment": s.copayment,
                     "coinsurance": s.coinsurance,
                     "patient_responsibility": s.patient_responsibility,
+                    # Each code in plain language, and what it can mean for the
+                    # charge; CPT codes by range, since CPT text is licensed.
+                    "codes": [x.record() for x in billing_codes.explain_line(s)],
+                    "code_flags": billing_codes.line_flags(s),
                 }
                 for s in e.service_lines
             ],
+            "code_flags": billing_codes.claim_flags(e.service_lines),
             "payments": [
                 {
                     "date": a.payment.date,
@@ -1116,6 +1162,17 @@ READ_TOOLS = [
         TermArgs,
         True,
         explain_term,
+    ),
+    ReadTool(
+        "explain_billing_code",
+        "Explains a billing code from a bill or EOB in plain language: CPT or "
+        "HCPCS procedure codes, modifiers, revenue codes, ICD-10-CM diagnosis "
+        "codes and place of service, with what each can mean for the charge "
+        "and what to ask. CPT codes are explained by range, since CPT "
+        "descriptions are licensed by the AMA.",
+        CodeArgs,
+        True,
+        explain_billing_code,
     ),
     ReadTool(
         "find_claims",

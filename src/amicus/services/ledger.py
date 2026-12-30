@@ -26,7 +26,7 @@ from amicus.models import (
     Visit,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import checkin, lifecycle, plans
+from amicus.services import billing_codes, checkin, lifecycle, plans
 from amicus.services.errors import ForbiddenError, NotFoundError, RejectionError
 from amicus.services.rules import check_reimbursement, check_visit_amounts
 
@@ -181,6 +181,10 @@ def visit_out(
                 for a in v.allocations
             ],
             "suggested_visit_ids": suggested,
+            "service_lines": [
+                billing_codes.service_line_out(s) for s in v.service_lines
+            ],
+            "code_flags": billing_codes.claim_flags(v.service_lines),
         },
         from_attributes=True,
     )

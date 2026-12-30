@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 PaymentMethod = Literal["card", "cash", "hsa", "fsa", "insurance"]
 NetworkStatus = Literal["in", "out"]
@@ -126,11 +126,57 @@ class LifecycleOut(BaseModel):
     proof: Literal["not_needed", "missing", "confirmed"]
 
 
-class ServiceLineIn(BaseModel):
-    """A billable service inside a claim (X12 837 loop 2400, 835 loop 2110)."""
+def _code_text(value: Any) -> Any:
+    return "".join(value.split()).upper() if isinstance(value, str) else value
 
-    # CPT or HCPCS code, or a revenue code on a facility claim.
-    code: str = Field(default="", max_length=20)
+
+def _icd_dot(value: Any) -> Any:
+    """ICD-10-CM with its dot after the third character, as the index prints it."""
+    if not isinstance(value, str):
+        return value
+    bare = _code_text(value).replace(".", "")
+    return f"{bare[:3]}.{bare[3:]}" if len(bare) > 3 else bare
+
+
+def _zero_pad(width: int):
+    def pad(value: Any) -> Any:
+        text = _code_text(value)
+        if isinstance(text, str) and text.isdigit() and 0 < len(text) < width:
+            return text.zfill(width)
+        return text
+
+    return pad
+
+
+ModifierCode = Annotated[
+    str, BeforeValidator(_code_text), StringConstraints(pattern=r"^[0-9A-Z]{2}$")
+]
+DiagnosisCode = Annotated[
+    str,
+    BeforeValidator(_icd_dot),
+    StringConstraints(pattern=r"^[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?$"),
+]
+RevenueCode = Annotated[
+    str, BeforeValidator(_zero_pad(4)), StringConstraints(pattern=r"^(\d{4})?$")
+]
+PlaceOfService = Annotated[
+    str, BeforeValidator(_zero_pad(2)), StringConstraints(pattern=r"^(\d{2})?$")
+]
+
+
+class ServiceLineIn(BaseModel):
+    """A billable service inside a claim (X12 837 loop 2400, 835 loop 2110),
+    with the codes the document printed for it."""
+
+    # The procedure code: CPT or HCPCS Level II (or CDT), as printed.
+    code: Annotated[str, BeforeValidator(_code_text)] = Field(default="", max_length=20)
+    modifiers: list[ModifierCode] = Field(default_factory=list, max_length=4)
+    # A facility claim's UB-04 revenue code, such as 0450 (emergency room).
+    revenue_code: RevenueCode = ""
+    # ICD-10-CM diagnosis codes, such as Z00.00.
+    diagnosis_codes: list[DiagnosisCode] = Field(default_factory=list, max_length=12)
+    # CMS place of service, such as 11 (office).
+    place_of_service: PlaceOfService = ""
     description: str = Field(default="", max_length=200)
     date: dt.date | None = None
     units: int = Field(default=1, ge=1, le=999)
@@ -141,6 +187,31 @@ class ServiceLineIn(BaseModel):
     copayment: int | None = OptionalCents
     coinsurance: int | None = OptionalCents
     patient_responsibility: int | None = OptionalCents
+
+
+CodeKind = Literal["cpt", "hcpcs", "dental", "modifier", "revenue", "icd10cm", "pos"]
+
+
+class CodeExplanationOut(BaseModel):
+    """One billing code in plain language (services.billing_codes)."""
+
+    code: str
+    kind: CodeKind
+    # "CPT", "Modifier", "ICD-10-CM" and so on.
+    label: str
+    title: str
+    detail: str
+    # What the code can mean for the charge and what to ask; may be empty.
+    implication: str
+    source: str
+
+
+class ServiceLineOut(ServiceLineIn):
+    # Each code on the line, explained, in the order the line lists them.
+    explanations: list[CodeExplanationOut]
+    # What the line's codes say together, such as a problem visit billed with
+    # only a checkup diagnosis.
+    flags: list[str]
 
 
 class AllocationOut(BaseModel):
@@ -161,7 +232,9 @@ class ExpenseOut(ExpenseIn):
     reimbursements: list[ReimbursementOut]
     claim: ClaimIn | None
     lifecycle: LifecycleOut
-    service_lines: list[ServiceLineIn]
+    service_lines: list[ServiceLineOut]
+    # What the codes across the claim say together, such as a duplicate line.
+    code_flags: list[str]
     payments: list[AllocationOut]
     # For a claim without a visit: visits it may belong to, best match first.
     suggested_visit_ids: list[uuid.UUID]
