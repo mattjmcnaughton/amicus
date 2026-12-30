@@ -84,7 +84,8 @@ The approved privacy plan applies (no OpenTelemetry or Logfire; logs to stdout).
   date, an email or phone number, or an ID, even when the User asks; keep it
   that way and add a test for each new kind of detail. Conditions and
   procedures go in a query only when the User asked about them. Chat shows every
-  query sent. MCP does not get the tool.
+  query sent. Search is off until the Entity's owner turns it on in Settings,
+  beside a warning that Exa may keep queries. MCP does not get the tool.
 - The model proposes; a person confirms. Nothing is saved without confirmation.
 
 ## Development

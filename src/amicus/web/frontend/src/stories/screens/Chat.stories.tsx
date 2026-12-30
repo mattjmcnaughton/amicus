@@ -12,6 +12,7 @@ import {
   photoReceiptConversation,
   severalDocumentsConversation,
   webAnswerConversation,
+  webSearchOffConversation,
 } from "../mocks/fixtures";
 
 type Args = Omit<
@@ -196,6 +197,10 @@ export const NeedsFullAccess: Story = {
 /** An answer that used the web: it shows what was searched and links each page, which opens in a new tab. */
 export const SearchedTheWeb: Story = {
   args: { conversations: [webAnswerConversation], onOpen() {} },
+};
+/** Web search is off: the answer says it didn't search and links the setting. */
+export const WebSearchOff: Story = {
+  args: { conversations: [webSearchOffConversation], onOpen() {} },
 };
 /** "Think harder": an answer from the stronger model says it cost more. Press the bulb to switch it on. */
 export const ThoughtHarder: Story = {

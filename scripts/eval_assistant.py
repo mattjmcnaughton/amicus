@@ -695,7 +695,10 @@ NUMBERS_CHECK = (
 
 
 def ask(c: TestClient, case: Case) -> dict:
-    c.put(f"{ENTITY}/chat-settings", json={"chat_access": case.access})
+    c.put(
+        f"{ENTITY}/chat-settings",
+        json={"chat_access": case.access, "web_search": True},
+    )
     conversation = c.post(f"{ENTITY}/conversations").json()["id"]
     if case.upload:
         model = llm.settings.model

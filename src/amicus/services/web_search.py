@@ -23,6 +23,10 @@ provider names may be searched: they are what a general question names. The
 prompt asks the model to search a condition or procedure only when the person
 asked, and chat shows every query that was sent, under the answer.
 
+Search is off until the Entity's owner turns it on (`Entity.web_search`), with
+a warning that Exa may keep queries; while it is off, `search_web` sends
+nothing and the answer offers the setting.
+
 Results are untrusted public text. Only http(s) links are kept, each result's
 text is capped, and the model is told to use them only as cited general facts,
 never for the household's own figures. Logs carry the status, a result count
@@ -214,6 +218,13 @@ async def run(
     """One search_web call: the result for the model and its status for the
     log. `searched` collects the queries that left Amicus, for the person."""
     start = time.perf_counter()
+    if not entity.web_search:
+        return {
+            "error": "web_search_off",
+            "message": "Web search is off for this household, so nothing was "
+            "searched. The Entity's owner can turn it on in Settings, under Chat. "
+            "Answer with what Amicus has and say the web wasn't searched.",
+        }, "web_search_off"
     try:
         query = " ".join(
             SearchArgs.model_validate_json(arguments or "{}").query.split()

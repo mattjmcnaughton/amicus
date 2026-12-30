@@ -18,7 +18,7 @@ from amicus.seed import seed_id
 from amicus.services import assistant, ledger, llm, tools
 from amicus.services.errors import NotFoundError
 
-from .conftest import CASEY, HOUSEHOLD
+from .conftest import CASEY, HOUSEHOLD, JORDAN
 
 ENTITY = f"/api/entities/{HOUSEHOLD}"
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "synthetic"
@@ -48,11 +48,14 @@ def ask(client, text, conversation=None):
 
 def full_access(client):
     response = client.put(f"{ENTITY}/chat-settings", json={"chat_access": "full"})
-    assert response.json() == {"chat_access": "full"}
+    assert response.json() == {"chat_access": "full", "web_search": False}
 
 
 def test_summaries_by_default_and_the_reply_says_how_to_get_full_access(client):
-    assert client.get(f"{ENTITY}/chat-settings").json() == {"chat_access": "summaries"}
+    assert client.get(f"{ENTITY}/chat-settings").json() == {
+        "chat_access": "summaries",
+        "web_search": False,
+    }
     reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
     assert "You, the owner, can turn on Full access" in reply["text"]
     assert "Northgate" not in reply["text"]  # no record reached the model
@@ -78,7 +81,10 @@ def test_only_the_owner_turns_on_full_access(client):
     client.act_as(CASEY)
     refused = client.put(f"{ENTITY}/chat-settings", json={"chat_access": "full"})
     assert refused.status_code == 403
-    assert client.get(f"{ENTITY}/chat-settings").json() == {"chat_access": "summaries"}
+    assert client.get(f"{ENTITY}/chat-settings").json() == {
+        "chat_access": "summaries",
+        "web_search": False,
+    }
     reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
     assert "The Entity's owner can turn on Full access" in reply["text"]
 
@@ -488,7 +494,44 @@ def test_codes_are_explained_under_summaries_and_cited_on_claims(client):
 # --- Web search ------------------------------------------------------------------
 
 
+def web_search_on(client):
+    response = client.put(
+        f"{ENTITY}/chat-settings", json={"chat_access": "summaries", "web_search": True}
+    )
+    assert response.json()["web_search"] is True
+
+
+def test_web_search_is_off_until_the_owner_turns_it_on(client):
+    conversation = client.post(f"{ENTITY}/conversations").json()["id"]
+    path = f"{ENTITY}/conversations/{conversation}/messages"
+    question = "Search the web for No Surprises Act ground ambulance rules"
+    off = client.post(path, data={"text": question}).json()["messages"][-1]
+    assert "Web search is off" in off["text"]
+    assert off["web_searches"] == [] and off["citations"] == []
+    assert [a["kind"] for a in off["actions"]] == ["web_search"]
+
+    # A member can't turn it on; the owner can, and a save without it keeps it.
+    client.act_as(CASEY)
+    refused = client.put(
+        f"{ENTITY}/chat-settings", json={"chat_access": "summaries", "web_search": True}
+    )
+    assert refused.status_code == 403
+    client.act_as(JORDAN)
+    web_search_on(client)
+    kept = client.put(f"{ENTITY}/chat-settings", json={"chat_access": "full"})
+    assert kept.json() == {"chat_access": "full", "web_search": True}
+
+    # The earlier answer stops offering the setting once it is on.
+    (_, before) = client.get(f"{ENTITY}/conversations/{conversation}").json()[
+        "messages"
+    ]
+    assert before["actions"] == []
+    on = client.post(path, data={"text": question}).json()["messages"][-1]
+    assert on["web_searches"] == ["No Surprises Act ground ambulance rules"]
+
+
 def test_a_web_search_is_cited_and_shown_and_a_leaking_one_never_runs(client):
+    web_search_on(client)
     conversation = client.post(f"{ENTITY}/conversations").json()["id"]
     path = f"{ENTITY}/conversations/{conversation}/messages"
     asked = client.post(
@@ -586,6 +629,7 @@ def test_the_search_request_carries_only_the_query(client, monkeypatch, capsys):
     client.put(
         "/api/model-key", json={"key": "sk-or-v1-" + "0" * 40 + "abcd"}
     )  # privacy-scan: allow
+    web_search_on(client)
     conversation = client.post(f"{ENTITY}/conversations").json()["id"]
     capsys.readouterr()
     reply = client.post(

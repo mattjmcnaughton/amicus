@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { localActions } from "../../features/actions";
-import type { AgentSettings } from "../../features/api";
+import type { AgentSettings, ChatSettings } from "../../features/api";
 import { ChatAccess } from "../../features/settings/ChatAccess";
 import { OutsideAgents } from "../../features/settings/OutsideAgents";
 import { Settings } from "../../features/settings/Settings";
@@ -76,11 +76,14 @@ export const OutsideAgentsAsMember: Story = {
 };
 
 function ChatAccessStory({ isOwner }: { isOwner: boolean }) {
-  const [value, setValue] = useState<"summaries" | "full">("summaries");
+  const [value, setValue] = useState<ChatSettings>({
+    chat_access: "summaries",
+    web_search: false,
+  });
   return <ChatAccess value={value} isOwner={isOwner} onChange={async (next) => setValue(next)} />;
 }
 
-/** What Amicus's own chat may read; Summaries until the owner turns on Full access. */
+/** What Amicus's own chat may read (Summaries until the owner turns on Full access) and web search, off with its warning until the owner turns it on. */
 export const WithChatAccess: Story = { args: { extra: <ChatAccessStory isOwner /> } };
 /** A member sees the setting but can't change it. */
 export const ChatAccessAsMember: Story = {

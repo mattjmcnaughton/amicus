@@ -51,6 +51,11 @@ FULL_ACCESS_ACTION: dict[str, Any] = {
     "label": "Turn on Full access for chat",
     "owner_only": True,
 }
+WEB_SEARCH_ACTION: dict[str, Any] = {
+    "kind": "web_search",
+    "label": "Turn on web search for chat",
+    "owner_only": True,
+}
 
 PROMPT = """You are Amicus's assistant. You help one household understand its \
 health expenses: visits, claims, EOBs, payments, reimbursements and health plans \
@@ -122,7 +127,9 @@ Amicus's tools answer, and never for this household's own figures.
 - Keep a search general: name the rule, drug, provider or code, never a person, \
 date, amount, or claim, member or account number. Search a condition or \
 procedure only when the person asked about it. If Amicus refuses a query, \
-rewrite it as a general one or answer without the web.
+rewrite it as a general one or answer without the web. If web search is off, \
+say the answer didn't use the web and that the owner can turn on web search \
+in Settings; when the owner is asking, tell them to turn it on themselves.
 - Cite web results by ref like records and say the fact comes from the web. \
 Quote a web figure exactly as the result gives it, never rounded or recalled. \
 Household figures (what this family owes, paid or has left) come only from \
@@ -139,8 +146,9 @@ class Answer:
     access_needed: bool = False
     # visit_new payloads for the person to confirm, saved as proposals by chat.
     visits: list[dict[str, Any]] = field(default_factory=list)
-    # {queries, sources}: what was searched on the web and the pages cited.
-    web: dict[str, list] | None = None
+    # {queries, sources, off}: what was searched on the web, the pages cited,
+    # and whether a search was wanted while web search was off.
+    web: dict[str, Any] | None = None
 
 
 class Refs:
@@ -474,6 +482,7 @@ async def answer(
     visits: list[dict[str, Any]] = []
     searched: list[str] = []
     private: list[str] | None = None
+    search_off = False
     text = ""
     for round_ in range(MAX_ROUNDS):
         turn = await llm.chat_turn(
@@ -517,6 +526,7 @@ async def answer(
                 )
             count = refs.tag(result)
             refused = refused or status == "summaries_only"
+            search_off = search_off or status == "web_search_off"
             log.info(
                 "chat_tool",
                 tool=name
@@ -548,7 +558,11 @@ async def answer(
         if c["kind"] == "web":
             sources.append({"url": c["id"], "title": c.pop("title")})
             c["id"] = str(len(sources))
-    web = {"queries": searched, "sources": sources} if searched else None
+    web = (
+        {"queries": searched, "sources": sources, "off": search_off}
+        if searched or search_off
+        else None
+    )
     return Answer(text, citations, refused, visits, web)
 
 
@@ -588,6 +602,9 @@ async def annotate(
         # Offered only while chat still lacks Full access.
         refused = m.access_needed and entity.chat_access != "full"
         actions: list[dict[str, Any]] = [FULL_ACCESS_ACTION] if refused else []
+        # Offered only while web search is still off.
+        if (m.web_search or {}).get("off") and not entity.web_search:
+            actions.append(WEB_SEARCH_ACTION)
         pages = (m.web_search or {}).get("sources", [])
         for n, c in enumerate(m.citations or [], start=1):
             found = records.get((c["kind"], c["id"]))
@@ -634,7 +651,14 @@ async def read_settings(
     session: AsyncSession, user: User, entity_id: Any
 ) -> dtos.ChatSettings:
     entity = await ledger.entity_for(session, user, entity_id)
-    return dtos.ChatSettings.model_validate({"chat_access": entity.chat_access})
+    return _settings(entity)
+
+
+def _settings(entity: Entity) -> dtos.ChatSettings:
+    return dtos.ChatSettings(
+        chat_access=entity.chat_access,  # ty: ignore[invalid-argument-type]
+        web_search=entity.web_search,
+    )
 
 
 async def change_settings(
@@ -644,8 +668,10 @@ async def change_settings(
     if entity.owner_id != user.id:
         raise ForbiddenError("Only the Entity's owner can change what chat may read.")
     entity.chat_access = body.chat_access
+    if body.web_search is not None:
+        entity.web_search = body.web_search
     await session.commit()
-    return dtos.ChatSettings.model_validate({"chat_access": entity.chat_access})
+    return _settings(entity)
 
 
 # --- Suggested questions ----------------------------------------------------------

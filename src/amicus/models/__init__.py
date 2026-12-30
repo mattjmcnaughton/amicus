@@ -173,6 +173,9 @@ class Entity(Base):
     chat_access: Mapped[str] = mapped_column(
         String(16), default="summaries", server_default="summaries"
     )
+    # Chat may search the web (Exa through OpenRouter); off until the owner
+    # turns it on, since Exa may keep the queries.
+    web_search: Mapped[bool] = mapped_column(default=False, server_default="false")
     # The weekly check-in: weekday (Monday 0) and hour in the Entity time zone.
     time_zone: Mapped[str] = mapped_column(
         String(64), default="America/New_York", server_default="America/New_York"
@@ -737,8 +740,9 @@ class Message(Base):
     # The answer came from the stronger, costlier model ("Think harder").
     thought_harder: Mapped[bool] = mapped_column(default=False, server_default="false")
     # What the answer searched on the web and the pages it cited, sealed:
-    # {queries: [str], sources: [{url, title}]}; web citations number into it.
-    web_search: Mapped[dict[str, list] | None] = mapped_column(SealedJSON)
+    # {queries: [str], sources: [{url, title}], off: bool}; web citations number
+    # into sources. off: a search was wanted while web search was off.
+    web_search: Mapped[dict[str, Any] | None] = mapped_column(SealedJSON)
     # clock_timestamp, not now(): a question and its reply share a transaction,
     # and now() would give both the same time and no reliable order.
     created_at: Mapped[datetime] = mapped_column(

@@ -503,13 +503,19 @@ export interface AgentKey {
 
 export type ChatAccess = "summaries" | "full";
 
-export const getChatSettings = (entityId: string) =>
-  call<{ chat_access: ChatAccess }>(`/api/entities/${entityId}/chat-settings`);
+/** What chat may read, and whether it may search the web (off until the owner turns it on). */
+export interface ChatSettings {
+  chat_access: ChatAccess;
+  web_search: boolean;
+}
 
-export const saveChatSettings = (entityId: string, chat_access: ChatAccess) =>
-  call<{ chat_access: ChatAccess }>(`/api/entities/${entityId}/chat-settings`, {
+export const getChatSettings = (entityId: string) =>
+  call<ChatSettings>(`/api/entities/${entityId}/chat-settings`);
+
+export const saveChatSettings = (entityId: string, settings: ChatSettings) =>
+  call<ChatSettings>(`/api/entities/${entityId}/chat-settings`, {
     method: "PUT",
-    body: JSON.stringify({ chat_access }),
+    body: JSON.stringify(settings),
   });
 
 export const getChatSuggestions = (entityId: string, screen: string) =>

@@ -69,7 +69,8 @@ export type ChatAction =
       due: string | null;
       record: { kind: Citation["kind"]; id: string; label: string };
     }
-  | { kind: "chat_access"; label: string; owner_only: true };
+  | { kind: "chat_access"; label: string; owner_only: true }
+  | { kind: "web_search"; label: string; owner_only: true };
 
 export interface Message {
   id: string;

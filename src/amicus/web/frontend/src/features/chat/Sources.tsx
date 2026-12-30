@@ -60,7 +60,9 @@ export function Sources({
                     onOpen?.(
                       a.kind === "chat_access"
                         ? { kind: "settings", id: "chat-access" }
-                        : { kind: a.record.kind, id: a.record.id },
+                        : a.kind === "web_search"
+                          ? { kind: "settings", id: "web-search" }
+                          : { kind: a.record.kind, id: a.record.id },
                     )
                   }
                 >

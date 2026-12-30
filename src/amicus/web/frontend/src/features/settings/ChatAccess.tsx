@@ -1,7 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Choice, Notice, Section } from "../../kit";
-import { type ChatAccess as Access, getChatSettings, saveChatSettings } from "../api";
+import {
+  type ChatAccess as Access,
+  type ChatSettings,
+  getChatSettings,
+  saveChatSettings,
+} from "../api";
 
 const OPTIONS: [Access, string, string][] = [
   [
@@ -16,17 +21,34 @@ const OPTIONS: [Access, string, string][] = [
   ],
 ];
 
-/** What Amicus's own chat may read. Only the Entity's owner changes it. */
+const WEB_OPTIONS: ["off" | "on", string, string][] = [
+  ["off", "Off", "Chat answers only from what Amicus has"],
+  [
+    "on",
+    "On",
+    "Chat may look up general facts, such as a No Surprises Act rule or a drug's cash price, and links the pages it used",
+  ],
+];
+
+/** What Amicus's own chat may read, and whether it may search the web. Only the Entity's owner changes them. */
 export function ChatAccess({
   value,
   isOwner,
   onChange,
 }: {
-  value: Access;
+  value: ChatSettings;
   isOwner: boolean;
-  onChange: (next: Access) => Promise<void>;
+  onChange: (next: ChatSettings) => Promise<void>;
 }) {
   const [error, setError] = useState("");
+  const save = async (next: ChatSettings) => {
+    setError("");
+    try {
+      await onChange(next);
+    } catch {
+      setError("The setting could not be saved. Try again.");
+    }
+  };
   return (
     <Section
       title="Chat"
@@ -39,17 +61,24 @@ export function ChatAccess({
       <Choice
         legend="Chat may read"
         options={OPTIONS}
-        value={value}
+        value={value.chat_access}
         disabled={!isOwner}
-        onChange={async (next) => {
-          setError("");
-          try {
-            await onChange(next);
-          } catch {
-            setError("The setting could not be saved. Try again.");
-          }
-        }}
+        onChange={(chat_access) => save({ ...value, chat_access })}
       />
+      <div id="web-search" className="scroll-mt-6 space-y-2">
+        <Choice
+          legend="Web search"
+          options={WEB_OPTIONS}
+          value={value.web_search ? "on" : "off"}
+          disabled={!isOwner}
+          onChange={(next) => save({ ...value, web_search: next === "on" })}
+        />
+        <Notice tone="honey">
+          Searches go to Exa, the search provider, which may keep what was searched. Before anything
+          is sent, Amicus refuses a search that holds a name, an amount, a date or an ID number, and
+          each answer shows exactly what it searched.
+        </Notice>
+      </div>
       {error && <Notice>{error}</Notice>}
     </Section>
   );
@@ -63,17 +92,18 @@ export function LiveChatAccess({ entityId, isOwner }: { entityId: string; isOwne
     queryFn: () => getChatSettings(entityId),
   });
   const ready = !!settings.data;
-  // A next step in chat links here as /?tab=settings#chat-access.
+  // A next step in chat links here as /?tab=settings#chat-access or #web-search.
   useEffect(() => {
-    if (ready && window.location.hash === "#chat-access") {
-      document.getElementById("chat-access")?.scrollIntoView({ block: "center" });
+    const id = window.location.hash.slice(1);
+    if (ready && (id === "chat-access" || id === "web-search")) {
+      document.getElementById(id)?.scrollIntoView({ block: "center" });
     }
   }, [ready]);
   if (!settings.data) return null;
   return (
     <div id="chat-access" className="scroll-mt-6">
       <ChatAccess
-        value={settings.data.chat_access}
+        value={settings.data}
         isOwner={isOwner}
         onChange={async (next) => {
           await saveChatSettings(entityId, next);

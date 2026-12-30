@@ -974,6 +974,24 @@ export const webAnswerConversation: Conversation = {
   ],
 };
 
+/** Web search is off: the answer says so and offers the setting to the owner. */
+export const webSearchOffConversation: Conversation = {
+  id: "c-web-off",
+  title: "Can a ground ambulance balance bill me?",
+  messages: [
+    { ...webAnswerConversation.messages[0], id: "m-off-1" },
+    {
+      id: "m-off-2",
+      role: "assistant",
+      text: "I didn't search the web, because web search is off for this household. You can turn it on in Settings, under Chat.",
+      document: null,
+      proposal: null,
+      citations: [],
+      actions: [{ kind: "web_search", label: "Turn on web search for chat", owner_only: true }],
+    },
+  ],
+};
+
 /** Outside agents' keys and connected apps (MCP). */
 export const agentKeys: AgentKey[] = [
   {

@@ -399,9 +399,11 @@ class AgentSettings(BaseModel):
 
 
 class ChatSettings(BaseModel):
-    """What Amicus's own chat may read: computed figures only, or every record."""
+    """What Amicus's own chat may read (computed figures only, or every record)
+    and whether it may search the web. A save that omits `web_search` keeps it."""
 
     chat_access: Literal["summaries", "full"]
+    web_search: bool | None = None
 
 
 class AgentKeyIn(BaseModel):

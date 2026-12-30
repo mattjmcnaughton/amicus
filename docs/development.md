@@ -149,7 +149,9 @@ same key and routing. It answers questions only; documents are always read by
 than `openai/gpt-6-luna`'s. Claude's zero-retention endpoints (Vertex and
 Bedrock) accept only `tool_choice` `auto` and `none`.
 
-Chat can search the web (`services/web_search.py`): the model calls
+Chat can search the web once the Entity's owner turns it on in Settings (`web_search` on
+`/chat-settings`, off by default; while off, the answer offers the setting).
+Then (`services/web_search.py`) the model calls
 `search_web`, Amicus checks the query (no names, amounts, dates or IDs), and
 one OpenRouter request on the User's key runs the `openrouter:web_search` server
 tool with `engine: exa` and `max_uses: 1`; results come from its `url_citation`
