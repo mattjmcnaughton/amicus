@@ -1,6 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
-import { Frame } from "../../ui";
+import {
+  Button,
+  Card,
+  Field,
+  Kit,
+  Logo,
+  Notice,
+  Skeleton,
+  buttonClass,
+  inputClass,
+  sectionLabel,
+} from "../../kit";
 import {
   ApiError,
   type EntitySummary,
@@ -58,72 +69,84 @@ export function Consent({
   if (sent?.done) {
     return (
       <Page>
-        <h1>{sent.answer ? `${sent.answer.name} is connected` : "Not connected"}</h1>
-        <p className="sub">Taking you back to {request.redirect_host}…</p>
+        <Card className="space-y-1">
+          <h1 className={sectionLabel}>
+            {sent.answer ? `${sent.answer.name} is connected` : "Not connected"}
+          </h1>
+          <p className="text-sm text-muted [overflow-wrap:anywhere]">
+            Taking you back to {request.redirect_host}…
+          </p>
+        </Card>
       </Page>
     );
   }
   return (
     <Page>
-      <h1>{request.client_name} wants to connect</h1>
-      <div className="kv" style={{ textAlign: "left", width: "100%" }}>
-        <div>From</div>
-        <div style={{ overflowWrap: "anywhere" }}>{request.client_host}</div>
-        <div>Returns to</div>
-        <div style={{ overflowWrap: "anywhere" }}>{request.redirect_host}</div>
-        <div>Account</div>
-        <div>{request.email}</div>
-        <div>Entity</div>
-        <div>
-          <select
-            aria-label="Entity"
-            value={entityId}
-            onChange={(e) => setEntityId(e.target.value)}
-            style={{ width: "100%" }}
-          >
-            {entities.length > 1 && <option value="">Choose one</option>}
-            {entities.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>Name it</div>
-        <div>
-          <input
-            aria-label="Name"
-            value={name}
-            maxLength={64}
-            autoComplete="off"
-            onChange={(e) => setName(e.target.value)}
-            style={{ width: "100%" }}
-          />
-        </div>
-      </div>
-      <p className="muted" style={{ textAlign: "left" }}>
-        It can do what this Entity's Settings allow outside agents to do. What it reads goes to its
-        own AI provider. Disconnect it any time in Settings.
-      </p>
-      {request.loopback && (
-        <p className="err" style={{ textAlign: "left" }}>
-          This app runs on a computer. Connect it only if you just started it there yourself.
+      <Card className="space-y-4">
+        <h1 className={`${sectionLabel} [overflow-wrap:anywhere]`}>
+          {request.client_name} wants to connect
+        </h1>
+        {/* What the app says of itself, and the account it would reach. */}
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+          <dt className="text-muted">From</dt>
+          <dd className="[overflow-wrap:anywhere]">{request.client_host}</dd>
+          <dt className="text-muted">Returns to</dt>
+          <dd className="[overflow-wrap:anywhere]">{request.redirect_host}</dd>
+          <dt className="text-muted">Account</dt>
+          <dd className="[overflow-wrap:anywhere]">{request.email}</dd>
+        </dl>
+        <Field label="Entity">
+          {(control) => (
+            <select
+              {...control}
+              className={inputClass}
+              value={entityId}
+              onChange={(e) => setEntityId(e.target.value)}
+            >
+              {entities.length > 1 && <option value="">Choose one</option>}
+              {entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Name it">
+          {(control) => (
+            <input
+              {...control}
+              className={inputClass}
+              value={name}
+              maxLength={64}
+              autoComplete="off"
+              onChange={(e) => setName(e.target.value)}
+            />
+          )}
+        </Field>
+        <p className="text-sm text-muted">
+          It can do what this Entity's Settings allow outside agents to do. What it reads goes to
+          its own AI provider. Disconnect it any time in Settings.
         </p>
-      )}
-      {error && <p className="err">{error}</p>}
-      <div className="toolbar">
-        <button
-          type="button"
-          className="btn"
-          disabled={!armed || !name.trim() || !entityId || pending}
-          onClick={() => send({ name: name.trim(), entityId })}
-        >
-          {pending && sent?.answer ? "Connecting…" : "Connect"}
-        </button>
-        <button type="button" className="btn ghost" disabled={pending} onClick={() => send(null)}>
-          Don't connect
-        </button>
-      </div>
+        {request.loopback && (
+          <Notice tone="honey">
+            This app runs on a computer. Connect it only if you just started it there yourself.
+          </Notice>
+        )}
+        {error && <Notice>{error}</Notice>}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="primary"
+            disabled={!armed || !name.trim() || !entityId || pending}
+            onClick={() => send({ name: name.trim(), entityId })}
+          >
+            {pending && sent?.answer ? "Connecting…" : "Connect"}
+          </Button>
+          <Button variant="ghost" disabled={pending} onClick={() => send(null)}>
+            Don't connect
+          </Button>
+        </div>
+      </Card>
     </Page>
   );
 }
@@ -157,21 +180,28 @@ export function LiveConnect({ id }: { id: string }) {
     if (!signedOut) return <Ended title="Amicus could not be reached">Try again.</Ended>;
     return (
       <Page>
-        <h1>Sign in to connect an app</h1>
-        <a
-          className="btn"
-          href="/api/auth/login"
-          onClick={() => sessionStorage.setItem(RETURN_KEY, `/connect/${id}`)}
-        >
-          Sign in
-        </a>
+        <Card className="space-y-3">
+          <h1 className={sectionLabel}>Sign in to connect an app</h1>
+          <a
+            className={buttonClass("primary")}
+            href="/api/auth/login"
+            onClick={() => sessionStorage.setItem(RETURN_KEY, `/connect/${id}`)}
+          >
+            Sign in
+          </a>
+        </Card>
       </Page>
     );
   }
   if (request.isError) {
     return <Ended title="This request can't be answered">{request.error.message}</Ended>;
   }
-  if (!session.data || !request.data) return <Frame>{null}</Frame>;
+  if (!session.data || !request.data)
+    return (
+      <Page>
+        <Skeleton rows={2} />
+      </Page>
+    );
   return (
     <Consent
       request={request.data}
@@ -184,19 +214,25 @@ export function LiveConnect({ id }: { id: string }) {
   );
 }
 
+/** A page with no shell around it, under the logo, as signing in is. */
 const Page = ({ children }: { children: ReactNode }) => (
-  <Frame>
-    <main className="sign-in">{children}</main>
-  </Frame>
+  <Kit className="grid min-h-dvh place-items-center p-6">
+    <main className="w-full max-w-sm space-y-5">
+      <Logo />
+      {children}
+    </main>
+  </Kit>
 );
 
 const Ended = ({ title, children }: { title: string; children: ReactNode }) => (
   <Page>
-    <h1>{title}</h1>
-    <p className="err">{children}</p>
-    <a className="btn ghost" href="/">
-      Open Amicus
-    </a>
+    <Card className="space-y-3">
+      <h1 className={sectionLabel}>{title}</h1>
+      <Notice>{children}</Notice>
+      <a className={buttonClass()} href="/">
+        Open Amicus
+      </a>
+    </Card>
   </Page>
 );
 
