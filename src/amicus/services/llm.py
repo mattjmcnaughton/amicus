@@ -9,7 +9,7 @@ Images go downscaled (storage.for_model). Prompts, documents and replies are
 never logged; logs carry the operation, status, counts and timing only.
 
 Long documents are read in chunks of pages: at most CHUNK_PAGES pages and about
-CHUNK_CHARS characters of page text each (about 15,000 tokens; a page longer
+CHUNK_CHARS characters of page text each (about 7,500 tokens; a page longer
 than that goes alone), at most PARALLEL_CHUNKS at a time. The chunks' expenses
 are joined, one per claim number, and an evidence page outside the pages a
 chunk was given is dropped rather than trusted. pdf_pages.MAX_PAGES bounds the
@@ -36,9 +36,12 @@ STUB = "stub"
 PROVIDER = {"zdr": True, "data_collection": "deny"}
 # Tests replace this with an httpx.MockTransport.
 transport: httpx.AsyncBaseTransport | None = None
-CHUNK_PAGES = 20
-CHUNK_CHARS = 60_000
-PARALLEL_CHUNKS = 4
+# Measured on gpt-6-luna with a synthetic 100-page EOB: a 20-page chunk took up
+# to 66 s (the reply, with evidence, dominates), so chunks stay small and run
+# together to keep each request well inside the timeout.
+CHUNK_PAGES = 10
+CHUNK_CHARS = 30_000
+PARALLEL_CHUNKS = 8
 
 EXTRACT_PROMPT = """You read one health document (a bill, receipt, explanation of
 benefits, summary of benefits and coverage, or evidence of coverage) and return
@@ -87,7 +90,7 @@ def _client() -> httpx.AsyncClient:
             "model_requests_disabled", "Model requests are turned off here.", 503
         )
     return httpx.AsyncClient(
-        base_url=settings.openrouter_api_url, transport=transport, timeout=90
+        base_url=settings.openrouter_api_url, transport=transport, timeout=120
     )
 
 
@@ -221,17 +224,20 @@ async def _read(key: SecretStr, parts: list[dict]) -> Extraction:
     }
     if any(part["type"] == "file" for part in parts):
         body["plugins"] = [{"id": "file-parser", "pdf": {"engine": "native"}}]
-    reply = await _complete(key, body)
-    try:
-        content = reply["choices"][0]["message"]["content"]
-        return Extraction.model_validate(json.loads(content))
-    except (KeyError, IndexError, TypeError, ValueError, ValidationError):
-        log.warning("extraction_unreadable")
-        raise RejectionError(
-            "extraction_unreadable",
-            "The model's reading of this document could not be used. Try again.",
-            502,
-        ) from None
+    # One retry: a long document is several requests, and one unusable reply
+    # shouldn't refuse the whole document.
+    for attempt in (1, 2):
+        reply = await _complete(key, body)
+        try:
+            content = reply["choices"][0]["message"]["content"]
+            return Extraction.model_validate(json.loads(content))
+        except (KeyError, IndexError, TypeError, ValueError, ValidationError):
+            log.warning("extraction_unreadable", attempt=attempt)
+    raise RejectionError(
+        "extraction_unreadable",
+        "The model's reading of this document could not be used. Try again.",
+        502,
+    )
 
 
 def _drop_other_pages(model: BaseModel, pages: set[int]) -> None:

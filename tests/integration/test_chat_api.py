@@ -619,7 +619,15 @@ def test_a_long_pdf_goes_to_the_model_as_page_text_in_chunks(client, openrouter)
         for r in openrouter
         if r.url.path.endswith("/chat/completions")
     ]
-    assert len(calls) == 3  # 60 pages, 20 a chunk
+    assert len(calls) == 6  # 60 pages, 10 a chunk
+
+    def first_page(body: dict) -> int:
+        sent = body["messages"][1]["content"][0]["text"]
+        found = re.search(r"pages (\d+)-", sent)
+        assert found
+        return int(found.group(1))
+
+    calls.sort(key=first_page)  # chunks are read in parallel
     for n, body in enumerate(calls):
         assert body["provider"] == {"zdr": True, "data_collection": "deny"}
         assert body["model"] == "example/model"
@@ -627,10 +635,10 @@ def test_a_long_pdf_goes_to_the_model_as_page_text_in_chunks(client, openrouter)
         content = body["messages"][1]["content"]
         assert [part["type"] for part in content] == ["text"]
         sent = content[0]["text"]
-        assert f"pages {20 * n + 1}-{20 * n + 20} of a 60-page document" in sent
-        assert f"Page {20 * n + 1}:\nExample Mutual Health statement" in sent
-        assert f"Page {20 * n + 21}:" not in sent
-    assert "Page 20:" in calls[0]["messages"][1]["content"][0]["text"]
+        assert f"pages {10 * n + 1}-{10 * n + 10} of a 60-page document" in sent
+        assert f"Page {10 * n + 1}:\nExample Mutual Health statement" in sent
+        assert f"Page {10 * n + 11}:" not in sent
+    assert "Page 20:" in calls[1]["messages"][1]["content"][0]["text"]
     assert "%PDF" not in json.dumps(calls)
 
     proposals = response.json()["proposals"]
@@ -690,3 +698,38 @@ def test_a_pdf_over_the_page_limit_is_refused(client):
     assert response.status_code == 413
     assert response.json()["code"] == "too_many_pages"
     assert client.get(f"{ENTITY}/conversations/{c}").json()["messages"] == []
+
+
+def test_an_unusable_reply_is_retried_and_stray_evidence_is_dropped(client, openrouter):
+    key = "sk-or-v1-" + "0" * 40 + "wxyz"  # privacy-scan: allow
+    client.put("/api/model-key", json={"key": key})
+    replies = iter(
+        [
+            {"summary": "not an extraction"},  # missing document_type
+            {
+                "document_type": "receipt",
+                "summary": "A pharmacy receipt.",
+                "expenses": [{"patient": "Robin", "provider": "Example Pharmacy"}],
+                # One bare evidence object instead of {field: evidence}, as a
+                # real model returned for a plan deadline on a long EOB.
+                "plan": {
+                    "deadlines": [
+                        {
+                            "kind": "internal_appeal",
+                            "window_days": 180,
+                            "evidence": {
+                                "page": 41,
+                                "quote": "Appeal",
+                                "confidence": 1,
+                            },
+                        }
+                    ]
+                },
+            },
+        ]
+    )
+    openrouter.reply = lambda body: next(replies)
+    reply = send(client, conversation(client), pdf="receipt-cedar-hollow-pharmacy.pdf")
+    assert reply["proposal"]["payload"]["provider"] == "Example Pharmacy"
+    calls = [r for r in openrouter if r.url.path.endswith("/chat/completions")]
+    assert len(calls) == 2

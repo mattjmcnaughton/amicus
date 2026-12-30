@@ -6,9 +6,9 @@ never zero.
 """
 
 import datetime as dt
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 from amicus.dtos import Category, DocumentType
 
@@ -21,7 +21,18 @@ class Evidence(BaseModel):
     confidence: float = Field(default=0.5, ge=0, le=1)
 
 
-Evidenced = dict[str, Evidence]
+def _evidence_entries(value: Any) -> Any:
+    """Keeps only well-formed {field: evidence} entries.
+
+    A model sometimes returns one bare evidence object, or a string, instead of
+    the map; losing that evidence is better than refusing the whole document.
+    """
+    if not isinstance(value, dict):
+        return {}
+    return {k: v for k, v in value.items() if isinstance(v, (dict, Evidence))}
+
+
+Evidenced = Annotated[dict[str, Evidence], BeforeValidator(_evidence_entries)]
 
 
 class ExtractedReimbursement(BaseModel):

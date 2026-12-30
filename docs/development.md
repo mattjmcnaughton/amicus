@@ -152,8 +152,8 @@ own computer. To rotate, move the old key to `DOCUMENT_MASTER_KEY_PREVIOUS` and
 raise `DOCUMENT_MASTER_KEY_VERSION`. `KEY_ENCRYPTION_KEY` takes a comma-separated
 list during its own rotation, newest first.
 
-A real model gets a PDF's page text, in chunks of at most 20 pages or about
-60,000 characters (`services/llm.py`); only pages without a text layer go to it,
+A real model gets a PDF's page text, in chunks of at most 10 pages or about
+30,000 characters, 8 at a time (`services/llm.py`); only pages without a text layer go to it,
 as a PDF of just those pages. PDFs over 300 pages are refused. Images go to it
 downscaled to 2000 px on the longest side; stored images are capped at 4000 px.
 
