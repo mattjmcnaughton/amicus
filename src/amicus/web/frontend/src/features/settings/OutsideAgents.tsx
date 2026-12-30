@@ -8,25 +8,26 @@ import {
   Notice,
   Pill,
   Section,
+  Segmented,
   inputClass,
   rowClass,
   rowsClass,
 } from "../../kit";
-import { money } from "../domain";
 import {
   type AgentKey,
   type AgentSettings,
   type AgentWrite,
+  type OutsideAccess,
+  type OutsideMode,
   answerAgentWrite,
-  getAgentWrites,
   createAgentKey,
   getAgentKeys,
   getAgentSettings,
-  type OutsideAccess,
-  type OutsideMode,
+  getAgentWrites,
   revokeAgentKey,
   saveAgentSettings,
 } from "../api";
+import { money } from "../domain";
 
 const ACCESS: [OutsideAccess, string, string][] = [
   ["summaries", "Summaries", "Totals, deductible progress and cost estimates only"],
@@ -38,6 +39,65 @@ const MODES: [OutsideMode, string, string][] = [
   ["ask_first", "Ask first", "Changes wait here for you to apply or decline"],
   ["apply_directly", "Apply directly", "Changes save at once, as if you made them"],
 ];
+
+export type Client = "claude" | "claude_code" | "amp" | "other";
+
+const CLIENTS: [Client, string][] = [
+  ["claude", "Claude app"],
+  ["claude_code", "Claude Code"],
+  ["amp", "Amp"],
+  ["other", "Other"],
+];
+
+/** Stands in for the key in a snippet until one is created. */
+export const KEY_PLACEHOLDER = "YOUR_AMICUS_KEY";
+
+/**
+ * How to connect one client: the steps, and the text to paste. Apps that sign in
+ * (OAuth) need only the address; command-line clients take a key.
+ */
+export function connectSteps(
+  client: Client,
+  serverUrl: string,
+  key = KEY_PLACEHOLDER,
+): { usesKey: boolean; steps: string[]; snippet: string } {
+  switch (client) {
+    case "claude":
+      return {
+        usesKey: false,
+        steps: [
+          "In Claude (claude.ai, desktop or mobile), open Settings › Connectors and choose Add custom connector.",
+          "Name it Amicus and paste this address.",
+          "Choose Connect. Amicus opens in your browser: pick this Entity and approve.",
+        ],
+        snippet: serverUrl,
+      };
+    case "claude_code":
+      return {
+        usesKey: true,
+        steps: ["Create a key below.", "Run this in a terminal, then start Claude Code."],
+        snippet: `claude mcp add --transport http amicus ${serverUrl} --header "Authorization: Bearer ${key}"`,
+      };
+    case "amp":
+      return {
+        usesKey: true,
+        steps: [
+          "Create a key below.",
+          "Run this in a terminal. Amp stores the key encrypted and offers Amicus in every thread, on your computer and in orbs.",
+        ],
+        snippet: `printf %s '${key}' | amp mcp remote --personal add Amicus ${serverUrl} --auth bearer --bearer-token-file -`,
+      };
+    case "other":
+      return {
+        usesKey: true,
+        steps: [
+          "Add a remote MCP server (Streamable HTTP) at this address.",
+          "Either sign in with OAuth, if the client supports Client ID Metadata Documents, or create a key below and send it as a Bearer token.",
+        ],
+        snippet: `URL: ${serverUrl}\nAuthorization: Bearer ${key}`,
+      };
+  }
+}
 
 interface Props {
   /** The MCP server's address, for the agent's settings. */
@@ -85,8 +145,13 @@ export function OutsideAgents({
   onCreateKey,
   onRevokeKey,
 }: Props) {
-  const [name, setName] = useState("");
+  const [client, setClient] = useState<Client>("claude");
+  // Until someone types a name, a new key is named after its agent.
+  const [name, setName] = useState<string>();
   const [shown, setShown] = useState<string>();
+  const [copied, setCopied] = useState<string>();
+  const clientLabel = CLIENTS.find(([c]) => c === client)?.[1] ?? "";
+  const connect = connectSteps(client, serverUrl, shown);
   const [error, setError] = useState("");
   const run = async (write: () => Promise<void>) => {
     setError("");
@@ -127,14 +192,77 @@ export function OutsideAgents({
           </ul>
         </Card>
       )}
-      <dl className={rowsClass}>
-        <div className={rowClass}>
-          <dt className="w-28 shrink-0 text-sm text-muted">Server</dt>
-          <dd className="min-w-0 flex-1 basis-48">
-            <code className="break-all font-mono text-xs">{serverUrl}</code>
-          </dd>
+      <h3 className="pt-2 font-semibold">Connect an agent</h3>
+      <Segmented
+        legend="Your agent"
+        value={client}
+        options={CLIENTS}
+        onChange={(next) => {
+          setClient(next);
+          setShown(undefined);
+        }}
+      />
+      <ol className="list-decimal space-y-1 pl-5 text-sm">
+        {connect.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      {connect.usesKey && !shown && (
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Field label="Key name" hint="So you can tell keys apart, such as Amp on my laptop.">
+              {(control) => (
+                <input
+                  {...control}
+                  className={inputClass}
+                  maxLength={64}
+                  value={name ?? clientLabel}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <Button
+            className="mt-7 min-h-11"
+            disabled={!(name ?? clientLabel).trim()}
+            onClick={() =>
+              run(async () => {
+                setShown(await onCreateKey((name ?? clientLabel).trim()));
+                setName(undefined);
+              })
+            }
+          >
+            Create key
+          </Button>
         </div>
-      </dl>
+      )}
+      <Card tone={shown ? "pine" : "plain"} className="space-y-2">
+        {shown && (
+          <output className="block font-semibold">
+            Your new key is in the command below. Copy it now: Amicus won't show it again.
+          </output>
+        )}
+        <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl bg-ground-deep px-3 py-2 font-mono text-xs">
+          {connect.snippet}
+        </pre>
+        <div className="flex gap-2">
+          <Button
+            variant={shown || !connect.usesKey ? "primary" : "secondary"}
+            onClick={async () => {
+              await navigator.clipboard?.writeText(connect.snippet);
+              setCopied(connect.snippet);
+            }}
+          >
+            {copied === connect.snippet ? "Copied" : "Copy"}
+          </Button>
+          {shown && (
+            <Button variant="ghost" onClick={() => setShown(undefined)}>
+              Done
+            </Button>
+          )}
+        </div>
+      </Card>
+
       <Choice
         legend="What agents can read"
         options={ACCESS}
@@ -176,56 +304,6 @@ export function OutsideAgents({
           ))}
         </ul>
       )}
-      {shown && (
-        <Card tone="pine" className="space-y-2">
-          <output className="block space-y-2">
-            <p className="font-semibold">
-              Copy this key into your agent's settings now. It won't be shown again.
-            </p>
-            <code className="block break-all rounded-xl bg-card px-3 py-2 font-mono text-xs">
-              {shown}
-            </code>
-          </output>
-          <div className="flex gap-2">
-            <Button variant="primary" onClick={() => navigator.clipboard?.writeText(shown)}>
-              Copy
-            </Button>
-            <Button variant="ghost" onClick={() => setShown(undefined)}>
-              Done
-            </Button>
-          </div>
-        </Card>
-      )}
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <Field
-            label="Key name"
-            hint="Such as Amp on my laptop. Apps such as claude.ai connect by signing in instead, and appear here once you approve them."
-          >
-            {(control) => (
-              <input
-                {...control}
-                className={inputClass}
-                maxLength={64}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        <Button
-          className="mt-7 min-h-11"
-          disabled={!name.trim()}
-          onClick={() =>
-            run(async () => {
-              setShown(await onCreateKey(name.trim()));
-              setName("");
-            })
-          }
-        >
-          Create key
-        </Button>
-      </div>
       {error && <Notice>{error}</Notice>}
     </Section>
   );

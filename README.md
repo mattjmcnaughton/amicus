@@ -60,6 +60,27 @@ built to keep them:
 `uvx pre-commit install`; CI runs the same gitleaks and privacy scans and fails on
 any finding.
 
+## Connect an agent
+
+Amicus is also an MCP server at `/mcp`, so an agent you already use can read your
+expenses and plan and log new ones. Open **Settings › Outside agents**, pick your
+agent, and follow the steps there. The snippets have your address and key filled in.
+
+- **Claude app** (claude.ai, desktop, mobile): add a custom connector with the
+  address `https://<your Amicus>/mcp`, then approve it on the Amicus page that
+  opens. No key needed.
+- **Claude Code**: create a key, then
+  `claude mcp add --transport http amicus https://<your Amicus>/mcp --header "Authorization: Bearer <key>"`.
+- **Amp**: create a key, then
+  `printf %s '<key>' | amp mcp remote --personal add Amicus https://<your Amicus>/mcp --auth bearer --bearer-token-file -`.
+
+Each key or connection reaches one Entity and can be revoked in the same place.
+The Entity's owner decides what agents get. **Summaries**, the default, means
+totals, deductible progress and cost estimates. **Full access** means every
+record and document. Changes either wait for you (**Ask first**, the default), save
+at once, or are refused. **An agent sends what it reads to its own AI provider**,
+outside Amicus's zero-retention setup. [docs/api.md](docs/api.md) lists the tools.
+
 ## Run it locally
 
 Amicus runs on seeded, synthetic data out of the box. You need Python 3.12+,
