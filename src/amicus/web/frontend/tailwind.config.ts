@@ -9,6 +9,7 @@ const colors = [
   "ground",
   "ground-deep",
   "card",
+  "raised",
   "ink",
   "muted",
   "faint",

@@ -8,6 +8,8 @@
   --color-ground: light-dark(#f6f5f1, #121715);
   --color-ground-deep: light-dark(#eceae3, #252d29);
   --color-card: light-dark(#ffffff, #1a211e);
+  /* The chosen segment of a control: above its track in both themes. */
+  --color-raised: light-dark(#ffffff, #3c4641);
   --color-ink: light-dark(#1d2321, #e7ece8);
   --color-muted: light-dark(#535d59, #bcc5bf);
   --color-faint: light-dark(#66706c, #a8b2ac);

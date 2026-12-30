@@ -143,7 +143,7 @@ export function Segmented<T extends string>({
             key={choice}
             className={`relative flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[0.4375rem] px-3 text-sm font-semibold transition-[background-color,color,box-shadow] duration-150 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pine ${
               value === choice
-                ? "bg-card text-pine-strong shadow-soft"
+                ? "bg-raised text-pine-strong shadow-soft"
                 : "text-muted hover:text-ink"
             }`}
           >
