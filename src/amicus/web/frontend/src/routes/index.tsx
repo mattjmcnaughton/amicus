@@ -10,13 +10,15 @@ const record = (value: unknown) =>
 export const Route = createFileRoute("/")({
   // ?tab= names the screen; without it the Log, the home screen, shows.
   // ?visit= or ?claim= names one record for the Log to open, so a link from a
-  // chat answer or a notification lands on it.
+  // chat answer or a notification lands on it. ?checkin opens the weekly
+  // check-in over it.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tab?: Screen; visit?: string; claim?: string } => ({
+  ): { tab?: Screen; visit?: string; claim?: string; checkin?: true } => ({
     tab: SCREENS.find((s) => s === search.tab && s !== "log"),
     visit: record(search.visit),
     claim: record(search.claim),
+    checkin: [true, 1, "1"].includes(search.checkin as never) || undefined,
   }),
   component: Home,
 });

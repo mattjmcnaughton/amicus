@@ -30,6 +30,8 @@ export interface EntitySummary {
   name: string;
   role: "owner" | "member";
   people: string[];
+  /** When the weekly check-in is asked; Monday is weekday 0. */
+  checkin_schedule?: { weekday: number; hour: number; time_zone: string };
 }
 
 export interface SessionInfo {
@@ -53,7 +55,8 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** A request to the API: JSON bodies, the CSRF token on writes, and ApiError on a refusal. */
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {};
   if (typeof init?.body === "string") headers["Content-Type"] = "application/json";
   if (init?.method && init.method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;

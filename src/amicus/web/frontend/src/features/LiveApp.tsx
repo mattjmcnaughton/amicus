@@ -3,6 +3,12 @@ import { getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Button, Empty, Kit, Logo, Notice } from "../kit";
 import { AppShell, Legacy, type Screen } from "./Shell";
+import { CheckinCard } from "./checkin/CheckinCard";
+import { CheckinSettings } from "./checkin/CheckinSettings";
+import { CheckinSheet } from "./checkin/CheckinSheet";
+import { LiveNotificationSettings } from "./checkin/NotificationSettings";
+import { disable as disablePush, usePushRefresh } from "./checkin/push";
+import { useCheckin } from "./checkin/useCheckin";
 import {
   ApiError,
   apiActions,
@@ -52,7 +58,8 @@ function Front({ children }: { children: ReactNode }) {
 export function LiveApp() {
   const queryClient = useQueryClient();
   // The screen is in the address (/?tab=chat), so Back and a reload keep it.
-  const screen = home.useSearch().tab ?? "log";
+  const search = home.useSearch();
+  const screen = search.tab ?? "log";
   const navigate = home.useNavigate();
   const setScreen = (s: Screen) => navigate({ search: { tab: s === "log" ? undefined : s } });
   const session = useQuery({ queryKey: ["session"], queryFn: getSession, retry: false });
@@ -82,6 +89,10 @@ export function LiveApp() {
     refetchInterval: 30_000,
   });
   const agentWaiting = agentWrites.data?.length ?? 0;
+  const checkin = useCheckin(id);
+  usePushRefresh(session.data?.email);
+  const showCheckin = (open: boolean) =>
+    navigate({ search: (s) => ({ ...s, checkin: open || undefined }) });
 
   if (session.isError) {
     if (session.error instanceof ApiError && session.error.status === 401) {
@@ -159,6 +170,22 @@ export function LiveApp() {
       )}
     >
       {screen === "spending" && <LiveSpending entityId={id} expenses={expenses.data ?? []} />}
+      {screen === "log" && (
+        <div className="mx-auto max-w-[77.5rem] px-3 pt-3 empty:hidden md:px-5 md:pt-5">
+          <CheckinCard week={checkin.checkin?.current} onOpen={() => showCheckin(true)} />
+        </div>
+      )}
+      {search.checkin && (
+        <CheckinSheet
+          checkin={checkin.checkin}
+          error={checkin.error}
+          onNoVisits={checkin.noVisits}
+          onUndo={checkin.undo}
+          onAddVisit={checkin.addVisit}
+          onOpenChat={() => setScreen("chat")}
+          onClose={() => showCheckin(false)}
+        />
+      )}
       {(screen === "log" || screen === "chat") && (
         <Legacy>
           {agentWaiting > 0 && (
@@ -192,6 +219,7 @@ export function LiveApp() {
           onSignOut={
             signedIn
               ? async () => {
+                  await disablePush(session.data.email);
                   await signOut();
                   window.location.assign("/");
                 }
@@ -220,6 +248,12 @@ export function LiveApp() {
                 )}
               />
               {session.data.admin && <LiveBugReports />}
+              <CheckinSettings
+                schedule={entity.checkin_schedule}
+                canEdit={entity.role === "owner"}
+                onSave={checkin.saveSchedule}
+              />
+              <LiveNotificationSettings user={session.data.email} />
             </>
           }
         />
