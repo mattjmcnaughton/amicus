@@ -41,6 +41,25 @@ class ExtractedClaim(BaseModel):
     denial_reason: str | None = None
 
 
+class ExtractedServiceLine(BaseModel):
+    """One billable service listed on an EOB or itemized bill (dtos.ServiceLineIn)."""
+
+    code: str | None = Field(default=None, description="CPT, HCPCS or revenue code")
+    description: str | None = None
+    date: dt.date | None = Field(default=None, description="Date of service")
+    units: int | None = None
+    billed_amount: int | None = None
+    allowed_amount: int | None = None
+    plan_paid: int | None = None
+    deductible_applied: int | None = None
+    copayment: int | None = None
+    coinsurance: int | None = Field(
+        default=None, description="Coinsurance amount in cents, not a percentage"
+    )
+    patient_responsibility: int | None = None
+    evidence: Evidenced = Field(default_factory=dict)
+
+
 class ExtractedExpense(BaseModel):
     date: dt.date | None = None
     patient: str | None = Field(default=None, description="First name of the patient")
@@ -63,6 +82,10 @@ class ExtractedExpense(BaseModel):
     )
     claim: ExtractedClaim | None = Field(
         default=None, description="From an EOB: the claim it reports on"
+    )
+    service_lines: list[ExtractedServiceLine] = Field(
+        default_factory=list,
+        description="Each service listed on an EOB or itemized bill, in order",
     )
     evidence: Evidenced = Field(default_factory=dict)
 

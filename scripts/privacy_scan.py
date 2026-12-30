@@ -29,12 +29,14 @@ SYNTHETIC_DIR = "fixtures/synthetic/"
 FORBIDDEN_SUFFIXES = {
     ".csv", ".tsv", ".ofx", ".qfx", ".qif", ".xls", ".xlsx", ".ods",
     ".sql", ".dump", ".db", ".sqlite", ".sqlite3", ".har",
-    ".mp4", ".mov", ".webm", ".gif", ".heic", ".doc", ".docx", ".eml", ".msg",
+    ".mp4", ".mov", ".webm", ".gif", ".doc", ".docx", ".eml", ".msg",
 }  # fmt: skip
-# PDFs only as generated synthetic samples.
-DOCUMENT_SUFFIXES = {".pdf"}
+# PDFs and phone photos only as generated synthetic samples.
+DOCUMENT_SUFFIXES = {".pdf", ".heic"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
-IMAGE_DIRS = ("docs/screenshots/", "src/amicus/web/frontend/public/")
+# Synthetic captures, and generated sample screenshots and photos
+# (scripts/generate_synthetic_images.py, checked by its drift test).
+IMAGE_DIRS = ("docs/screenshots/", "src/amicus/web/frontend/public/", SYNTHETIC_DIR)
 FORBIDDEN_NAMES = re.compile(r"(^|/)\.env(\.(?!example$)[^/]*)?$")
 
 # Project metadata may name the author; that is not user data.
@@ -115,7 +117,10 @@ def scan_path(path: str) -> list[Finding]:
     if suffix in IMAGE_SUFFIXES and not path.startswith(IMAGE_DIRS):
         return [
             Finding(
-                path, 0, "images belong only in docs/screenshots/ (synthetic captures)"
+                path,
+                0,
+                "images belong only in docs/screenshots/ (synthetic captures)"
+                f" or {SYNTHETIC_DIR} (generated)",
             )
         ]
     return []

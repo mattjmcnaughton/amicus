@@ -38,8 +38,14 @@ applied to the deductible, and patient responsibility (what the plan says the
 patient owes, such as "You owe" on an EOB). Fill amount paid only when the
 document shows a payment was made; patient responsibility is not a payment.
 Coverage is covered, self_pay or excluded; network status applies only to
-covered care. The summary explains in plain language, using those terms, what
-the document says and what, if anything, the patient owes. You only propose; a
+covered care. The document may be a screenshot of an insurer's member portal or
+a phone photo; read it the same way. When an EOB or itemized bill lists
+services, add one entry per row to `expense.service_lines`, in order, with its
+code (CPT, HCPCS or revenue code), description, date, units and that row's
+amounts; leave service lines empty when no rows are listed. Put the plan's claim
+number from an EOB in `expense.claim.claim_number`. The summary explains in
+plain language, using those terms, what the document says and what, if
+anything, the patient owes. You only propose; a
 person confirms."""
 
 
@@ -131,9 +137,20 @@ def _file_part(data: bytes, content_type: str) -> dict:
     }
 
 
-async def extract(key: SecretStr | None, data: bytes, content_type: str) -> Extraction:
+async def extract(
+    key: SecretStr | None,
+    data: bytes,
+    content_type: str,
+    original: bytes | None = None,
+) -> Extraction:
+    """Reads the stored document `data` (images already stripped of metadata).
+
+    `original` is the upload as sent. Only the stub reads it, because the
+    synthetic screenshots carry their text in a metadata field that storage
+    strips (see stub_model); it is never sent to a model.
+    """
     if settings.model == STUB:
-        return stub_model.extract(data, content_type)
+        return stub_model.extract(data, content_type, original)
     assert key is not None
     reply = await _complete(
         key,

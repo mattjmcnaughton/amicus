@@ -108,13 +108,25 @@ async def post_message(
     user: CurrentUser,
     text: Annotated[str, Form(max_length=4000)] = "",
     file: Annotated[UploadFile | None, File()] = None,
+    files: Annotated[list[UploadFile] | None, File()] = None,
 ) -> dict:
+    """Posts text and up to 10 files: `file` (one) and/or repeated `files`.
+
+    Each file becomes its own document and proposal; see chat.post for the
+    reply shape.
+    """
     entity = await entity_for(session, user, entity_id)
-    data = None
-    if file is not None:
-        data = await file.read(settings.max_upload_bytes + 1)
-        if len(data) > settings.max_upload_bytes:
+    uploads = ([file] if file is not None else []) + (files or [])
+    if len(uploads) > chat.MAX_FILES:
+        raise RejectionError(
+            "too_many_files", f"Attach up to {chat.MAX_FILES} files at a time."
+        )
+    data = []
+    for upload in uploads:
+        content = await upload.read(settings.max_upload_bytes + 1)
+        if len(content) > settings.max_upload_bytes:
             raise RejectionError("file_too_large", "Files can be up to 10 MB.", 413)
+        data.append(content)
     return await chat.post(session, entity, user, conversation_id, text, data)
 
 

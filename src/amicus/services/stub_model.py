@@ -4,11 +4,22 @@ It reads the text of the uncompressed synthetic PDFs that
 scripts/generate_synthetic_pdfs.py writes, and pulls fields out by their labels,
 the way a real model reads a document. It is not a general PDF reader: any other
 file gets an "other" document with nothing extracted.
+
+It cannot read pixels either. The synthetic screenshots and photos that
+scripts/generate_synthetic_images.py writes carry the strings they draw, in
+order, in their EXIF ImageDescription after an `amicus-synthetic` line. Storage
+strips all image metadata on upload, so chat hands the stub the upload as sent
+(`original`) next to the stored bytes; only the stub path ever sees it, and no
+real model receives it. Images without that marker give "other".
 """
 
+import io
 import json
 import re
 from datetime import date
+
+import pillow_heif
+from PIL import Image
 
 from amicus.services.extraction_schema import (
     Evidence,
@@ -19,8 +30,13 @@ from amicus.services.extraction_schema import (
     ExtractedExpense,
     ExtractedPlan,
     ExtractedReimbursement,
+    ExtractedServiceLine,
     Extraction,
 )
+
+pillow_heif.register_heif_opener()
+MARKER = "amicus-synthetic"
+IMAGE_DESCRIPTION = 0x010E
 
 # Standard SBC row labels and the service category each one is.
 SBC_LABELS = {
@@ -71,6 +87,18 @@ def pages_of(data: bytes) -> list[list[str]]:
         if strings:
             pages.append([_unescape(s) for s in strings])
     return pages
+
+
+def image_lines(data: bytes) -> list[str]:
+    """The strings a synthetic image says it draws, or none for any other image."""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            text = image.getexif().get(IMAGE_DESCRIPTION)
+    except (OSError, SyntaxError, ValueError):
+        return []
+    if not isinstance(text, str) or not text.startswith(MARKER + "\n"):
+        return []
+    return text.splitlines()[1:]
 
 
 def cents(text: str) -> int | None:
@@ -132,8 +160,19 @@ def _visit(r: _Reader, kind: str) -> ExtractedExpense:
             ev[field] = _ev(cell[0], f"{label} {cell[1]}")
 
     if kind == "eob":
+        _service_lines(r, v)
         row = next((line for _p, line in r.lines if "minutes" in line), None)
-        if row:
+        if v.service_lines:
+            for field, offset in (
+                ("billed_amount", 1),
+                ("allowed_amount", 2),
+                ("deductible_applied", 3),
+                ("plan_paid", 4),
+                ("patient_responsibility", 5),
+            ):
+                money(field, "Total", offset)
+            v.type, v.category = "Oral surgery", "outpatient_surgery"
+        elif row:
             for field, offset in (
                 ("billed_amount", 1),
                 ("allowed_amount", 2),
@@ -142,10 +181,12 @@ def _visit(r: _Reader, kind: str) -> ExtractedExpense:
                 ("patient_responsibility", 5),
             ):
                 money(field, row, offset)
-        v.type, v.category = "Therapy", "mental_health_outpatient"
+            v.type, v.category = "Therapy", "mental_health_outpatient"
         if hit := r.find(r"Claim number: (\S+)"):
             v.claim = ExtractedClaim(claim_number=hit[2].group(1))
             ev["claim"] = _ev(hit[0], hit[1])
+            if done := r.find(r"Processed on: (\d{4}-\d\d-\d\d)"):
+                v.claim.processed_on = date.fromisoformat(done[2].group(1))
         if hit := r.find(r"Payment of (\$[\d,.]+) was sent by check to the member"):
             amount = cents(hit[2].group(1))
             if amount:
@@ -176,6 +217,31 @@ def _visit(r: _Reader, kind: str) -> ExtractedExpense:
         elif r.find(r"Dermatology|biopsy"):
             v.type, v.category = "Specialist", "specialist"
     return v
+
+
+def _service_lines(r: _Reader, v: ExtractedExpense) -> None:
+    """Service lines: a row of cells after each code (EX101 in the fixtures)."""
+    for i, (page, code) in enumerate(r.lines):
+        if not re.fullmatch(r"EX\d{3}", code):
+            continue
+        cells = [line for _p, line in r.lines[i + 1 : i + 7]]
+        if len(cells) < 6:
+            continue
+        amounts = [cents(cell) for cell in cells[1:]]
+        v.service_lines.append(
+            ExtractedServiceLine(
+                code=code,
+                description=cells[0],
+                date=v.date,
+                units=1,
+                billed_amount=amounts[0],
+                allowed_amount=amounts[1],
+                deductible_applied=amounts[2],
+                plan_paid=amounts[3],
+                patient_responsibility=amounts[4],
+                evidence={"code": _ev(page, " ".join([code, *cells]))},
+            )
+        )
 
 
 def _cost(text: str) -> dict:
@@ -305,8 +371,15 @@ TYPES = {
 }
 
 
-def extract(data: bytes, content_type: str) -> Extraction:
-    pages = pages_of(data) if content_type == "application/pdf" else []
+def extract(
+    data: bytes, content_type: str, original: bytes | None = None
+) -> Extraction:
+    """Reads a synthetic PDF, or a synthetic image's text from `original`."""
+    if content_type == "application/pdf":
+        pages = pages_of(data)
+    else:
+        lines = image_lines(original if original is not None else data)
+        pages = [lines] if lines else []
     r = _Reader(pages)
     hit = r.find(r"^Document type: (.+)$") if pages else None
     kind = TYPES.get(hit[2].group(1), "other") if hit else "other"

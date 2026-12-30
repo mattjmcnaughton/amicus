@@ -28,6 +28,7 @@
 *.pdf
 !/fixtures/synthetic/**/*.pdf
 *.heic
+!/fixtures/synthetic/**/*.heic
 
 # --- Tooling ---
 # Python

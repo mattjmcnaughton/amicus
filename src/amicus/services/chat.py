@@ -26,6 +26,7 @@ from amicus.models import (
     Message,
     Proposal,
     Reimbursement,
+    ServiceLine,
     User,
 )
 from amicus.repositories import ledger as repo
@@ -181,20 +182,40 @@ def _document_out(d: Document | None) -> dict | None:
 # --- Posting a message --------------------------------------------------------
 
 
+MAX_FILES = 10
+
+
 async def post(
     session: AsyncSession,
     entity: Entity,
     user: User,
     conversation_id: uuid.UUID,
     text: str,
-    upload: bytes | None,
+    uploads: list[bytes] | None = None,
 ) -> dict:
+    """Adds a message, with up to MAX_FILES documents, and the replies to it.
+
+    A question gets one user message and one reply. Each attached file becomes
+    its own Document, read on its own: the first file goes on the user message
+    with the typed text, each further file on its own user message with no
+    text, and every one is followed by the assistant reply carrying that
+    document's proposal. So each message still has at most one `document` and
+    one `proposal`, and a several-file upload is a run of (document, reply)
+    pairs. The response is conversation_out plus `proposals`: those this post
+    made, in upload order. All files are checked before any is read; one
+    refused file refuses the whole message.
+    """
     conversation = await _conversation(session, entity, user, conversation_id)
     text = text.strip()[:4000]
-    if not text and upload is None:
+    uploads = uploads or []
+    if not text and not uploads:
         raise RejectionError("empty_message", "Type a message or attach a file.")
-    document = None
-    if upload is not None:
+    if len(uploads) > MAX_FILES:
+        raise RejectionError(
+            "too_many_files", f"Attach up to {MAX_FILES} files at a time."
+        )
+    documents: list[tuple[Document, bytes, bytes]] = []
+    for upload in uploads:
         document = Document(
             id=uuid.uuid4(),
             entity_id=entity.id,
@@ -209,57 +230,71 @@ async def post(
         document.size_bytes = stored.size_bytes
         document.pages = stored.pages
         document.sha256 = stored.sha256
+        documents.append((document, stored.data, upload))
     if conversation.title == "New conversation":
         conversation.title = (text or "Document")[:60] if text else "Document"
-    question = Message(
-        conversation_id=conversation.id,
-        role="user",
-        text=text,
-        document_id=document.id if document else None,
-    )
-    session.add(question)
-    await session.flush()
-    reply = Message(conversation_id=conversation.id, role="assistant", text="")
-    session.add(reply)
-    await session.flush()
     start = time.perf_counter()
-    outcome = "answered"
-    try:
-        key = await keys.key_for(session, user)
-        if document is not None and upload is not None:
-            # What the model reads from the document is chat's doing.
-            async with audit.acting(session, audit.chat(user.id)):
-                outcome = await _read_document(
-                    session, entity, document, upload, key, reply
+    outcomes: list[str] = []
+    replies: list[Message] = []
+    for n, item in enumerate(documents or [None]):
+        question = Message(
+            conversation_id=conversation.id,
+            role="user",
+            text=text if n == 0 else "",
+            document_id=item[0].id if item else None,
+        )
+        session.add(question)
+        await session.flush()
+        reply = Message(conversation_id=conversation.id, role="assistant", text="")
+        session.add(reply)
+        await session.flush()
+        replies.append(reply)
+        outcome = "answered"
+        try:
+            key = await keys.key_for(session, user)
+            if item is not None:
+                document, stored_data, original = item
+                # What the model reads from the document is chat's doing.
+                async with audit.acting(session, audit.chat(user.id)):
+                    outcome = await _read_document(
+                        session, entity, document, stored_data, key, reply, original
+                    )
+            else:
+                answered = await assistant.answer(
+                    session,
+                    entity,
+                    user,
+                    [
+                        m
+                        for m in conversation.messages
+                        if m.id not in (question.id, reply.id)
+                    ],
+                    text,
+                    key,
                 )
-        else:
-            answered = await assistant.answer(
-                session,
-                entity,
-                user,
-                [
-                    m
-                    for m in conversation.messages
-                    if m.id not in (question.id, reply.id)
-                ],
-                text,
-                key,
-            )
-            reply.text = answered.text
-            reply.citations = answered.citations
-            reply.access_needed = answered.access_needed
-    except RejectionError as error:
-        outcome = error.code
-        reply.text = error.message
+                reply.text = answered.text
+                reply.citations = answered.citations
+                reply.access_needed = answered.access_needed
+        except RejectionError as error:
+            outcome = error.code
+            reply.text = error.message
+        outcomes.append(outcome)
     log.info(
         "chat_message",
         conversation_id=str(conversation.id),
-        outcome=outcome,
-        has_document=document is not None,
+        outcome=outcomes[0] if len(outcomes) == 1 else "documents",
+        outcomes=outcomes,
+        has_document=bool(documents),
+        documents=len(documents),
         ms=round((time.perf_counter() - start) * 1000),
     )
     await session.commit()
-    return await conversation_out(session, entity, user, conversation.id)
+    out = await conversation_out(session, entity, user, conversation.id)
+    reply_ids = {str(r.id) for r in replies}
+    out["proposals"] = [
+        m["proposal"] for m in out["messages"] if m["id"] in reply_ids and m["proposal"]
+    ]
+    return out
 
 
 async def _read_document(
@@ -269,9 +304,10 @@ async def _read_document(
     data: bytes,
     key,
     reply: Message,
+    original: bytes,
 ) -> str:
     assert document.content_type is not None
-    extraction = await llm.extract(key, data, document.content_type)
+    extraction = await llm.extract(key, data, document.content_type, original)
     document.type = extraction.document_type
     document.label = f"{extraction.document_type}-{document.label[4:]}"
     reply.text = extraction.summary
@@ -295,7 +331,18 @@ async def _read_document(
     if extraction.expense is not None:
         expense = await _match(session, entity, extraction.expense)
         found = extraction.expense
-        payload = found.model_dump(mode="json", exclude={"evidence"}, exclude_none=True)
+        # The payload keeps the service lines (without evidence) for review.
+        payload = found.model_dump(
+            mode="json",
+            exclude={"evidence": True, "service_lines": {"__all__": {"evidence"}}},
+            exclude_none=True,
+        )
+        if not payload.get("service_lines"):
+            payload.pop("service_lines", None)
+        provenance = plans._provenance(found.evidence, document.id)
+        for n, line in enumerate(found.service_lines):
+            for name, entry in plans._provenance(line.evidence, document.id).items():
+                provenance[f"service_lines.{n}.{name}"] = entry
         session.add(
             Proposal(
                 entity_id=entity.id,
@@ -304,7 +351,7 @@ async def _read_document(
                 kind="expense_update" if expense else "expense_new",
                 expense_id=expense.id if expense else None,
                 payload=payload,
-                provenance=plans._provenance(found.evidence, document.id),
+                provenance=provenance,
             )
         )
         reply.text += (
@@ -359,16 +406,25 @@ async def confirm(
     proposal = await _proposal(session, entity, proposal_id)
     if proposal.kind == "plan":
         raise RejectionError("confirm_plan", "Confirm a plan from its review screen.")
-    edits = {k: v for k, v in edits.items() if k in EXPENSE_FIELDS}
-    values = {**proposal.payload, **edits}
+    # The review step may also correct the proposed service lines.
+    edits = {
+        k: v for k, v in edits.items() if k in EXPENSE_FIELDS or k == "service_lines"
+    }
+    values: dict[str, Any] = {**proposal.payload, **edits}
     reimbursement = values.pop("reimbursement", None)
     claim = values.pop("claim", None)
+    lines = _service_lines(values.pop("service_lines", None) or [])
     document = (
         await session.get(Document, proposal.document_id)
         if proposal.document_id
         else None
     )
     if proposal.kind == "expense_new":
+        if document is not None and document.type == "eob":
+            # An EOB shows what the plan decided, not a payment: nothing is paid
+            # yet unless the review says so. Recording a payment sets the method.
+            values.setdefault("amount_paid", 0)
+            values.setdefault("payment_method", "card")
         try:
             data = dtos.ExpenseIn.model_validate(
                 {k: values.get(k) for k in EXPENSE_FIELDS if k in values}
@@ -393,11 +449,20 @@ async def confirm(
         for name in UPDATABLE:
             if values.get(name) is not None:
                 setattr(expense, name, values[name])
+
         check_visit_amounts(
             expense.payment_method,
             expense.amount_paid,
             sum(r.amount for r in expense.reimbursements),
         )
+    if lines:
+        # A new expense gets the document's service lines; on a logged expense
+        # they replace its own, and a document listing none leaves them as is.
+        await session.refresh(expense, ["service_lines"])
+        expense.service_lines = [
+            ServiceLine(position=position, **line.model_dump())
+            for position, line in enumerate(lines)
+        ]
     if reimbursement:
         check_reimbursement(
             expense.payment_method,
@@ -441,6 +506,25 @@ async def confirm(
     proposal.expense_id = expense.id
     await session.commit()
     return proposal_out(proposal)
+
+
+def _service_lines(found: list) -> list[dtos.ServiceLineIn]:
+    """The proposal's service lines as the Log stores them; unknowns get defaults."""
+    try:
+        return [
+            dtos.ServiceLineIn.model_validate(
+                {
+                    **{k: v for k, v in line.items() if v is not None},
+                    "code": (line.get("code") or "")[:20],
+                    "description": (line.get("description") or "")[:200],
+                }
+            )
+            for line in found
+        ]
+    except (ValidationError, AttributeError, TypeError):
+        raise RejectionError(
+            "proposal_incomplete", "Fix the service lines before saving."
+        ) from None
 
 
 async def discard(

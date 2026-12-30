@@ -349,4 +349,8 @@ def test_a_document_comes_back_with_its_file(client, monkeypatch, data, content_
         assert file_block["type"] == "image"
         sent_back = file_block["data"]
     assert file_block["mimeType"] == content_type
-    assert base64.b64decode(sent_back) == data
+    # The stored file: uploads of images are re-encoded without their metadata.
+    stored = client.get(f"/api/entities/{HOUSEHOLD}/documents/{document}/file")
+    assert base64.b64decode(sent_back) == stored.content
+    if content_type == "application/pdf":
+        assert stored.content == data

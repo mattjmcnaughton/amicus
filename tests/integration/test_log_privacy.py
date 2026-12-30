@@ -91,3 +91,34 @@ def test_chat_uploads_and_questions_stay_out_of_logs(client, capsys):
     # The document's provider, person and amounts, and what was typed.
     for value in ("Harborline", "Casey", "15000", "$150", CANARY_NOTE, CANARY_PERSON):
         assert value not in output, value
+
+
+def test_screenshot_and_photo_uploads_stay_out_of_logs(client, capsys):
+    entity = f"/api/entities/{HOUSEHOLD}"
+    c = client.post(f"{entity}/conversations").json()["id"]
+    names = [
+        "eob-screenshot-example-coast-oral-surgery.png",
+        "receipt-photo-cedar-hollow-pharmacy.heic",
+    ]
+    reply = client.post(
+        f"{entity}/conversations/{c}/messages",
+        data={"text": CANARY_NOTE},
+        files=[("files", (n, (FIXTURES / n).read_bytes())) for n in names],
+    )
+    assert reply.status_code == 200
+    eob = reply.json()["proposals"][0]
+    edits = {"amount_paid": 0, "payment_method": "card"}
+    confirmed = client.post(
+        f"{entity}/proposals/{eob['id']}/confirm", json={"edits": edits}
+    )
+    assert confirmed.status_code == 200
+
+    printed = capsys.readouterr()
+    output = printed.out + printed.err
+    assert '"event": "chat_message"' in output
+    # The documents' people, providers, claim number, codes and amounts.
+    for value in (
+        "Casey", "Robin", "Example Coast", "Cedar Hollow", "EX-CLM-88314",
+        "EX101", "82000", "64000", "$820", "2026-11-18", CANARY_NOTE,
+    ):  # fmt: skip
+        assert value not in output, value

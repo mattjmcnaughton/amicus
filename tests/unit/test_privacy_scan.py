@@ -56,6 +56,7 @@ class Blocks(unittest.TestCase):
             "exports/expenses.csv",
             "receipt.pdf",
             "docs/scan.jpg",
+            "IMG_0001.heic",
             ".env",
             ".env.local",
         ):
@@ -89,6 +90,8 @@ class Allows(unittest.TestCase):
             "fixtures/synthetic/receipt-willowbrook.pdf",
             ".env.example",
             "docs/screenshots/log.png",
+            "fixtures/synthetic/receipt-photo.jpg",
+            "fixtures/synthetic/receipt-photo.heic",
         ):
             with self.subTest(path=path):
                 self.assertEqual(scan.scan_path(path), [])

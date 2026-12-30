@@ -5,6 +5,7 @@ The stub model reads the generated fixtures, so nothing leaves the test.
 
 import asyncio
 import datetime as dt
+import io
 import json
 from pathlib import Path
 
@@ -264,3 +265,158 @@ def test_uploads_chat_text_and_quotes_are_sealed_in_the_database(client):
     assert b"Harborline" not in files[0]
     assert messages and all(m.startswith("enc:v1:") for m in messages)
     assert provenance and all(p.startswith("enc:v1:") for p in provenance)
+
+
+# --- Screenshots, phone photos and several files at once -----------------------
+
+EOB_SCREENSHOT = "eob-screenshot-example-coast-oral-surgery.png"
+RECEIPT_PHOTO = "receipt-photo-cedar-hollow-pharmacy.jpg"
+DENTAL_VISIT = str(seed_id("vis-v02"))  # Casey, Nov 18
+ROBIN_ALLERGY_VISIT = str(seed_id("vis-robin-allergy"))  # Robin, Dec 8
+PHYSICAL_THERAPY = seed_id("v03")  # Jordan, Oct 30, two service lines
+
+
+def send_files(client, conversation_id, names, text=""):
+    return client.post(
+        f"{ENTITY}/conversations/{conversation_id}/messages",
+        data={"text": text},
+        files=[("files", (n, (FIXTURES / n).read_bytes())) for n in names],
+    )
+
+
+def test_two_screenshots_in_one_message_make_two_proposals(client):
+    c = conversation(client)
+    response = send_files(client, c, [EOB_SCREENSHOT, RECEIPT_PHOTO], "From my phone")
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    # Each file: a user message with its document, then the reply proposing it.
+    roles = [(m["role"], m["text"]) for m in body["messages"]]
+    assert [r for r, _ in roles] == ["user", "assistant", "user", "assistant"]
+    assert (roles[0][1], roles[2][1]) == ("From my phone", "")
+    eob, receipt = body["proposals"]
+    assert body["messages"][1]["proposal"] == eob
+    assert body["messages"][3]["proposal"] == receipt
+    assert body["messages"][0]["document"]["id"] == eob["document_id"]
+    assert body["messages"][2]["document"]["id"] == receipt["document_id"]
+    assert eob["document_id"] != receipt["document_id"]
+    assert (eob["kind"], receipt["kind"]) == ("expense_new", "expense_new")
+    assert eob["payload"]["claim"]["claim_number"] == "EX-CLM-88314"
+    assert [line["code"] for line in eob["payload"]["service_lines"]] == [
+        "EX101",
+        "EX102",
+    ]
+    assert "evidence" not in eob["payload"]["service_lines"][0]
+    assert receipt["payload"]["provider"] == "Cedar Hollow Pharmacy"
+    waiting = client.get(f"{ENTITY}/proposals").json()
+    assert [w["id"] for w in waiting] == [eob["id"], receipt["id"]]
+
+
+def test_a_confirmed_eob_screenshot_brings_its_service_lines_and_visit(client):
+    body = send_files(client, conversation(client), [EOB_SCREENSHOT, RECEIPT_PHOTO])
+    eob, receipt = body.json()["proposals"]
+
+    # An EOB shows no payment, so it confirms as is with nothing paid yet.
+    done = client.post(f"{ENTITY}/proposals/{eob['id']}/confirm", json={}).json()
+    created = expense(client, done["expense_id"])
+    assert (created["amount_paid"], created["lifecycle"]["payment"]) == (
+        0,
+        "balance_due",
+    )
+    # Casey's one visit on Nov 18 (the dental visit) is the same patient and date.
+    assert created["visit_id"] == DENTAL_VISIT
+    assert (created["billed_amount"], created["patient_responsibility"]) == (
+        82000,
+        13400,
+    )
+    assert created["claim"]["claim_number"] == "EX-CLM-88314"
+    assert created["claim"]["processed_on"] == "2026-12-02"
+    lines = created["service_lines"]
+    assert [(s["code"], s["billed_amount"], s["plan_paid"]) for s in lines] == [
+        ("EX101", 64000, 41600),
+        ("EX102", 18000, 12000),
+    ]
+    assert lines[0]["date"] == "2026-11-18"
+
+    # Robin's receipt is two days from her allergy visit: it waits in Needs a visit.
+    done = client.post(f"{ENTITY}/proposals/{receipt['id']}/confirm", json={}).json()
+    photo = expense(client, done["expense_id"])
+    assert photo["visit_id"] is None
+    assert photo["suggested_visit_ids"] == [ROBIN_ALLERGY_VISIT]
+    assert (photo["amount_paid"], photo["payment_method"]) == (1200, "card")
+
+
+def test_a_heic_photo_is_stored_as_a_jpeg_without_exif(client):
+    from PIL import Image
+
+    name = "receipt-photo-cedar-hollow-pharmacy.heic"
+    reply = send_files(client, conversation(client), [name]).json()
+    (proposal,) = reply["proposals"]
+    assert proposal["payload"]["patient"] == "Robin"
+    stored = client.get(f"{ENTITY}/documents/{proposal['document_id']}/file")
+    assert stored.headers["content-type"] == "image/jpeg"
+    image = Image.open(io.BytesIO(stored.content))
+    assert image.format == "JPEG"
+    assert dict(image.getexif()) == {}
+    assert image.size == (480, 720)  # upright
+
+
+def test_more_than_ten_files_are_refused(client):
+    c = conversation(client)
+    response = send_files(client, c, [RECEIPT_PHOTO] * 11)
+    assert response.status_code == 422
+    assert response.json()["code"] == "too_many_files"
+    assert client.get(f"{ENTITY}/conversations/{c}").json()["messages"] == []
+    # The single `file` field counts too.
+    mixed = client.post(
+        f"{ENTITY}/conversations/{c}/messages",
+        files=[("file", ("a.jpg", (FIXTURES / RECEIPT_PHOTO).read_bytes()))]
+        + [("files", ("b.jpg", (FIXTURES / RECEIPT_PHOTO).read_bytes()))] * 10,
+    )
+    assert mixed.json()["code"] == "too_many_files"
+
+
+def test_an_eob_with_service_lines_replaces_a_logged_expenses_lines(
+    client, monkeypatch
+):
+    from amicus.services import stub_model
+    from amicus.services.extraction_schema import (
+        ExtractedExpense,
+        ExtractedServiceLine,
+        Extraction,
+    )
+
+    lines: list[ExtractedServiceLine] = []
+
+    def read(data, content_type, original=None):
+        return Extraction(
+            document_type="eob",
+            summary="An EOB.",
+            expense=ExtractedExpense(
+                date=dt.date(2026, 10, 30),
+                patient="Jordan",
+                provider="Fernwood Physical Therapy",
+                allowed_amount=30000,
+                service_lines=lines,
+            ),
+        )
+
+    monkeypatch.setattr(stub_model, "extract", read)
+    pdf = "eob-harborline-counseling.pdf"
+    before = [s["code"] for s in expense(client, PHYSICAL_THERAPY)["service_lines"]]
+    assert before == ["97110", "97140"]
+
+    # An EOB listing no services leaves the logged lines as they are.
+    proposal = send(client, conversation(client), pdf=pdf)["proposal"]
+    assert proposal["kind"] == "expense_update"
+    assert "service_lines" not in proposal["payload"]
+    client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
+    kept = expense(client, PHYSICAL_THERAPY)
+    assert [s["code"] for s in kept["service_lines"]] == before
+
+    lines.append(
+        ExtractedServiceLine(code="EX201", description="Synthetic exercise", units=3)
+    )
+    proposal = send(client, conversation(client), pdf=pdf)["proposal"]
+    client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
+    replaced = expense(client, PHYSICAL_THERAPY)["service_lines"]
+    assert [(s["code"], s["units"]) for s in replaced] == [("EX201", 3)]
