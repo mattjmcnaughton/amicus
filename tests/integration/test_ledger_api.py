@@ -24,7 +24,7 @@ def test_session_and_seeded_log(client):
         ("Jordan's own", "owner"),
     }
     expenses = client.get(EXPENSES).json()
-    assert len(expenses) == 10
+    assert len(expenses) == 12
     harborline = next(v for v in expenses if v["provider"] == "Harborline Counseling")
     assert harborline["plan_paid"] is None  # not known yet, never zero
 
@@ -75,14 +75,14 @@ def test_add_and_delete_a_visit(client):
     )
     assert created.status_code == 201
     assert created.json()["plan_paid"] is None
-    assert len(client.get(EXPENSES).json()) == 11
+    assert len(client.get(EXPENSES).json()) == 13
     assert client.delete(f"{EXPENSES}/{created.json()['id']}").status_code == 204
-    assert len(client.get(EXPENSES).json()) == 10
+    assert len(client.get(EXPENSES).json()) == 12
 
 
 def test_members_share_the_log_and_others_cannot_reach_it(client):
     client.act_as(CASEY)
-    assert len(client.get(EXPENSES).json()) == 10
+    assert len(client.get(EXPENSES).json()) == 12
     refused = client.post(
         f"/api/entities/{HOUSEHOLD}/members", json={"email": OUTSIDER}
     )
@@ -107,7 +107,7 @@ def test_members_share_the_log_and_others_cannot_reach_it(client):
     added = client.post(f"/api/entities/{HOUSEHOLD}/members", json={"email": OUTSIDER})
     assert [m["email"] for m in added.json()] == [JORDAN, CASEY, OUTSIDER]
     client.act_as(OUTSIDER)
-    assert len(client.get(EXPENSES).json()) == 10
+    assert len(client.get(EXPENSES).json()) == 12
 
     # A member may leave; then the Entity is out of reach again.
     me = next(m for m in added.json() if m["email"] == OUTSIDER)["user_id"]

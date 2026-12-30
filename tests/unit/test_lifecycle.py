@@ -1,7 +1,17 @@
 import datetime as dt
 from dataclasses import replace
 
-from amicus.services.lifecycle import Deadlines, ExpenseFacts, lifecycle
+from amicus.services.lifecycle import (
+    ClaimRef,
+    Deadlines,
+    ExpenseFacts,
+    VisitFacts,
+    confident_visit,
+    lifecycle,
+    suggest_claims,
+    suggest_visits,
+    visit_stage,
+)
 
 TODAY = dt.date(2026, 12, 29)
 # A processed in-network specialist visit, paid by card, with a bill attached.
@@ -38,6 +48,14 @@ def test_paid_and_documented_is_ready_to_reimburse_what_is_left():
     )
     assert s.amount == 3500
     assert stage().reimbursement == "ready"
+
+
+def test_proof_of_payment_needs_a_receipt_or_payments_with_proof_covering_it():
+    assert stage().proof == "missing"  # a bill shows the service, not the payment
+    assert stage(proven_paid=5999).proof == "missing"
+    assert stage(proven_paid=6000).proof == "confirmed"
+    assert stage(document_types=frozenset({"receipt"})).proof == "confirmed"
+    assert stage(amount_paid=0).proof == "not_needed"
 
 
 def test_balance_due_compares_patient_responsibility_with_amount_paid():
@@ -129,3 +147,62 @@ def test_pending_reimbursement_is_submitted_until_received():
     pending = stage(reimbursed=6000, reimbursement_pending=True)
     assert pending.reimbursement == "submitted"
     assert stage(reimbursed=6000).reimbursement == "received"
+
+
+# --- Visits -------------------------------------------------------------------
+
+VISIT = VisitFacts(
+    date=dt.date(2026, 12, 1),
+    patient="Robin",
+    all_claims_in=False,
+    no_claim_expected=False,
+    claims=(),
+)
+
+
+def test_a_visit_without_claims_has_no_eob_yet_and_says_to_follow_up_late():
+    assert visit_stage(VISIT, TODAY).status == "no_eob_yet"
+    late = visit_stage(VISIT, dt.date(2027, 1, 5))
+    assert "Check the claim's status" in late.next_step
+    unfiled = visit_stage(replace(VISIT, claims=("not_submitted",)), TODAY)
+    assert (unfiled.status, unfiled.next_step.startswith("File")) == (
+        "no_eob_yet",
+        True,
+    )
+
+
+def test_a_visit_waits_while_any_claim_lacks_an_eob_or_more_may_come():
+    partial = visit_stage(replace(VISIT, claims=("processed", "submitted")), TODAY)
+    assert partial.status == "waiting_for_eobs"
+    assert partial.next_step.startswith("1 of 2")
+    # Every claim decided, but another provider may still bill for 60 days.
+    decided = replace(VISIT, claims=("processed", "denied"))
+    assert visit_stage(decided, TODAY).status == "waiting_for_eobs"
+    assert visit_stage(decided, dt.date(2027, 1, 31)).status == "complete"
+    assert visit_stage(replace(decided, all_claims_in=True), TODAY).status == "complete"
+    # Self-pay claims only, or marked: nothing to wait for.
+    assert visit_stage(replace(VISIT, claims=("no_claim",)), TODAY).status == (
+        "no_claim_expected"
+    )
+
+
+def test_suggested_visits_are_same_patient_nearest_first_new_provider_preferred():
+    claim = ClaimRef("eob", dt.date(2026, 12, 3), "Robin", "lab")
+    visits = {
+        "same-day-lab-billed": replace(
+            VISIT, date=dt.date(2026, 12, 3), provider_ids=frozenset({"lab"})
+        ),
+        "two-days-off": VISIT,
+        "ten-days-off": replace(VISIT, date=dt.date(2026, 11, 23)),
+        "other-patient": replace(VISIT, patient="Casey", date=dt.date(2026, 12, 3)),
+        "too-far": replace(VISIT, date=dt.date(2026, 11, 18)),
+    }
+    assert suggest_visits(claim, visits) == [
+        "two-days-off",
+        "ten-days-off",
+        "same-day-lab-billed",
+    ]
+    assert suggest_claims(VISIT, [claim]) == ["eob"]
+    assert confident_visit(claim, visits) == "same-day-lab-billed"
+    twins = {**visits, "twin": replace(VISIT, date=dt.date(2026, 12, 3))}
+    assert confident_visit(claim, twins) is None

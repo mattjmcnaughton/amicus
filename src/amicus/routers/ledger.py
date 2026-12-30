@@ -28,9 +28,10 @@ async def get_session_info(
 
 @router.get(ENTITY + "/expenses")
 async def list_visits(
-    entity_id: uuid.UUID, session: Session, user: CurrentUser
+    entity_id: uuid.UUID, session: Session, user: CurrentUser, claim_number: str = ""
 ) -> list[dtos.ExpenseOut]:
-    return await ledger.list_visits(session, user, entity_id)
+    """Every expense, or only those whose claim number contains `claim_number`."""
+    return await ledger.list_visits(session, user, entity_id, claim_number[:50])
 
 
 @router.post(ENTITY + "/expenses", status_code=201)

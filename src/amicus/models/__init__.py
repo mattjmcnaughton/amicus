@@ -57,6 +57,7 @@ CLAIM_FILERS = ("provider", "member")
 # Outside agents: Summaries reads only computed figures; Full access reads all.
 OUTSIDE_ACCESS = ("summaries", "full")
 OUTSIDE_MODES = ("read_only", "ask_first", "apply_directly")
+PROVIDER_KINDS = ("facility", "professional", "lab", "pharmacy", "other")
 
 # Provenance, per extracted field: {field: {document_id, page, quote, confidence,
 # status}} with status one of proposed, confirmed, edited.
@@ -241,8 +242,57 @@ class EntityMember(Base):
     )
 
 
+class Provider(Base):
+    """A care provider (CMS "Provider"), one record per Entity reused by every expense.
+
+    Network status is not stored here: it depends on the plan and the date.
+    """
+
+    __tablename__ = "providers"
+    __table_args__ = (
+        _one_of("kind", PROVIDER_KINDS),
+        UniqueConstraint("entity_id", "name", name="providers_entity_name_key"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(20), default="professional")
+    npi: Mapped[str] = mapped_column(String(10), default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+
+
+class Visit(Base):
+    """One patient's care on one occasion (an encounter). Holds that care's claims."""
+
+    __tablename__ = "visits"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), index=True
+    )
+    date: Mapped[date] = mapped_column(Date)
+    patient: Mapped[str] = mapped_column(String(100))
+    summary: Mapped[str] = mapped_column(String(200))
+    note: Mapped[str] = mapped_column(Text, default="")
+    # Set when every claim for the visit has arrived, or none is expected.
+    all_claims_in: Mapped[bool] = mapped_column(default=False, server_default="false")
+    no_claim_expected: Mapped[bool] = mapped_column(
+        default=False, server_default="false"
+    )
+    # Its claims: one expense per provider that billed for this care.
+    claims: Mapped[list["Expense"]] = relationship(
+        lazy="selectin", order_by="Expense.date", back_populates="visit"
+    )
+
+
 class Expense(Base):
     """One medical expense (IRS term), including self-paid ones.
+
+    One provider's charge for a visit. When the plan is billed, its Claim record
+    holds the claim's number and status, and its service lines the detail.
 
     Field names follow the CMS uniform glossary and EOB terms: billed amount,
     allowed amount, plan paid, patient responsibility (what the plan says you
@@ -267,9 +317,16 @@ class Expense(Base):
     entity_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("entities.id", ondelete="CASCADE"), index=True
     )
+    # None while an expense from an EOB waits for someone to pick its visit.
+    visit_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("visits.id", ondelete="SET NULL", name="expenses_visit_id_fkey"),
+        index=True,
+    )
+    provider_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("providers.id", name="expenses_provider_id_fkey"), index=True
+    )
     date: Mapped[date] = mapped_column(Date)
     patient: Mapped[str] = mapped_column(String(100))
-    provider: Mapped[str] = mapped_column(String(200))
     type: Mapped[str] = mapped_column(String(100))
     # In or out of network; None when no network applies (self-pay, excluded).
     network_status: Mapped[str | None] = mapped_column(String(20))
@@ -292,6 +349,14 @@ class Expense(Base):
     claim: Mapped["Claim | None"] = relationship(
         cascade="all, delete-orphan", lazy="selectin"
     )
+    provider_record: Mapped[Provider] = relationship(lazy="joined", innerjoin=True)
+    visit: Mapped[Visit | None] = relationship(back_populates="claims")
+    service_lines: Mapped[list["ServiceLine"]] = relationship(
+        cascade="all, delete-orphan", order_by="ServiceLine.position", lazy="selectin"
+    )
+    allocations: Mapped[list["PaymentAllocation"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin"
+    )
     documents: Mapped[list["Document"]] = relationship(
         cascade="all, delete-orphan", order_by="Document.id", lazy="selectin"
     )
@@ -300,6 +365,77 @@ class Expense(Base):
         order_by="Reimbursement.date",
         lazy="selectin",
     )
+
+    @property
+    def provider(self) -> str:
+        return self.provider_record.name
+
+
+class ServiceLine(Base):
+    """A billable service inside a claim (X12 837 loop 2400, 835 loop 2110)."""
+
+    __tablename__ = "service_lines"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    expense_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("expenses.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    # CPT or HCPCS code, or a revenue code on a facility claim.
+    code: Mapped[str] = mapped_column(String(20), default="")
+    description: Mapped[str] = mapped_column(String(200), default="")
+    date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    units: Mapped[int] = mapped_column(Integer, default=1)
+    billed_amount: Mapped[int | None] = mapped_column(Integer)
+    allowed_amount: Mapped[int | None] = mapped_column(Integer)
+    plan_paid: Mapped[int | None] = mapped_column(Integer)
+    deductible_applied: Mapped[int | None] = mapped_column(Integer)
+    copayment: Mapped[int | None] = mapped_column(Integer)
+    coinsurance: Mapped[int | None] = mapped_column(Integer)
+    patient_responsibility: Mapped[int | None] = mapped_column(Integer)
+
+
+class Payment(Base):
+    """Money that left your pocket, with optional proof. May cover several expenses."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        _one_of("payment_method", PAYMENT_METHODS),
+        CheckConstraint("amount > 0", name="payment_amount_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), index=True
+    )
+    date: Mapped[date] = mapped_column(Date)
+    amount: Mapped[int] = mapped_column(Integer)
+    payment_method: Mapped[str] = mapped_column(String(20))
+    # A transaction or confirmation ID from the card statement or HSA portal.
+    confirmation_id: Mapped[str] = mapped_column(String(100), default="")
+    # A receipt image or PDF proving the payment.
+    proof_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    allocations: Mapped[list["PaymentAllocation"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", back_populates="payment"
+    )
+
+
+class PaymentAllocation(Base):
+    """The part of a payment that paid one expense."""
+
+    __tablename__ = "payment_allocations"
+    __table_args__ = (CheckConstraint("amount > 0", name="allocation_amount_positive"),)
+
+    payment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("payments.id", ondelete="CASCADE"), primary_key=True
+    )
+    expense_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("expenses.id", ondelete="CASCADE"), primary_key=True
+    )
+    amount: Mapped[int] = mapped_column(Integer)
+    payment: Mapped[Payment] = relationship(back_populates="allocations", lazy="joined")
 
 
 class Document(Base):

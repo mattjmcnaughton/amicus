@@ -12,17 +12,41 @@ teaches the vocabulary. Sources:
 - **IRS 969**: HSAs and other tax-favored health plans, https://www.irs.gov/publications/p969
 - **IRS 502**: Medical and dental expenses, https://www.irs.gov/publications/p502
 
+## Visit
+
+One patient's care on one occasion (an encounter). One visit can bring several
+claims, one per provider that bills: the clinic, a lab, an anesthesiologist.
+Fields: `date`, `patient`, `summary`, `note`, `all_claims_in` (every claim has
+arrived) and `no_claim_expected` (nothing goes to the plan).
+
+Either side can be missing for a while:
+
+- **Needs a visit:** an expense (often from an EOB) without a visit. Amicus
+  suggests visits for the same patient within 14 days, nearest first. Chat links
+  an EOB by itself only when exactly one visit has the same patient and date.
+- **No EOB yet:** a visit with no decided claim. It lists unlinked expenses
+  that may belong to it. A visit whose claims all have EOBs still waits 60 days
+  for late claims unless marked all claims in.
+
+## Provider
+
+Who gave the care (CMS "Provider"), one shared record per Entity that every
+expense from it points to. Fields: `name`, `kind` (`facility`, `professional`,
+`lab`, `pharmacy` or `other`), `npi` (National Provider Identifier) and `note`.
+Network status is on the expense, since it depends on the plan and date.
+
 ## Expense
 
-One medical expense (IRS 502), including self-paid ones. A **claim** (CMS) is
-the request to the plan; Amicus keeps "claim" for a later record of that
-request, its number and status.
+One medical expense (IRS 502), including self-paid ones: one provider's charge
+for a visit. A **claim** (CMS) is the request to the plan; its record holds the
+number and status.
 
 | Field | Meaning | Source |
 | --- | --- | --- |
 | `date` (Date of service) | When the care was given | EOB |
 | `patient` | Who received the care | EOB |
-| `provider` | Who gave the care | CMS "Provider" |
+| `provider` | Who gave the care: the provider record's name | CMS "Provider" |
+| `visit_id` | The visit this claim belongs to; empty while it needs one | |
 | `type` (Service) | Short description of the service | EOB |
 | `category` | The SBC row the service falls under | CMS SBC |
 | `coverage` | `covered`, `self_pay`, or `excluded` (CMS "Excluded Services") | CMS |
@@ -49,9 +73,21 @@ expense for now. An EOB means the plan **processed** (adjudicated) it.
 | `submitted_on` / `processed_on` | When it was sent and when the plan decided it | EOB |
 | `denial_reason` | Why the plan denied it | EOB |
 
+## Service line
+
+A billable service inside a claim (X12 837 loop 2400, 835 loop 2110): `code`
+(CPT, HCPCS or revenue code), `description`, `date`, `units` and the same
+amounts as the expense, per line.
+
+## Payment
+
+Money that left your pocket on one date, split across the expenses it paid
+(**allocations**). `confirmation_id` (a card or HSA transaction ID) or
+`proof_document_id` (a receipt) make it proof of payment.
+
 ## Where an expense stands
 
-The server works out three statuses for every expense, plus one next step
+The server works out four statuses for every expense, plus one next step
 (`services/lifecycle.py`). Without a recorded claim, the claim status is
 inferred: an EOB or plan paid figure means processed, out-of-network care means
 not submitted, and other covered care means submitted by the provider.
@@ -61,6 +97,9 @@ not submitted, and other covered care means submitted by the provider.
   compared with amount paid, net of insurance reimbursements: wait for EOB,
   balance due, check before paying (in-network preventive care with a charge),
   paid, nothing owed, overpaid, or on hold while denied.
+- **Proof:** not needed (nothing paid), missing, or confirmed when a receipt,
+  or payments with proof, cover the amount paid ("Paid, confirmed" versus
+  "Paid, no proof yet").
 - **Reimbursement:** not eligible, insurance first, eligible once paid, missing
   document (no bill, receipt or EOB), ready, submitted (pending), partly
   received or received.

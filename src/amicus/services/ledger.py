@@ -1,4 +1,8 @@
-"""Expenses, reimbursements and Entity members for the signed-in User."""
+"""Expenses, reimbursements and Entity members for the signed-in User.
+
+An expense is one provider's claim for a visit. Visits, providers and payments
+have their own module, services/visits.py.
+"""
 
 import datetime as dt
 import uuid
@@ -13,9 +17,11 @@ from amicus.models import (
     Entity,
     EntityMember,
     Expense,
+    Payment,
     Plan,
     Reimbursement,
     User,
+    Visit,
 )
 from amicus.repositories import ledger as repo
 from amicus.services import lifecycle, plans
@@ -72,7 +78,34 @@ def facts(v: Expense) -> lifecycle.ExpenseFacts:
         claim_status=cast("lifecycle.ClaimStatus", v.claim.status) if v.claim else None,
         claim_submitted_on=v.claim.submitted_on if v.claim else None,
         claim_processed_on=v.claim.processed_on if v.claim else None,
+        proven_paid=sum(a.amount for a in v.allocations if proven(a.payment)),
     )
+
+
+def proven(payment: Payment) -> bool:
+    """A payment counts as proof with a receipt or a confirmation ID."""
+    return bool(payment.proof_document_id or payment.confirmation_id)
+
+
+def claim_ref(v: Expense) -> lifecycle.ClaimRef:
+    return lifecycle.ClaimRef(v.id, v.date, v.patient, v.provider_id)
+
+
+def visit_facts(visit: Visit) -> lifecycle.VisitFacts:
+    return lifecycle.VisitFacts(
+        date=visit.date,
+        patient=visit.patient,
+        all_claims_in=visit.all_claims_in,
+        no_claim_expected=visit.no_claim_expected,
+        claims=tuple(lifecycle.claim_status(facts(c)) for c in visit.claims),
+        provider_ids=frozenset(c.provider_id for c in visit.claims),
+    )
+
+
+async def all_visit_facts(
+    session: AsyncSession, entity_id: uuid.UUID
+) -> dict[uuid.UUID, lifecycle.VisitFacts]:
+    return {v.id: visit_facts(v) for v in await repo.visits(session, entity_id)}
 
 
 def deadlines(all_plans: list[plans.Plan], v: Expense) -> lifecycle.Deadlines:
@@ -84,30 +117,121 @@ def deadlines(all_plans: list[plans.Plan], v: Expense) -> lifecycle.Deadlines:
     )
 
 
-def visit_out(v: Expense, all_plans: list[plans.Plan]) -> dtos.ExpenseOut:
+def visit_out(
+    v: Expense,
+    all_plans: list[plans.Plan],
+    visits: dict[uuid.UUID, lifecycle.VisitFacts] | None = None,
+) -> dtos.ExpenseOut:
+    """The expense with its lifecycle. Pass the Entity's visits to suggest one
+    for a claim that has none."""
     stage = lifecycle.lifecycle(facts(v), deadlines(all_plans, v), today())
+    suggested = (
+        lifecycle.suggest_visits(claim_ref(v), visits)
+        if visits and v.visit_id is None
+        else []
+    )
     return dtos.ExpenseOut.model_validate(
         {
             **{c: getattr(v, c) for c in dtos.ExpenseOut.model_fields if hasattr(v, c)},
             "claim": v.claim
             and dtos.ClaimIn.model_validate(v.claim, from_attributes=True),
             "lifecycle": dtos.LifecycleOut.model_validate(stage, from_attributes=True),
+            "payments": [
+                dtos.AllocationOut(
+                    payment_id=a.payment_id,
+                    date=a.payment.date,
+                    amount=a.amount,
+                    payment_method=cast("dtos.PaymentMethod", a.payment.payment_method),
+                    proven=proven(a.payment),
+                )
+                for a in v.allocations
+            ],
+            "suggested_visit_ids": suggested,
         },
         from_attributes=True,
     )
 
 
-async def _out(session: AsyncSession, expense: Expense) -> dtos.ExpenseOut:
-    await session.refresh(expense, ["documents", "reimbursements", "claim"])
-    return visit_out(expense, await plans.plans_of(session, expense.entity_id))
+async def expense_reply(session: AsyncSession, expense: Expense) -> dtos.ExpenseOut:
+    await session.refresh(
+        expense,
+        ["documents", "reimbursements", "claim", "service_lines", "allocations"],
+    )
+    visits = (
+        await all_visit_facts(session, expense.entity_id)
+        if expense.visit_id is None
+        else None
+    )
+    return visit_out(expense, await plans.plans_of(session, expense.entity_id), visits)
 
 
 async def list_visits(
-    session: AsyncSession, user: User, entity_id: uuid.UUID
+    session: AsyncSession, user: User, entity_id: uuid.UUID, claim_number: str = ""
 ) -> list[dtos.ExpenseOut]:
     entity = await entity_for(session, user, entity_id)
     all_plans = await plans.plans_of(session, entity.id)
-    return [visit_out(v, all_plans) for v in await repo.expenses(session, entity.id)]
+    expenses = await repo.expenses(session, entity.id, claim_number)
+    visits = (
+        await all_visit_facts(session, entity.id)
+        if any(v.visit_id is None for v in expenses)
+        else None
+    )
+    return [visit_out(v, all_plans, visits) for v in expenses]
+
+
+async def linkable_visit(
+    session: AsyncSession, entity_id: uuid.UUID, visit_id: uuid.UUID, patient: str
+) -> Visit:
+    visit = await repo.visit(session, entity_id, visit_id)
+    if visit is None:
+        raise NotFoundError()
+    if visit.patient != patient:
+        raise RejectionError(
+            "visit_patient_mismatch",
+            "A visit is one person's care; pick a visit for the same patient.",
+        )
+    return visit
+
+
+async def build_expense(
+    session: AsyncSession,
+    entity: Entity,
+    data: dtos.ExpenseIn,
+    link: Literal["new", "match"],
+) -> Expense:
+    """Adds a new expense for `data`, linked to `data.visit_id` when given.
+
+    Otherwise "new" starts a visit for it, as when a person logs it. "match", for
+    a document, links the one visit with the same patient and date; when other
+    visits are close, it waits in Needs a visit with them suggested, and when
+    none is, it starts a visit.
+    """
+    provider = await repo.provider_named(session, entity.id, data.provider)
+    expense = Expense(
+        entity_id=entity.id,
+        provider_record=provider,
+        **data.model_dump(exclude={"visit_id", "provider"}),
+    )
+    if data.visit_id:
+        expense.visit = await linkable_visit(
+            session, entity.id, data.visit_id, data.patient
+        )
+    else:
+        visits = await all_visit_facts(session, entity.id) if link == "match" else {}
+        ref = lifecycle.ClaimRef(None, data.date, data.patient, provider.id)
+        matched = lifecycle.confident_visit(ref, visits)
+        if matched is not None:
+            expense.visit = await repo.visit(session, entity.id, matched)
+        elif not lifecycle.suggest_visits(ref, visits):
+            expense.visit = Visit(
+                entity_id=entity.id,
+                date=data.date,
+                patient=data.patient,
+                summary=f"{data.type} at {provider.name}"[:200],
+            )
+    session.add(expense)
+    await session.flush()
+    return expense
 
 
 async def _visit(
@@ -124,10 +248,9 @@ async def create_visit(
     session: AsyncSession, user: User, entity_id: uuid.UUID, data: dtos.ExpenseIn
 ) -> dtos.ExpenseOut:
     entity = await entity_for(session, user, entity_id)
-    expense = Expense(entity_id=entity.id, **data.model_dump())
-    session.add(expense)
+    expense = await build_expense(session, entity, data, "new")
     await session.commit()
-    return await _out(session, expense)
+    return await expense_reply(session, expense)
 
 
 async def update_visit(
@@ -142,10 +265,23 @@ async def update_visit(
     check_visit_amounts(data.payment_method, data.amount_paid, reimbursed)
     # Optional fields left out keep their value, so an older form cannot wipe
     # what an EOB filled in (allowed_amount, deductible applied, category).
-    for key, value in data.model_dump(exclude_unset=True).items():
+    values = data.model_dump(exclude_unset=True)
+    if (name := values.pop("provider", None)) and name != expense.provider:
+        expense.provider_record = await repo.provider_named(
+            session, expense.entity_id, name
+        )
+    linked = values.pop("visit_id", expense.visit_id)
+    for key, value in values.items():
         setattr(expense, key, value)
+    # Set the key, not the relationship, so the old visit needn't load.
+    expense.visit_id = (
+        linked
+        and (
+            await linkable_visit(session, expense.entity_id, linked, expense.patient)
+        ).id
+    )
     await session.commit()
-    return await _out(session, expense)
+    return await expense_reply(session, expense)
 
 
 async def delete_visit(
@@ -170,7 +306,7 @@ async def add_reimbursement(
     )
     expense.reimbursements.append(Reimbursement(**data.model_dump()))
     await session.commit()
-    return await _out(session, expense)
+    return await expense_reply(session, expense)
 
 
 async def delete_reimbursement(
@@ -186,7 +322,7 @@ async def delete_reimbursement(
         raise NotFoundError()
     expense.reimbursements.remove(found)
     await session.commit()
-    return await _out(session, expense)
+    return await expense_reply(session, expense)
 
 
 async def set_claim(
@@ -203,7 +339,7 @@ async def set_claim(
         for key, value in data.model_dump().items():
             setattr(expense.claim, key, value)
     await session.commit()
-    return await _out(session, expense)
+    return await expense_reply(session, expense)
 
 
 async def clear_claim(
@@ -212,7 +348,7 @@ async def clear_claim(
     expense = await _visit(session, user, entity_id, expense_id)
     expense.claim = None
     await session.commit()
-    return await _out(session, expense)
+    return await expense_reply(session, expense)
 
 
 def _person_taken(entity: Entity, name: str) -> None:
@@ -244,11 +380,12 @@ async def rename_person(
     if new != old:
         _person_taken(entity, new)
     entity.people = [new if p == old else p for p in entity.people]
-    await session.execute(
-        update(Expense)
-        .where(Expense.entity_id == entity.id, Expense.patient == old)
-        .values(patient=new)
-    )
+    for model in (Expense, Visit):
+        await session.execute(
+            update(model)
+            .where(model.entity_id == entity.id, model.patient == old)
+            .values(patient=new)
+        )
     for plan in await session.scalars(select(Plan).where(Plan.entity_id == entity.id)):
         if old in plan.covered_members:
             plan.covered_members = [
@@ -269,12 +406,14 @@ async def remove_person(
         select(Expense.id).where(
             Expense.entity_id == entity.id, Expense.patient == name
         )
+    ) or await session.scalar(
+        select(Visit.id).where(Visit.entity_id == entity.id, Visit.patient == name)
     )
     plans_of = await session.scalars(select(Plan).where(Plan.entity_id == entity.id))
     if used or any(name in p.covered_members for p in plans_of):
         raise RejectionError(
             "person_in_use",
-            "Expenses or plans name this person. Rename them instead.",
+            "Expenses, visits or plans name this person. Rename them instead.",
             409,
         )
     entity.people = [p for p in entity.people if p != name]

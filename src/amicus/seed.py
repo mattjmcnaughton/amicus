@@ -22,8 +22,13 @@ from amicus.models import (
     EntityMember,
     Expense,
     OAuthRequest,
+    Payment,
+    PaymentAllocation,
+    Provider,
     Reimbursement,
+    ServiceLine,
     User,
+    Visit,
 )
 
 SEED = Path(__file__).resolve().parents[2] / "fixtures" / "synthetic" / "seed.json"
@@ -43,7 +48,10 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
         OAuthRequest,
         Reimbursement,
         Document,
+        Payment,
         Expense,
+        Visit,
+        Provider,
         EntityMember,
         Entity,
         User,
@@ -65,21 +73,66 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
     for e in data["entities"]:
         for m in e["members"]:
             session.add(EntityMember(entity_id=seed_id(e["id"]), user_id=seed_id(m)))
+    providers: dict[tuple[str, str], Provider] = {}
     for v in data["expenses"]:
+        key = (v["entity"], v["provider"])
+        if key not in providers:
+            providers[key] = Provider(
+                id=seed_id(f"{v['entity']}/{v['provider']}"),
+                entity_id=seed_id(v["entity"]),
+                name=v["provider"],
+                kind=v.get("provider_kind", "professional"),
+            )
+            session.add(providers[key])
+    # Each expense starts its own visit unless it names one or has "visit": null.
+    for v in data["visits"] + [
+        {
+            "id": f"vis-{v['id']}",
+            "entity": v["entity"],
+            "date": v["date"],
+            "patient": v["patient"],
+            "summary": f"{v['type']} at {v['provider']}",
+            "all_claims_in": any(d["type"] == "eob" for d in v["documents"]),
+            "no_claim_expected": v.get("coverage", "covered") != "covered",
+        }
+        for v in data["expenses"]
+        if "visit" not in v
+    ]:
         session.add(
-            Expense(
+            Visit(
                 id=seed_id(v["id"]),
                 entity_id=seed_id(v["entity"]),
                 date=date.fromisoformat(v["date"]),
                 patient=v["patient"],
-                provider=v["provider"],
+                summary=v["summary"],
+                all_claims_in=v.get("all_claims_in", False),
+                no_claim_expected=v.get("no_claim_expected", False),
+            )
+        )
+    await session.flush()
+    for v in data["expenses"]:
+        visit = v.get("visit", f"vis-{v['id']}")
+        session.add(
+            Expense(
+                id=seed_id(v["id"]),
+                entity_id=seed_id(v["entity"]),
+                visit_id=visit and seed_id(visit),
+                provider_record=providers[(v["entity"], v["provider"])],
+                date=date.fromisoformat(v["date"]),
+                patient=v["patient"],
                 type=v["type"],
                 network_status=v["network_status"],
                 coverage=v.get("coverage", "covered"),
                 billed_amount=v["billed_amount"],
+                allowed_amount=v.get("allowed_amount"),
                 plan_paid=v["plan_paid"],
+                patient_responsibility=v.get("patient_responsibility"),
                 amount_paid=v["amount_paid"],
                 payment_method=v["payment_method"],
+                service_lines=[
+                    ServiceLine(position=i, **line)
+                    for i, line in enumerate(v.get("service_lines", []))
+                ],
                 documents=[
                     Document(
                         id=seed_id(d["id"]),
@@ -92,6 +145,23 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
             )
         )
     await session.flush()
+    for p in data["payments"]:
+        session.add(
+            Payment(
+                id=seed_id(p["id"]),
+                entity_id=seed_id(p["entity"]),
+                date=date.fromisoformat(p["date"]),
+                amount=p["amount"],
+                payment_method=p["payment_method"],
+                confirmation_id=p.get("confirmation_id", ""),
+                allocations=[
+                    PaymentAllocation(
+                        expense_id=seed_id(a["expense"]), amount=a["amount"]
+                    )
+                    for a in p["allocations"]
+                ],
+            )
+        )
     for r in data["reimbursements"]:
         session.add(
             Reimbursement(

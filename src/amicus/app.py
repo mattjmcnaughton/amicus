@@ -13,7 +13,7 @@ from amicus.auth import check_dev_identity, check_sign_in
 from amicus.config import settings
 from amicus.logging import configure_logging
 from amicus.mcp import LazyMCP, MountMCP
-from amicus.routers import agents, auth, chat, health, ledger, oauth
+from amicus.routers import agents, auth, chat, health, ledger, oauth, visits
 from amicus.services import llm
 from amicus.services.errors import RejectionError
 from amicus.services.mcp_tools import outside_tools
@@ -83,6 +83,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(ledger.router)
+    app.include_router(visits.router)
     app.include_router(chat.router)
     app.include_router(agents.router)
     app.include_router(oauth.protocol)

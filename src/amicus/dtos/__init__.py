@@ -1,5 +1,6 @@
 """API request and response models. Amounts are integer cents."""
 
+import datetime as dt
 import uuid
 from datetime import date, datetime
 from typing import Literal
@@ -52,6 +53,12 @@ class ReimbursementOut(ReimbursementIn):
 
 
 class ExpenseIn(BaseModel):
+    """One provider's charge for a visit. `provider` is the provider's name: an
+    Entity's provider record with that name is reused, or created."""
+
+    # Which visit this claim belongs to. Leaving it out of a new expense starts
+    # a new visit; null on an update unlinks it (Needs a visit).
+    visit_id: uuid.UUID | None = None
     date: date
     patient: str = Field(min_length=1, max_length=100)
     provider: str = Field(min_length=1, max_length=200)
@@ -113,14 +120,111 @@ class LifecycleOut(BaseModel):
     amount: int | None
     next_step: str
     due: date | None
+    # Paid, confirmed: a receipt, or payments with proof, cover what was paid.
+    proof: Literal["not_needed", "missing", "confirmed"]
+
+
+class ServiceLineIn(BaseModel):
+    """A billable service inside a claim (X12 837 loop 2400, 835 loop 2110)."""
+
+    # CPT or HCPCS code, or a revenue code on a facility claim.
+    code: str = Field(default="", max_length=20)
+    description: str = Field(default="", max_length=200)
+    date: dt.date | None = None
+    units: int = Field(default=1, ge=1, le=999)
+    billed_amount: int | None = OptionalCents
+    allowed_amount: int | None = OptionalCents
+    plan_paid: int | None = OptionalCents
+    deductible_applied: int | None = OptionalCents
+    copayment: int | None = OptionalCents
+    coinsurance: int | None = OptionalCents
+    patient_responsibility: int | None = OptionalCents
+
+
+class AllocationOut(BaseModel):
+    """The part of a recorded payment that paid this expense."""
+
+    payment_id: uuid.UUID
+    date: date
+    amount: int
+    payment_method: PaymentMethod
+    # Whether the payment has a receipt or a confirmation ID.
+    proven: bool
 
 
 class ExpenseOut(ExpenseIn):
     id: uuid.UUID
+    provider_id: uuid.UUID
     documents: list[DocumentOut]
     reimbursements: list[ReimbursementOut]
     claim: ClaimIn | None
     lifecycle: LifecycleOut
+    service_lines: list[ServiceLineIn]
+    payments: list[AllocationOut]
+    # For a claim without a visit: visits it may belong to, best match first.
+    suggested_visit_ids: list[uuid.UUID]
+
+
+ProviderKind = Literal["facility", "professional", "lab", "pharmacy", "other"]
+
+
+class ProviderIn(BaseModel):
+    """A care provider, shared by every claim from it."""
+
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    kind: ProviderKind = "professional"
+    npi: str = Field(default="", pattern=r"^(\d{10})?$")
+    note: str = Field(default="", max_length=2000)
+
+
+class ProviderOut(ProviderIn):
+    id: uuid.UUID
+    claim_count: int
+
+
+class VisitIn(BaseModel):
+    """One patient's care on one occasion (an encounter)."""
+
+    date: date
+    patient: str = Field(min_length=1, max_length=100)
+    summary: str = Field(min_length=1, max_length=200)
+    note: str = Field(default="", max_length=2000)
+    # Every claim for the visit has arrived.
+    all_claims_in: bool = False
+    # Nothing will be billed to the plan, such as a self-pay visit.
+    no_claim_expected: bool = False
+
+
+class VisitOut(VisitIn):
+    id: uuid.UUID
+    # Its claims: expenses linked to it, by date.
+    claim_ids: list[uuid.UUID]
+    status: Literal["no_claim_expected", "no_eob_yet", "waiting_for_eobs", "complete"]
+    next_step: str
+    # Claims without a visit that may belong to this one, best match first.
+    suggested_claim_ids: list[uuid.UUID]
+
+
+class AllocationIn(BaseModel):
+    expense_id: uuid.UUID
+    amount: int = Field(gt=0, le=100_000_000)
+
+
+class PaymentIn(BaseModel):
+    """Money that left your pocket, split across the expenses it paid."""
+
+    date: date
+    amount: int = Field(gt=0, le=100_000_000)
+    payment_method: PaymentMethod
+    # A transaction or confirmation ID from the card statement or HSA portal.
+    confirmation_id: str = Field(default="", max_length=100)
+    # A receipt image or PDF that proves the payment.
+    proof_document_id: uuid.UUID | None = None
+    allocations: list[AllocationIn] = Field(min_length=1, max_length=50)
+
+
+class PaymentOut(PaymentIn):
+    id: uuid.UUID
 
 
 class EntityOut(BaseModel):

@@ -30,7 +30,7 @@ from amicus.models import (
     User,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import keys, llm, plan_math, plans, storage
+from amicus.services import keys, ledger, llm, plan_math, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
 from amicus.services.extraction_schema import ExtractedExpense
 from amicus.services.rules import check_reimbursement, check_visit_amounts
@@ -383,9 +383,9 @@ async def confirm(
             raise RejectionError(
                 "proposal_incomplete", "Fill in before saving: " + ", ".join(missing)
             ) from None
-        expense = Expense(entity_id=entity.id, **data.model_dump())
-        session.add(expense)
-        await session.flush()
+        # Links the one visit with the same patient and date; with only near
+        # matches it waits in Needs a visit, and with none it starts a visit.
+        expense = await ledger.build_expense(session, entity, data, "match")
         await session.refresh(expense, ["documents", "reimbursements"])
     else:
         expense = (

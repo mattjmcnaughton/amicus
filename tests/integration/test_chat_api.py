@@ -84,7 +84,7 @@ def test_a_discarded_receipt_saves_nothing(client):
     assert proposal["kind"] == "expense_new"
     discard = client.post(f"{ENTITY}/proposals/{proposal['id']}/discard")
     assert discard.json()["status"] == "discarded"
-    assert len(client.get(f"{ENTITY}/expenses").json()) == 10
+    assert len(client.get(f"{ENTITY}/expenses").json()) == 12
 
 
 def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
@@ -98,7 +98,7 @@ def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
     created = expense(client, done["expense_id"])
     assert created["payment_method"] == "fsa"
     assert created["provider"] == proposal["payload"]["provider"]
-    assert len(client.get(f"{ENTITY}/expenses").json()) == 11
+    assert len(client.get(f"{ENTITY}/expenses").json()) == 13
 
 
 def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypatch):
