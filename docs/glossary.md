@@ -12,6 +12,11 @@ teaches the vocabulary. Sources:
 - **IRS 969**: HSAs and other tax-favored health plans, https://www.irs.gov/publications/p969
 - **IRS 502**: Medical and dental expenses, https://www.irs.gov/publications/p502
 
+The plain-language definitions people see in the app (term tips, the `/glossary`
+page and the chat agent's `explain_term`) live in
+`src/amicus/web/frontend/src/features/glossary/terms.json`. Keep their names in
+step with this file. Wrap a glossary word in the UI with `<Term id="...">`.
+
 ## Visit
 
 One patient's care on one occasion (an encounter). One visit can bring several
