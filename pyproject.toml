@@ -55,3 +55,7 @@ testpaths = ["tests"]
 markers = [
     "external: tests that hit external services",
 ]
+
+[tool.ty.src]
+# It runs with its own inline dependencies (pandas): uv run scripts/meps_benchmarks.py
+exclude = ["scripts/meps_benchmarks.py"]
