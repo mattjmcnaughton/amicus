@@ -795,11 +795,18 @@ class FindVisitsArgs(Args):
     start: dt.date | None = None
     end: dt.date | None = None
     status: (
-        Literal["no_claim_expected", "no_eob_yet", "waiting_for_eobs", "complete"]
+        Literal[
+            "upcoming",
+            "no_claim_expected",
+            "no_eob_yet",
+            "waiting_for_eobs",
+            "complete",
+        ]
         | None
     ) = Field(
         default=None,
         description=(
+            "upcoming: a future appointment with no claim yet. "
             "no_eob_yet: no claim has its EOB. waiting_for_eobs: some claims still "
             "lack an EOB, or all have one but another bill may still come until "
             "the visit is marked All claims in."

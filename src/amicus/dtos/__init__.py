@@ -199,7 +199,9 @@ class VisitOut(VisitIn):
     id: uuid.UUID
     # Its claims: expenses linked to it, by date.
     claim_ids: list[uuid.UUID]
-    status: Literal["no_claim_expected", "no_eob_yet", "waiting_for_eobs", "complete"]
+    status: Literal[
+        "upcoming", "no_claim_expected", "no_eob_yet", "waiting_for_eobs", "complete"
+    ]
     next_step: str
     # Claims without a visit that may belong to this one, best match first.
     suggested_claim_ids: list[uuid.UUID]

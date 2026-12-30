@@ -148,7 +148,12 @@ export type ExpenseInput = Omit<
   | "lifecycle"
 > & { visitId?: string | null };
 
-export type VisitStatus = "no_claim_expected" | "no_eob_yet" | "waiting_for_eobs" | "complete";
+export type VisitStatus =
+  | "upcoming"
+  | "no_claim_expected"
+  | "no_eob_yet"
+  | "waiting_for_eobs"
+  | "complete";
 
 /** One patient's care on one occasion; it rolls up the claims each provider sent. */
 export interface Visit {

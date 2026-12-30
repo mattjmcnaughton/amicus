@@ -66,11 +66,13 @@ const UNKNOWN_STAGE: Lifecycle = {
 const visitStage = (v: VisitInput, was?: Visit): Pick<Visit, "status" | "nextStep"> => ({
   status: v.noClaimExpected
     ? "no_claim_expected"
-    : v.allClaimsIn
-      ? "complete"
-      : was && was.claimIds.length > 0
-        ? "waiting_for_eobs"
-        : "no_eob_yet",
+    : !was?.claimIds.length && v.date > new Date().toISOString().slice(0, 10)
+      ? "upcoming"
+      : v.allClaimsIn
+        ? "complete"
+        : was && was.claimIds.length > 0
+          ? "waiting_for_eobs"
+          : "no_eob_yet",
   nextStep: "(Storybook) The server works out this visit's next step.",
 });
 

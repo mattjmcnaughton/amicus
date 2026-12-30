@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from amicus import dtos
 from amicus.models import (
     Document,
+    Entity,
     Expense,
     Payment,
     PaymentAllocation,
@@ -186,14 +187,26 @@ async def _visit_reply(session: AsyncSession, visit: Visit) -> dtos.VisitOut:
     return visit_out(visit, await _unlinked(session, visit.entity_id))
 
 
-async def create_visit(
-    session: AsyncSession, user: User, entity_id: uuid.UUID, data: dtos.VisitIn
-) -> dtos.VisitOut:
-    """A visit with no claims yet; it shows as No EOB yet until one is linked."""
-    entity = await ledger.entity_for(session, user, entity_id)
+async def add_visit(session: AsyncSession, entity: Entity, data: dtos.VisitIn) -> Visit:
+    """Adds a visit with no claims yet, past or upcoming; the caller commits.
+
+    Every way a visit is made goes through here: the Log's New visit, an
+    agent's add_visit, and a confirmed visit proposal in chat.
+    """
     _known_patient(entity.people, data.patient)
     visit = Visit(entity_id=entity.id, **data.model_dump())
     session.add(visit)
+    await session.flush()
+    return visit
+
+
+async def create_visit(
+    session: AsyncSession, user: User, entity_id: uuid.UUID, data: dtos.VisitIn
+) -> dtos.VisitOut:
+    """A visit with no claims yet: Upcoming until its date, then No EOB yet
+    until a claim is linked."""
+    entity = await ledger.entity_for(session, user, entity_id)
+    visit = await add_visit(session, entity, data)
     await session.commit()
     return await _visit_reply(session, visit)
 

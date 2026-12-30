@@ -85,6 +85,22 @@ def test_a_visit_without_eobs_shows_no_eob_yet_until_claims_are_in(client):
     assert kept["visit_id"] is None
 
 
+def test_an_upcoming_visit_waits_on_nothing_until_its_date(client, monkeypatch):
+    created = client.post(
+        f"{BASE}/visits",
+        json={"date": "2026-12-21", "patient": "Robin", "summary": "Annual physical"},
+    )
+    assert created.status_code == 201
+    visit = created.json()
+    assert visit["status"] == "upcoming"
+    assert "EOB" in visit["next_step"] and "No EOB" not in visit["next_step"]
+
+    # The day after the appointment, its EOB is awaited like any visit's.
+    monkeypatch.setattr(ledger, "today", lambda: dt.date(2026, 12, 22))
+    visit = by_id(client.get(f"{BASE}/visits").json())[visit["id"]]
+    assert visit["status"] == "no_eob_yet"
+
+
 def test_a_logged_expense_starts_its_own_visit_and_reuses_the_provider(client):
     new = client.post(
         f"{BASE}/expenses",

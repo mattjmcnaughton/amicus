@@ -37,7 +37,9 @@ ReimbursementStatus = Literal[
 ]
 
 ProofStatus = Literal["not_needed", "missing", "confirmed"]
-VisitStatus = Literal["no_claim_expected", "no_eob_yet", "waiting_for_eobs", "complete"]
+VisitStatus = Literal[
+    "upcoming", "no_claim_expected", "no_eob_yet", "waiting_for_eobs", "complete"
+]
 # The plan has decided the claim, so its EOB exists.
 EOB_IN = ("processed", "denied", "appealed")
 # How far apart a claim's date of service and a visit's date may be to suggest a link.
@@ -265,6 +267,12 @@ def visit_stage(v: VisitFacts, today: dt.date) -> VisitStage:
     billed = [c for c in v.claims if c != "no_claim"]
     if v.no_claim_expected or (v.claims and not billed):
         return VisitStage("no_claim_expected", "Nothing to do.")
+    if not v.claims and v.date > today:
+        # An appointment ahead: no claim can exist yet, so nothing waits on one.
+        return VisitStage(
+            "upcoming",
+            "After the visit, add the bill, receipt or EOB when it comes.",
+        )
     pending = [c for c in billed if c not in EOB_IN]
     if not billed or len(pending) == len(billed):
         if "not_submitted" in pending:

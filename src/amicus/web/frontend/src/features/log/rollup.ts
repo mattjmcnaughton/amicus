@@ -93,6 +93,8 @@ const RULES: Rule[] = [
   claimRule(["Ready to reimburse", "pine"], "needs_you", (c) =>
     ["ready", "partly_received"].includes(lc(c).reimbursement),
   ),
+  // An appointment ahead waits on time, not on anyone: no EOB can exist yet.
+  visitRule(["Upcoming", "sky"], "waiting", (v) => v.status === "upcoming"),
   visitRule(["No EOB yet", "honey"], "waiting", (v) => v.status === "no_eob_yet"),
   claimRule(
     ["Waiting on the plan", "honey"],

@@ -107,6 +107,7 @@ export function VisitDetail({
           ))}
         </div>
       )}
+      {visit.status === "upcoming" && <Notice tone="sky">Upcoming. {visit.nextStep}</Notice>}
       {(visit.status === "no_eob_yet" || visit.status === "waiting_for_eobs") && (
         <div className="space-y-2">
           <Notice tone="honey">
