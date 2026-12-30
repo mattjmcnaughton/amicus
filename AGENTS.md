@@ -21,7 +21,7 @@ Never commit, screenshot or paste, even "anonymized" or with names changed:
 - uploaded files (receipts, bills, EOBs, benefits summaries), exports, CSVs,
   database dumps, HAR files, API responses, model prompts or replies, or logs
   from any running instance;
-- credentials of any kind: OpenRouter or Exa keys, OIDC secrets, encryption
+- credentials of any kind: OpenRouter or other API keys, OIDC secrets, encryption
   keys, connection strings, tokens, `.env` files;
 - personal contact details. Use `@example.test` emails and `555-01xx` phone
   numbers.
@@ -63,8 +63,9 @@ The approved privacy plan applies (no OpenTelemetry or Logfire; logs to stdout).
   extracted text, model prompts or replies, search queries or results, amounts,
   descriptions, provider or person names, exception messages or tracebacks.
 - Keep uvicorn access logs off; query strings can carry OIDC codes.
-- Per-user keys (OpenRouter, Exa) are stored encrypted, shown only by their last
-  four characters, and never returned, logged or put in an error.
+- Per-user OpenRouter keys are stored encrypted, shown only by their last four
+  characters, and never returned, logged or put in an error. There is no Exa
+  key: web search runs through OpenRouter on that same key.
 - The audit log (`src/amicus/audit.py`, `docs/audit-log.md`) records every write
   through the session: IDs, actions, actors, times and changed field names, never
   values. A new model goes in `LOGGED`, `FOLDED` or `NOT_LOGGED`, and a bulk
