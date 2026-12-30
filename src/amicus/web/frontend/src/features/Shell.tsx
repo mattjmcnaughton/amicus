@@ -93,9 +93,8 @@ export function AppShell({
   /** The Log or Settings. It stays mounted, hidden, while Chat fills the window. */
   children: ReactNode;
 }) {
-  // Put away until someone opens it: the Log's table needs the width. Once the Log
-  // is rows that fit a narrow column, the panel can start open.
-  const [panel, setPanel] = useState(() => localStorage.getItem(PANEL_KEY) === "shown");
+  // Open until someone puts it away: every screen is rows that fit a narrow column.
+  const [panel, setPanel] = useState(() => localStorage.getItem(PANEL_KEY) !== "hidden");
   const showPanel = (open: boolean) => {
     setPanel(open);
     localStorage.setItem(PANEL_KEY, open ? "shown" : "hidden");
@@ -213,14 +212,18 @@ export function AppShell({
               })}
             </section>
             {!full && !panel && (
-              <button
-                type="button"
-                onClick={() => showPanel(true)}
-                className="fixed right-6 bottom-6 hidden min-h-11 items-center gap-2 rounded-full bg-card pr-4 pl-3 text-sm font-semibold text-plum shadow-dock transition-transform duration-150 active:scale-[0.97] min-[1100px]:inline-flex"
-              >
-                <Icon name="spark" className="size-5" />
-                Ask Amicus
-              </button>
+              // A rail, not a floating button: nothing on the screen beside it is covered.
+              <div className="hidden w-14 shrink-0 justify-center border-l border-line pt-5 min-[1100px]:flex">
+                <button
+                  type="button"
+                  aria-label="Ask Amicus"
+                  title="Ask Amicus"
+                  onClick={() => showPanel(true)}
+                  className="grid size-11 place-items-center rounded-full bg-card text-plum shadow-dock transition-transform duration-150 active:scale-[0.97]"
+                >
+                  <Icon name="spark" className="size-5" />
+                </button>
+              </div>
             )}
           </div>
         </div>

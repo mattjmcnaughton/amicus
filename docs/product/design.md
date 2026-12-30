@@ -164,10 +164,11 @@ Foundation in both themes and at 390 px.
 Chat carries over what works in Koach and Accanto.
 
 - **It sits beside what it changes** (Accanto). On a wide screen the panel is
-  next to the Log and Settings, opened with "Ask Amicus" and put away with Close,
-  and can fill the window with the conversation list beside it. On a phone it is
-  the tab beside the Log and opens full screen. It is one chat shown two ways, so what
-  is typed survives the switch.
+  next to the Log and Settings. It starts open and is put away with Close, which
+  leaves a narrow rail with the assistant's mark to bring it back: nothing floats
+  over the screen beside it. It can fill the window with the conversation list
+  beside it. On a phone it is the tab beside the Log and opens full screen. It is
+  one chat shown two ways, so what is typed survives the switch.
 - **The composer is always one tap away** (Koach's "Tell Koach"). It is quiet:
   attach at the left, send at the right, "Enter to send" as a hint. Attach takes
   a PDF or a photo, and several at once.
