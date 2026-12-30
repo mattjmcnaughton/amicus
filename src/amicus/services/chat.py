@@ -375,9 +375,11 @@ async def _read_document(
         expense = await _match(session, entity, found)
         matched.append((found, expense))
         number = found.claim.claim_number if found.claim else None
-        duplicate = same_file or (
+        # The claim number first: it names this claim's own logged expense,
+        # while the same file names whichever claim kept the first copy.
+        duplicate = (
             await _same_claim_number(session, entity, number) if number else None
-        )
+        ) or same_file
         repeats += duplicate is not None
         session.add(
             Proposal(
@@ -638,8 +640,9 @@ async def confirm(
         # A receipt for a logged expense is a payment, with itself as proof, as
         # the Log's Record payment would save it.
         method = values.get("payment_method") or expense.payment_method
-        printed = values.get("date")
-        paid_on = dt.date.fromisoformat(printed) if printed else dt.date.today()
+        # The day the receipt says it was paid; the date of service is not it.
+        printed = values.get("paid_on")
+        paid_on = dt.date.fromisoformat(printed) if printed else ledger.today()
         await session.refresh(expense, ["allocations"])
         expense.allocations.append(
             PaymentAllocation(

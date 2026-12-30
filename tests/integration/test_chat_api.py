@@ -118,7 +118,10 @@ def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
     assert len(client.get(f"{ENTITY}/expenses").json()) == 13
 
 
-def test_a_receipt_for_a_logged_expense_records_the_payment_with_proof(client):
+def test_a_receipt_for_a_logged_expense_records_the_payment_with_proof(
+    client, monkeypatch
+):
+    monkeypatch.setattr(ledger, "today", lambda: dt.date(2026, 12, 7))
     logged = client.post(
         f"{ENTITY}/expenses",
         json={
@@ -154,7 +157,9 @@ def test_a_receipt_for_a_logged_expense_records_the_payment_with_proof(client):
         if p["proof_document_id"] == receipt["id"]
     ]
     assert payment["allocations"] == [{"expense_id": logged["id"], "amount": 1000}]
-    assert payment["date"] == proposal["payload"]["date"]  # as the receipt prints
+    # The receipt prints no payment date, so the day it was confirmed; never
+    # its date of service.
+    assert payment["date"] == "2026-12-07" != proposal["payload"]["date"]
 
 
 def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypatch):
@@ -288,7 +293,11 @@ def test_a_repeat_import_warns_on_the_card_and_can_still_be_confirmed(client):
 
     again = send(client, conversation(client), pdf=pdf)
     repeat = again["proposal"]["duplicate"]
-    assert (repeat["reason"], repeat["expense_id"]) == ("same_file", str(HARBORLINE))
+    # The claim number names its own logged expense, so it wins over the file.
+    assert (repeat["reason"], repeat["expense_id"]) == (
+        "same_claim_number",
+        str(HARBORLINE),
+    )
     assert dt.date.fromisoformat(repeat["date"])  # when it was first uploaded
     assert "imported this before" in again["text"]
     done = client.post(f"{ENTITY}/proposals/{again['proposal']['id']}/confirm", json={})
@@ -306,10 +315,36 @@ def test_a_repeat_import_warns_on_the_card_and_can_still_be_confirmed(client):
     assert duplicate["expense_id"] == str(HARBORLINE)
 
 
-def test_a_dismissed_upload_is_not_a_repeat(client):
+def test_each_claim_of_a_repeated_eob_links_its_own_logged_expense(client):
+    def upload():
+        response = client.post(
+            f"{ENTITY}/conversations/{conversation(client)}/messages",
+            data={"text": ""},
+            files={
+                "file": (MULTI_CLAIM_EOB, (FIXTURES / MULTI_CLAIM_EOB).read_bytes())
+            },
+        )
+        return response.json()["proposals"]
+
+    for p in upload():
+        client.post(f"{ENTITY}/proposals/{p['id']}/confirm", json={})
+    again = upload()
+    assert len(again) == 3
+    assert [p["duplicate"]["expense_id"] for p in again] == [
+        p["expense_id"] for p in again
+    ]
+    assert len({p["expense_id"] for p in again}) == 3
+
+
+def test_a_kept_upload_without_a_claim_number_repeats_by_file_until_dismissed(
+    client,
+):
     pdf = "receipt-cedar-hollow-pharmacy.pdf"
     first = send(client, conversation(client), pdf=pdf)["proposal"]
-    client.post(f"{ENTITY}/proposals/{first['id']}/discard")
+    second = send(client, conversation(client), pdf=pdf)["proposal"]
+    assert second["duplicate"]["reason"] == "same_file"  # the first is still open
+    for p in (first, second):
+        client.post(f"{ENTITY}/proposals/{p['id']}/discard")
     assert send(client, conversation(client), pdf=pdf)["proposal"]["duplicate"] is None
 
 

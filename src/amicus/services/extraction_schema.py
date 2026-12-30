@@ -93,6 +93,13 @@ class ExtractedExpense(BaseModel):
         default=None, description="What the plan says the patient owes"
     )
     amount_paid: int | None = None
+    paid_on: dt.date | None = Field(
+        default=None,
+        description=(
+            "Date the payment was made, as a receipt prints it; never the date"
+            " of service. Null when the document does not say"
+        ),
+    )
     payment_method: Literal["card", "cash", "hsa", "fsa", "insurance"] | None = None
     reimbursement: ExtractedReimbursement | None = Field(
         default=None, description="Money the plan paid to the member, if any"

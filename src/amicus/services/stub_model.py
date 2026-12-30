@@ -229,6 +229,8 @@ def _visit(r: _Reader, kind: str) -> ExtractedExpense:
         elif hit := r.find(r"Paid with cash"):
             v.payment_method = "cash"
             ev["payment_method"] = _ev(hit[0], hit[1])
+        if hit := r.find(r"Paid on: (\d{4}-\d\d-\d\d)"):
+            v.paid_on = date.fromisoformat(hit[2].group(1))
         # A paid bill or receipt: what was paid is the patient responsibility.
         if v.payment_method and v.patient_responsibility is not None:
             v.amount_paid = v.patient_responsibility
