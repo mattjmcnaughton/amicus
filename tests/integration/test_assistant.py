@@ -284,7 +284,7 @@ def test_a_document_just_uploaded_reaches_the_next_question(client, monkeypatch)
 
     full_access(client)
     ask(client, "What does this EOB say?", conversation)
-    assert '\\"patient_responsibility\\": 9000' in seen[-1]
+    assert '\\"patient_responsibility\\": \\"$90.00\\"' in seen[-1]
     reply = ask(client, "What's waiting for me to confirm?")
     assert "1 waiting for you." in reply["text"]
     assert reply["citations"][0]["kind"] == "document"

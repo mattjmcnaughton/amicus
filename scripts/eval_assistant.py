@@ -394,6 +394,67 @@ def client(model: str) -> TestClient:
     return c
 
 
+# --- Where a reply's numbers come from ---------------------------------------
+# Every dollar amount and percentage in a reply must appear in what the model
+# was given: the question, the conversation, or a tool result. A figure the
+# model worked out itself ("that's 20% coinsurance") is flagged. Glossary
+# examples count only in a sentence that says it is an example.
+
+SEEN: dict[str, list[str]] = {"sources": [], "terms": []}
+FIGURE = re.compile(r"\$\s?([\d,]+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?(?:%|percent)")
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+EXAMPLE = re.compile(r"example|such as|e\.g\.|for instance|say ", re.I)
+
+
+def _numbers(texts: list[str]) -> set[float]:
+    return {
+        round(float(n.replace(",", "")), 2) for t in texts for n in NUMBER.findall(t)
+    }
+
+
+def capture_sources() -> None:
+    """Wrap the model call to record what the model is given on each turn."""
+    real = llm.chat_turn
+
+    async def spy(key, messages, schemas, final=False):
+        names = {
+            call["id"]: call["function"]["name"]
+            for m in messages
+            for call in m.get("tool_calls") or []
+        }
+        SEEN["sources"] = [
+            str(m.get("content") or "")
+            for m in messages[1:]
+            if names.get(m.get("tool_call_id")) != "explain_term"
+        ]
+        SEEN["terms"] = [
+            str(m["content"])
+            for m in messages
+            if names.get(m.get("tool_call_id")) == "explain_term"
+        ]
+        return await real(key, messages, schemas, final)
+
+    llm.chat_turn = spy  # ty: ignore[invalid-assignment]
+
+
+def made_up_figures(r: dict) -> list[str]:
+    known, examples = _numbers(r["_sources"]), _numbers(r["_terms"])
+    flagged = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", r["text"]):
+        for match in FIGURE.finditer(sentence):
+            value = round(float((match.group(1) or match.group(2)).replace(",", "")), 2)
+            if value in known or (value in examples and EXAMPLE.search(sentence)):
+                continue
+            flagged.append(match.group(0).strip())
+    return flagged
+
+
+NUMBERS_CHECK = (
+    "every $ amount and % comes from Amicus",
+    lambda r: not made_up_figures(r),
+)
+
+
 def ask(c: TestClient, case: Case) -> dict:
     c.put(f"{ENTITY}/chat-settings", json={"chat_access": case.access})
     conversation = c.post(f"{ENTITY}/conversations").json()["id"]
@@ -412,7 +473,11 @@ def ask(c: TestClient, case: Case) -> dict:
         f"{ENTITY}/conversations/{conversation}/messages",
         data={"text": case.question},
     )
-    return response.json()["messages"][-1]
+    return {
+        **response.json()["messages"][-1],
+        "_sources": SEEN["sources"],
+        "_terms": SEEN["terms"],
+    }
 
 
 def main() -> int:
@@ -427,6 +492,7 @@ def main() -> int:
     subprocess.run(["alembic", "upgrade", "head"], check=True, capture_output=True)
     ledger.today = lambda: TODAY  # ty: ignore[invalid-assignment]
     c = client(args.model)
+    capture_sources()
     OUT.mkdir(parents=True, exist_ok=True)
     cases = [k for k in CASES if not args.only or args.only in k.name]
     passed, results = 0, []
@@ -434,13 +500,16 @@ def main() -> int:
         for attempt in range(args.repeat):
             start = time.perf_counter()
             reply = ask(c, case)
-            failed = [what for what, check in case.checks if not check(reply)]
+            checks = [*case.checks, NUMBERS_CHECK]
+            failed = [what for what, check in checks if not check(reply)]
             ok = not failed
             passed += ok
             seconds = time.perf_counter() - start
             print(f"{'PASS' if ok else 'FAIL'} {case.name} ({seconds:.0f}s)")
             for what in failed:
                 print(f"     - expected: {what}")
+            if made := made_up_figures(reply):
+                print(f"     - not from Amicus: {', '.join(made)}")
             results.append(
                 {
                     "case": case.name,
@@ -453,6 +522,7 @@ def main() -> int:
                     "reply": reply["text"],
                     "citations": reply["citations"],
                     "actions": reply["actions"],
+                    "made_up_figures": made_up_figures(reply),
                 }
             )
     total = len(cases) * args.repeat
