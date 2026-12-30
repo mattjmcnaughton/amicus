@@ -10,6 +10,7 @@ import {
   explainClaimConversation,
   needsFullAccessConversation,
   photoReceiptConversation,
+  severalDocumentsConversation,
 } from "../mocks/fixtures";
 
 type Args = Omit<
@@ -87,6 +88,14 @@ export const Panel: Story = {
 /** A phone-camera photo of a receipt (JPEG) read into a proposed new expense; confirm or edit it. */
 export const ExpenseFromPhoto: Story = {
   args: { conversations: [photoReceiptConversation, ...conversations] },
+};
+/**
+ * Several documents sent in one message, each read into its own proposal, and an
+ * EOB with two claims into two. The clean ones can be confirmed together; the one
+ * with a value to check waits for a person.
+ */
+export const SeveralDocuments: Story = {
+  args: { conversations: [severalDocumentsConversation, ...conversations], onOpen() {} },
 };
 /**
  * A reply in Markdown: bold figures, a table and a list. The assistant answers

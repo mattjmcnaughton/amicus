@@ -100,7 +100,9 @@ export function LiveOnboarding({
         // The SBC is read in its own conversation, as if attached in Chat.
         const before = plans.data.length;
         const conversation = await chat.newConversation();
-        await chat.send(conversation, "This is my plan's Summary of Benefits and Coverage.", file);
+        await chat.send(conversation, "This is my plan's Summary of Benefits and Coverage.", [
+          file,
+        ]);
         return (await getPlans(entityId)).length > before;
       }}
       people={people}

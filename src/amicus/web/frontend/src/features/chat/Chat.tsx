@@ -16,6 +16,7 @@ import {
 import { sendOnEnter } from "../../lib/composerKeys";
 import { money, shortDate } from "../domain";
 import { Term } from "../glossary/Term";
+import { ACCEPT, MAX_FILES, attach } from "./attachments";
 import type { TermId } from "../glossary/terms";
 import {
   CATEGORY_LABELS,
@@ -26,6 +27,7 @@ import {
   type Provenance,
   type SourceTarget,
   type WaitingProposal,
+  proposalsOf,
 } from "./types";
 import { Sources } from "./Sources";
 
@@ -123,9 +125,11 @@ function show(field: string, value: unknown): string {
  * whether someone has confirmed or edited it. A value the model was unsure of
  * says so.
  */
+const unsureOf = (p: Provenance) => p.status === "proposed" && p.confidence < 0.7;
+
 export function Source({ p }: { p?: Provenance }) {
   if (!p) return null;
-  const unsure = p.status === "proposed" && p.confidence < 0.7;
+  const unsure = unsureOf(p);
   const where = [p.quote && `“${p.quote}”`, p.page && `page ${p.page}`].filter(Boolean);
   if (where.length === 0 && p.status === "proposed" && !unsure) return null;
   return (
@@ -141,24 +145,38 @@ export function Source({ p }: { p?: Provenance }) {
 const payer = (source: string) =>
   source.length <= 3 ? source.toUpperCase() : source[0].toUpperCase() + source.slice(1);
 
+/** One service on a claim, as an EOB lists it. Amounts are cents, and any may be missing. */
+interface ServiceLine {
+  code?: string | null;
+  description?: string | null;
+  date?: string | null;
+  billed_amount?: number | null;
+  allowed_amount?: number | null;
+  plan_paid?: number | null;
+  patient_responsibility?: number | null;
+}
+
 const failure = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong. Try again.";
 
 /**
  * What the assistant proposes, short enough to judge at a glance: what changes,
  * the amounts that matter, then Confirm and Dismiss. "Why?" lists every value
- * with the line it was read from; Edit opens the fields in a sheet.
+ * with the line it was read from, and an EOB's service lines; Edit opens the
+ * fields in a sheet. Once saved, it opens the expense in the Log.
  */
 function ProposalCard({
   proposal,
   actions,
   modelLabel,
   onReviewPlan,
+  onOpen,
 }: {
   proposal: Proposal;
   actions: ChatActions;
   modelLabel: string;
   onReviewPlan?: (planId: string) => void;
+  onOpen?: (target: SourceTarget) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [edits, setEdits] = useState<Record<string, unknown>>({});
@@ -222,6 +240,12 @@ function ProposalCard({
   const reimbursement = values.reimbursement as
     | { source: string; amount: number; pending?: boolean }
     | undefined;
+  const lines = (values.service_lines as ServiceLine[] | undefined) ?? [];
+  // Values the model was unsure of are named on the card, not only under "Why?".
+  const doubts = pending
+    ? fields.filter((f) => proposal.provenance[f] && unsureOf(proposal.provenance[f]))
+    : [];
+  const expenseId = proposal.status === "confirmed" ? proposal.expense_id : null;
   return (
     <Card tone={pending ? "plum" : "plain"} className="space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -262,6 +286,12 @@ function ProposalCard({
           )}
         </dl>
       )}
+      {doubts.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <Pill tone="honey">Check this</Pill>
+          {doubts.map((f) => `${LABELS[f]}: ${show(f, values[f])}`).join(" · ")}
+        </p>
+      )}
       {why && (
         <div className="space-y-2 border-t border-plum/20 pt-3">
           <dl className="space-y-2 text-sm">
@@ -279,6 +309,45 @@ function ProposalCard({
               );
             })}
           </dl>
+          {lines.length > 0 && (
+            <div className="space-y-2 text-sm">
+              <p className="flex justify-between gap-3 text-2xs text-muted">
+                <span>Service lines</span>
+                <Label field="patient_responsibility" />
+              </p>
+              <ul className="space-y-2">
+                {lines.map((line, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a line has no identity but its place on the EOB
+                  <li key={i}>
+                    <p className="flex justify-between gap-3">
+                      <span className="min-w-0">
+                        {line.description || line.code || "Service"}
+                        {line.description && line.code && (
+                          <span className="text-muted"> {line.code}</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 font-semibold">
+                        {show("patient_responsibility", line.patient_responsibility)}
+                      </span>
+                    </p>
+                    <p className="text-xs text-muted">
+                      {[
+                        line.date && shortDate(line.date),
+                        typeof line.billed_amount === "number" &&
+                          `billed ${money(line.billed_amount)}`,
+                        typeof line.allowed_amount === "number" &&
+                          `allowed ${money(line.allowed_amount)}`,
+                        typeof line.plan_paid === "number" && `plan paid ${money(line.plan_paid)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    <Source p={proposal.provenance[`service_lines.${i}.code`]} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="text-2xs text-muted">Read by {modelLabel}.</p>
         </div>
       )}
@@ -304,6 +373,11 @@ function ProposalCard({
               Dismiss
             </Button>
           </>
+        )}
+        {expenseId && onOpen && (
+          <Button variant="ghost" onClick={() => onOpen({ kind: "claim", id: expenseId })}>
+            Open in the Log
+          </Button>
         )}
         <Button
           variant="ghost"
@@ -415,6 +489,40 @@ function Conversations({
   );
 }
 
+/** What the person said, at the right. */
+const BUBBLE =
+  "max-w-[85%] space-y-2 self-end whitespace-pre-wrap rounded-3xl rounded-br-md bg-pine px-3.5 py-2 text-on-pine [overflow-wrap:anywhere]";
+
+/** A file waiting in the composer: a thumbnail when the browser can draw one. */
+function Chip({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const [src, setSrc] = useState<string>();
+  useEffect(() => {
+    // HEIC is left as an icon: only Safari draws it.
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || !URL.createObjectURL) return;
+    const url = URL.createObjectURL(file);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <li className="flex min-w-0 items-center gap-2 rounded-2xl bg-ground-deep py-1 pr-1 pl-1 text-sm">
+      {src ? (
+        <img src={src} alt="" className="size-9 shrink-0 rounded-xl object-cover" />
+      ) : (
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-card text-muted">
+          <Icon name="document" />
+        </span>
+      )}
+      <span className="max-w-36 min-w-0 truncate">{file.name}</span>
+      <IconButton
+        icon="close"
+        label={`Remove ${file.name}`}
+        className="!size-8"
+        onClick={onRemove}
+      />
+    </li>
+  );
+}
+
 /** The assistant's mark, beside what it says. */
 function Mark({ pulse }: { pulse?: boolean }) {
   return (
@@ -442,11 +550,18 @@ export function Chat({
   place,
 }: Props) {
   const [draft, setDraft] = useState("");
-  const [file, setFile] = useState<File>();
+  const [files, setFiles] = useState<File[]>([]);
+  // What could not be attached, such as an eleventh file.
+  const [problem, setProblem] = useState("");
+  const [dragging, setDragging] = useState(false);
+  // What is on its way, shown at once: reading several documents takes a while.
+  const [sending, setSending] = useState<{ text: string; names: string[] }>();
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const [history, setHistory] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const compact = place?.compact ?? false;
@@ -469,22 +584,51 @@ export function Chat({
     log.current?.scrollTo?.({ top: log.current.scrollHeight });
   }, [conversation?.id, messages.length, busy]);
 
-  const send = async (text: string, f = file) => {
-    if (!text.trim() && !f) return;
+  // Picked, dropped, pasted or photographed: they all land in the same place.
+  const add = (incoming: File[]) => {
+    const next = attach(files, incoming);
+    setFiles(next.files);
+    setProblem(next.problem);
+  };
+  const send = async (text: string, attached = files) => {
+    if (!text.trim() && attached.length === 0) return;
     setBusy(true);
     setError("");
+    setProblem("");
+    setSending({ text: text.trim(), names: attached.map((f) => f.name) });
     try {
       const id = conversation?.id ?? (await actions.newConversation());
       if (!conversation) onSelect(id);
-      await actions.send(id, text.trim(), f);
+      await actions.send(id, text.trim(), attached);
       setDraft("");
-      setFile(undefined);
+      setFiles([]);
     } catch (e) {
+      // Nothing was stored, so the text and files stay in the box to send again.
       setError(failure(e));
     } finally {
       setBusy(false);
+      setSending(undefined);
     }
   };
+
+  // Expenses read in this conversation and not yet decided. A plan is reviewed on
+  // its own screen, and a value marked "Check this" is left for a person to look at.
+  const undecided = messages
+    .flatMap(proposalsOf)
+    .filter((p) => p.status === "proposed" && p.kind !== "plan");
+  const ready = undecided.filter((p) => !Object.values(p.provenance).some(unsureOf));
+  const confirmReady = async () => {
+    setConfirming(true);
+    setError("");
+    try {
+      for (const p of ready) await actions.confirm(p.id, {});
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setConfirming(false);
+    }
+  };
+  const droppingFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   const list = (
     <Conversations
       conversations={conversations}
@@ -511,7 +655,34 @@ export function Chat({
           {list}
         </aside>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        onDragOver={(e) => {
+          if (!droppingFiles(e)) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!droppingFiles(e)) return;
+          e.preventDefault();
+          setDragging(false);
+          add([...e.dataTransfer.files]);
+        }}
+      >
+        {dragging && (
+          <div className="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-pine bg-pine-soft/95 text-center text-pine-strong">
+            <div className="space-y-1 px-6">
+              <Icon name="attach" className="mx-auto size-6" />
+              <p className={sectionLabel}>Drop to attach</p>
+              <p className="text-sm">
+                Screenshots, photos or PDFs, up to {MAX_FILES} in one message.
+              </p>
+            </div>
+          </div>
+        )}
         <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-4">
           <h2 className={`min-w-0 flex-1 truncate ${sectionLabel}`}>
             {conversation?.title ?? "Chat"}
@@ -572,8 +743,9 @@ export function Chat({
                   <div className="space-y-1">
                     <p className={sectionLabel}>Attach a document or ask about your costs</p>
                     <p className="text-sm text-muted">
-                      A bill, receipt, EOB or your plan's Summary of Benefits and Coverage. Nothing
-                      is saved until you confirm.
+                      A screenshot, photo or PDF of a bill, receipt, EOB or your plan's Summary of
+                      Benefits and Coverage, several at once if you like. Nothing is saved until you
+                      confirm.
                     </p>
                   </div>
                 </div>
@@ -587,7 +759,7 @@ export function Chat({
                     <li key={h}>
                       <button
                         type="button"
-                        onClick={() => send(h, undefined)}
+                        onClick={() => send(h, [])}
                         className="min-h-10 rounded-2xl bg-card px-3 py-2 text-left text-sm shadow-soft transition-colors duration-150 hover:bg-ground-deep"
                       >
                         {h}
@@ -599,10 +771,7 @@ export function Chat({
             )}
             {messages.map((m) =>
               m.role === "user" ? (
-                <div
-                  key={m.id}
-                  className="max-w-[85%] space-y-2 self-end whitespace-pre-wrap rounded-3xl rounded-br-md bg-pine px-3.5 py-2 text-on-pine [overflow-wrap:anywhere]"
-                >
+                <div key={m.id} className={BUBBLE}>
                   {m.text && <p>{m.text}</p>}
                   {m.document && <Attached label={m.document.label} pages={m.document.pages} />}
                 </div>
@@ -613,24 +782,38 @@ export function Chat({
                     {m.text && <Markdown text={m.text} />}
                     <Sources citations={m.citations} actions={m.actions} onOpen={onOpen} />
                     {m.document && <Attached label={m.document.label} pages={m.document.pages} />}
-                    {m.proposal && (
-                      <div data-proposal={m.proposal.status}>
+                    {proposalsOf(m).map((p) => (
+                      <div key={p.id} data-proposal={p.status}>
                         <ProposalCard
-                          proposal={m.proposal}
+                          proposal={p}
                           actions={actions}
                           modelLabel={modelLabel}
                           onReviewPlan={onReviewPlan}
+                          onOpen={onOpen}
                         />
                       </div>
-                    )}
+                    ))}
                   </div>
                 </div>
               ),
             )}
+            {sending && (sending.text || sending.names.length > 0) && (
+              <div className={`${BUBBLE} opacity-70`}>
+                {sending.text && <p>{sending.text}</p>}
+                {sending.names.map((name, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: two pasted screenshots share a name
+                  <Attached key={i} label={name} pages={null} />
+                ))}
+              </div>
+            )}
             {busy && (
               <output className="flex items-center gap-3 text-sm text-muted">
                 <Mark pulse />
-                Reading…
+                {!sending || sending.names.length === 0
+                  ? "Reading…"
+                  : sending.names.length === 1
+                    ? "Reading the document…"
+                    : `Reading ${sending.names.length} documents, one at a time…`}
               </output>
             )}
             {error && <Notice>{error}</Notice>}
@@ -638,28 +821,71 @@ export function Chat({
         </div>
         <div className="shrink-0 px-3 pt-1 pb-3">
           <div className="mx-auto max-w-2xl">
-            <div className="rounded-3xl bg-card p-1 shadow-soft focus-within:shadow-[0_0_0_1.5px_var(--color-pine)]">
-              {file && (
-                <p className="flex items-center gap-2 pt-1 pr-1 pl-3 text-sm">
-                  <Icon name="document" className="size-4 text-muted" />
-                  <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                  <IconButton
-                    icon="close"
-                    label={`Remove ${file.name}`}
-                    className="!size-8"
-                    onClick={() => setFile(undefined)}
-                  />
+            {undecided.length > 1 && ready.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-3xl bg-plum-soft py-1.5 pr-1.5 pl-4 text-sm text-plum">
+                <p className="min-w-0 flex-1 py-1.5">
+                  <span className="font-semibold">{undecided.length} expenses to confirm.</span>
+                  {ready.length < undecided.length &&
+                    ` ${undecided.length - ready.length} to check first.`}
                 </p>
+                <Button variant="primary" disabled={busy || confirming} onClick={confirmReady}>
+                  {confirming
+                    ? "Saving…"
+                    : ready.length === undecided.length
+                      ? `Confirm all ${ready.length}`
+                      : `Confirm the other ${ready.length}`}
+                </Button>
+              </div>
+            )}
+            <div className="rounded-3xl bg-card p-1 shadow-soft focus-within:shadow-[0_0_0_1.5px_var(--color-pine)]">
+              {/* While they are on their way they show in the conversation instead. */}
+              {files.length > 0 && !sending && (
+                <ul
+                  aria-label="Attached"
+                  className="flex max-h-[8.25rem] flex-wrap gap-1.5 overflow-y-auto p-1.5 pb-0.5"
+                >
+                  {files.map((f) => (
+                    <Chip
+                      key={`${f.name}:${f.size}:${f.lastModified}`}
+                      file={f}
+                      onRemove={() => {
+                        setFiles(files.filter((other) => other !== f));
+                        setProblem("");
+                      }}
+                    />
+                  ))}
+                </ul>
+              )}
+              {files.length > 1 && !sending && (
+                <p className="px-3 pt-1.5 text-2xs text-muted">
+                  {files.length} files, each read into its own proposal
+                </p>
+              )}
+              {problem && (
+                <output className="block px-3 pt-1.5 text-xs text-honey">{problem}</output>
               )}
               <div className="flex items-end gap-1">
                 <input
                   ref={picker}
                   type="file"
                   hidden
+                  multiple
                   aria-label="Attach a file"
-                  accept="application/pdf,image/png,image/jpeg"
+                  accept={ACCEPT}
                   onChange={(e) => {
-                    setFile(e.target.files?.[0]);
+                    add([...(e.target.files ?? [])]);
+                    e.target.value = "";
+                  }}
+                />
+                <input
+                  ref={camera}
+                  type="file"
+                  hidden
+                  aria-label="Take a photo"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => {
+                    add([...(e.target.files ?? [])]);
                     e.target.value = "";
                   }}
                 />
@@ -668,12 +894,25 @@ export function Chat({
                   label="Attach a bill, receipt, EOB or plan document"
                   onClick={() => picker.current?.click()}
                 />
+                <IconButton
+                  icon="camera"
+                  label="Take a photo of a bill, receipt or EOB"
+                  className="-ml-1 hidden [@media(pointer:coarse)]:grid"
+                  onClick={() => camera.current?.click()}
+                />
                 <textarea
                   ref={box}
                   aria-label="Message"
                   rows={1}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
+                  onPaste={(e) => {
+                    // A screenshot on the clipboard is attached; pasted text is left to the box.
+                    const pasted = [...e.clipboardData.files];
+                    if (pasted.length === 0) return;
+                    e.preventDefault();
+                    add(pasted);
+                  }}
                   onKeyDown={(e) => sendOnEnter(e, () => void (busy || send(draft)))}
                   placeholder="Ask, or attach a document"
                   className="min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-base placeholder:text-faint focus:outline-none focus-visible:outline-none"
@@ -681,7 +920,7 @@ export function Chat({
                 <button
                   type="button"
                   aria-label="Send"
-                  disabled={busy || (!draft.trim() && !file)}
+                  disabled={busy || (!draft.trim() && files.length === 0)}
                   onClick={() => send(draft)}
                   className="grid size-11 shrink-0 place-items-center rounded-full bg-pine text-on-pine transition-[background-color,transform,filter] duration-150 active:scale-95 disabled:bg-ground-deep disabled:text-faint hover:brightness-110"
                 >
@@ -690,7 +929,7 @@ export function Chat({
               </div>
             </div>
             <p className="pt-1.5 text-center text-2xs text-faint [@media(pointer:coarse)]:hidden">
-              Enter to send · Shift+Enter for a new line
+              Enter to send · Shift+Enter for a new line · Paste or drop screenshots
             </p>
           </div>
         </div>

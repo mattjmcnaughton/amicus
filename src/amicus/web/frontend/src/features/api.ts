@@ -327,10 +327,10 @@ export function apiChatActions(entityId: string, changed: () => Promise<unknown>
   const write = writer(entityId, changed);
   return {
     newConversation: async () => (await write<ConversationSummary>("/conversations", "POST")).id,
-    send: async (conversationId, text, file) => {
+    send: async (conversationId, text, files = []) => {
       const form = new FormData();
       form.append("text", text);
-      if (file) form.append("file", file);
+      for (const file of files) form.append("files", file);
       await write(`/conversations/${conversationId}/messages`, "POST", form);
     },
     confirm: async (proposalId, edits) => {

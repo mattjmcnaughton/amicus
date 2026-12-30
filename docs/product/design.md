@@ -171,7 +171,15 @@ Chat carries over what works in Koach and Accanto.
   one chat shown two ways, so what is typed survives the switch.
 - **The composer is always one tap away** (Koach's "Tell Koach"). It is quiet:
   attach at the left, send at the right, "Enter to send" as a hint. Attach takes
-  a PDF or a photo, and several at once.
+  a PDF, screenshot or photo, up to ten in one message, and they arrive the way
+  the person has them: picked, dropped on the chat, pasted from the clipboard, or
+  photographed with a phone's camera. Each waits as a chip with a thumbnail, and
+  a file that cannot be sent is left out with the reason.
+- **Several documents are reviewed as a batch.** Each file, and each claim on an
+  EOB, is read into its own card. A value the model was unsure of is named on
+  the card's face as "Check this". Above the composer, one button confirms the
+  cards with nothing to check; a card with something to check is confirmed on
+  its own. A saved card opens its expense in the Log.
 - **Replies are Markdown**: bold figures, lists and tables, since answers about
   costs are mostly numbers.
 - **A proposal is a short card** with the plum edge: one title line that says
@@ -185,7 +193,8 @@ Chat carries over what works in Koach and Accanto.
   one never scrolls out of reach.
 - **Suggestions appear only in an empty conversation**, as prompts you can send.
 - **States**: an empty conversation says what to attach or ask, a reply in
-  progress shows the assistant's mark, and a failed send keeps what you typed.
+  progress shows the assistant's mark and how many documents are being read, and
+  a failed send keeps what you typed and attached.
 - **The model and what it was sent** are stated once in the panel's header menu,
   not under every reply.
 

@@ -58,10 +58,17 @@ export interface Message {
   role: "user" | "assistant";
   text: string;
   document: { id: string; type: string; label: string; pages: number | null } | null;
+  /** The first of `proposals`; kept for replies written before one document could yield several. */
   proposal: Proposal | null;
+  /** One per claim read from the document, so an EOB listing three claims has three. */
+  proposals?: Proposal[];
   citations?: Citation[];
   actions?: ChatAction[];
 }
+
+/** Every proposal a reply carries, in the order they were read. */
+export const proposalsOf = (m: Message): Proposal[] =>
+  m.proposals ?? (m.proposal ? [m.proposal] : []);
 
 export interface ConversationSummary {
   id: string;
@@ -75,7 +82,8 @@ export interface Conversation extends ConversationSummary {
 /** What the Chat screen does; the live app calls the API, Storybook keeps it in memory. */
 export interface ChatActions {
   newConversation(): Promise<string>;
-  send(conversationId: string, text: string, file?: File): Promise<void>;
+  /** Each file becomes its own message, read into its own proposal; the first carries the text. */
+  send(conversationId: string, text: string, files?: File[]): Promise<void>;
   confirm(proposalId: string, edits: Record<string, unknown>): Promise<void>;
   discard(proposalId: string): Promise<void>;
 }

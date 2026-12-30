@@ -1,7 +1,13 @@
 import { type ReactNode, useState } from "react";
 import { Icon, type IconName, Kit, Logo } from "../kit";
 import { localActions, localChatActions } from "./actions";
-import type { Conversation, Coverage, Plan, WaitingProposal } from "./chat/types";
+import {
+  type Conversation,
+  type Coverage,
+  type Plan,
+  type WaitingProposal,
+  proposalsOf,
+} from "./chat/types";
 import { Chat, type ChatPlace } from "./chat/Chat";
 import type { Member, Expense } from "./domain";
 import { Log } from "./log/Log";
@@ -235,11 +241,10 @@ export function AppShell({
 /** The proposals still waiting in conversations held in memory, as the API lists them. */
 export const waitingIn = (conversations: Conversation[]): WaitingProposal[] =>
   conversations.flatMap((c) =>
-    c.messages.flatMap((m) =>
-      m.proposal?.status === "proposed"
-        ? [{ id: m.proposal.id, kind: m.proposal.kind, conversation_id: c.id }]
-        : [],
-    ),
+    c.messages
+      .flatMap(proposalsOf)
+      .filter((p) => p.status === "proposed")
+      .map((p) => ({ id: p.id, kind: p.kind, conversation_id: c.id })),
   );
 
 /** A screen still on ui/amicus.css, set inside the shell until it moves to the kit. */

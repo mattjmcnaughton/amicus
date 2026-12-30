@@ -726,6 +726,82 @@ export const photoReceiptConversation: Conversation = {
   ],
 };
 
+/** One clean expense for `severalDocumentsConversation`, read from an invented EOB. */
+const eobClaim = (id: string, type: string, code: string, billed: number, allowed: number) => ({
+  id,
+  kind: "expense_new" as const,
+  status: "proposed" as const,
+  expense_id: null,
+  plan_id: null,
+  document_id: "doc-EOB3",
+  payload: {
+    date: "2026-11-18",
+    patient: "Casey",
+    provider: "Example Coast Oral Surgery",
+    type,
+    network_status: "in",
+    billed_amount: billed,
+    allowed_amount: allowed,
+    plan_paid: allowed * 0.8,
+    patient_responsibility: allowed * 0.2,
+    service_lines: [
+      {
+        code,
+        description: `${type} (synthetic code)`,
+        date: "2026-11-18",
+        billed_amount: billed,
+        allowed_amount: allowed,
+        plan_paid: allowed * 0.8,
+        patient_responsibility: allowed * 0.2,
+      },
+    ],
+  },
+  provenance: {
+    provider: { ...prov(1, "Provider: Example Coast Oral Surgery"), document_id: "doc-EOB3" },
+    patient_responsibility: { ...prov(1, `${code} ${type}`), document_id: "doc-EOB3" },
+    "service_lines.0.code": { ...prov(1, `${code} ${type}`), document_id: "doc-EOB3" },
+  },
+});
+
+/**
+ * A screenshot of an EOB and a photo of a receipt sent in one message. The EOB
+ * lists two claims, so its reply carries two proposals; the receipt's has a value
+ * to check, which keeps it out of "Confirm the other 2".
+ */
+export const severalDocumentsConversation: Conversation = {
+  id: "c-several",
+  title: "From this week",
+  messages: [
+    {
+      id: "m-several-1",
+      role: "user",
+      text: "From this week",
+      document: { id: "doc-EOB3", type: "eob", label: "eob-EOB3", pages: 1 },
+      proposal: null,
+    },
+    {
+      id: "m-several-2",
+      role: "assistant",
+      text: "This is an Explanation of Benefits, not a bill, and it lists two claims for Casey at Example Coast Oral Surgery on Nov 18.",
+      document: null,
+      proposal: eobClaim("p-several-1", "Surgical tooth removal", "EX101", 64000, 52000),
+      proposals: [
+        eobClaim("p-several-1", "Surgical tooth removal", "EX101", 64000, 52000),
+        eobClaim("p-several-2", "IV sedation", "EX102", 18000, 15000),
+      ],
+    },
+    { ...photoReceiptConversation.messages[0], id: "m-several-3", text: "" },
+    {
+      ...photoReceiptConversation.messages[1],
+      id: "m-several-4",
+      proposal: photoReceiptConversation.messages[1].proposal && {
+        ...photoReceiptConversation.messages[1].proposal,
+        id: "p-several-3",
+      },
+    },
+  ],
+};
+
 /** Target behavior: a question across every logged expense. Chat cannot answer this yet. */
 export const askAcrossExpensesConversation: Conversation = {
   id: "c-ask",

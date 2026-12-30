@@ -1,4 +1,4 @@
-import type { ChatActions, Conversation } from "./chat/types";
+import type { ChatActions, Conversation, Message, Proposal } from "./chat/types";
 import type {
   Claim,
   Expense,
@@ -244,9 +244,14 @@ export function localChatActions(
     setConversations((cs) =>
       cs.map((c) => ({
         ...c,
-        messages: c.messages.map((m) =>
-          m.proposal?.id === id ? { ...m, proposal: { ...m.proposal, status } } : m,
-        ),
+        messages: c.messages.map((m) => {
+          const set = (p: Proposal) => (p.id === id ? { ...p, status } : p);
+          return {
+            ...m,
+            proposal: m.proposal && set(m.proposal),
+            ...(m.proposals && { proposals: m.proposals.map(set) }),
+          };
+        }),
       })),
     );
   return {
@@ -255,23 +260,24 @@ export function localChatActions(
       setConversations((cs) => [{ id, title: "New conversation", messages: [] }, ...cs]);
       return id;
     },
-    async send(conversationId, text, file) {
-      const me = {
-        id: newId("m"),
-        role: "user" as const,
-        text,
-        document: file ? { id: newId("d"), type: "other", label: file.name, pages: 1 } : null,
-        proposal: null,
-      };
-      const ai = {
-        id: newId("m"),
-        role: "assistant" as const,
-        text: STUB_REPLY,
-        document: null,
-        proposal: null,
-      };
+    async send(conversationId, text, files = []) {
+      // As the API does it: each file is its own message with its own reply.
+      const turn = (words: string, file?: File): Message[] => [
+        {
+          id: newId("m"),
+          role: "user",
+          text: words,
+          document: file ? { id: newId("d"), type: "other", label: file.name, pages: 1 } : null,
+          proposal: null,
+        },
+        { id: newId("m"), role: "assistant", text: STUB_REPLY, document: null, proposal: null },
+      ];
+      const added =
+        files.length > 0 ? files.flatMap((f, i) => turn(i === 0 ? text : "", f)) : turn(text);
       setConversations((cs) =>
-        cs.map((c) => (c.id === conversationId ? { ...c, messages: [...c.messages, me, ai] } : c)),
+        cs.map((c) =>
+          c.id === conversationId ? { ...c, messages: [...c.messages, ...added] } : c,
+        ),
       );
     },
     async confirm(proposalId) {
