@@ -32,6 +32,7 @@ from amicus.services.extraction_schema import (
     ExtractedPlan,
     ExtractedReimbursement,
     ExtractedServiceLine,
+    ExtractedVisit,
     Extraction,
 )
 
@@ -149,9 +150,43 @@ def _ev(page: int, quote: str, confidence: float = 0.95) -> Evidence:
     return Evidence(page=page, quote=quote.strip()[:500], confidence=confidence)
 
 
+def _provider_details(r: _Reader, v: ExtractedExpense | ExtractedVisit) -> None:
+    if hit := r.find(r"^NPI: (\d{10})$"):
+        v.provider_npi = hit[2].group(1)
+        v.evidence["provider_npi"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"^Address: (.+)$"):
+        v.provider_address = hit[2].group(1)
+        v.evidence["provider_address"] = _ev(hit[0], hit[1])
+
+
+def _appointment(r: _Reader) -> ExtractedVisit:
+    v = ExtractedVisit()
+    ev = v.evidence
+    if hit := r.find(r"^(?:Appointment date|Date of visit): (\d{4}-\d\d-\d\d)"):
+        v.date = date.fromisoformat(hit[2].group(1))
+        ev["date"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"^Patient: (\w+)"):
+        v.patient = hit[2].group(1)
+        ev["patient"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"^Provider: (.+)$"):
+        v.provider = hit[2].group(1)
+        ev["provider"] = _ev(hit[0], hit[1])
+    if hit := r.find(r"^Visit type: (.+)$"):
+        v.summary = hit[2].group(1)
+        ev["summary"] = _ev(hit[0], hit[1])
+        if re.search(r"skin|dermatolog", v.summary, re.I):
+            v.category = "specialist"
+    if hit := r.find(r"^Time: (.+)$"):
+        v.note = hit[2].group(1)
+        ev["note"] = _ev(hit[0], hit[1])
+    _provider_details(r, v)
+    return v
+
+
 def _visit(r: _Reader, kind: str) -> ExtractedExpense:
     v = ExtractedExpense()
     ev = v.evidence
+    _provider_details(r, v)
     if hit := r.find(r"Date of service: (\d{4}-\d\d-\d\d)"):
         v.date = date.fromisoformat(hit[2].group(1))
         ev["date"] = _ev(hit[0], hit[1])
@@ -400,6 +435,8 @@ TYPES = {
     "Explanation of benefits": "eob",
     "Summary of benefits and coverage": "sbc",
     "Evidence of coverage": "eoc",
+    "Appointment confirmation": "appointment",
+    "Visit summary": "visit_summary",
 }
 
 
@@ -427,6 +464,18 @@ def extract(
             if len(expenses) == 1
             else _claims_summary(expenses),
             expenses=expenses,
+        )
+    if kind in ("appointment", "visit_summary"):
+        visit = _appointment(r)
+        when = visit.date.strftime("%b %d, %Y") if visit.date else "an unknown date"
+        who = f"{visit.patient}'s" if visit.patient else "the patient's"
+        return Extraction(
+            document_type=kind,  # type: ignore[arg-type]
+            summary=(
+                f"This confirms {who} {visit.summary or 'visit'} with "
+                f"{visit.provider or 'an unnamed provider'} on {when}."
+            ),
+            visit=visit,
         )
     if kind in ("sbc", "eoc"):
         plan = _plan(r)

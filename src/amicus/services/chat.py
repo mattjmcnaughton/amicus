@@ -29,12 +29,22 @@ from amicus.models import (
     PaymentAllocation,
     Plan,
     Proposal,
+    Provider,
     Reimbursement,
     ServiceLine,
     User,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import assistant, keys, ledger, llm, pdf_pages, plans, storage
+from amicus.services import (
+    assistant,
+    keys,
+    ledger,
+    llm,
+    pdf_pages,
+    plans,
+    storage,
+    visits,
+)
 from amicus.services.errors import NotFoundError, RejectionError
 from amicus.services.extraction_schema import ExtractedExpense
 from amicus.services.rules import check_reimbursement, check_visit_amounts
@@ -59,6 +69,10 @@ EXPENSE_FIELDS = (
     "billed_amount", "allowed_amount", "plan_paid", "deductible_applied",
     "patient_responsibility", "amount_paid", "payment_method",
 )  # fmt: skip
+VISIT_DOCUMENTS = ("appointment", "visit_summary")
+# What a person may correct on a visit proposal before confirming it.
+VISIT_FIELDS = ("date", "patient", "summary", "note", "category", "provider")
+
 # How a reply names a document whose summary came back empty.
 DOCUMENT_NAMES = {
     "eob": "Explanation of Benefits",
@@ -66,6 +80,8 @@ DOCUMENT_NAMES = {
     "receipt": "receipt",
     "sbc": "Summary of Benefits and Coverage",
     "eoc": "Evidence of Coverage",
+    "appointment": "appointment confirmation",
+    "visit_summary": "visit summary",
 }
 
 # What each field is called on the proposal card, for messages a person reads.
@@ -133,6 +149,7 @@ def proposal_out(p: Proposal) -> dict:
         "status": p.status,
         "expense_id": str(p.expense_id) if p.expense_id else None,
         "plan_id": str(p.plan_id) if p.plan_id else None,
+        "visit_id": str(p.visit_id) if p.visit_id else None,
         "document_id": str(p.document_id) if p.document_id else None,
         "payload": p.payload,
         "provenance": p.provenance,
@@ -417,6 +434,22 @@ async def _read_document(
             return "plan_unchanged"
         reply.text += " Review the proposed plan, then confirm it."
         return "plan_proposed"
+    if extraction.visit is not None and extraction.document_type in VISIT_DOCUMENTS:
+        found_visit = extraction.visit
+        if found_visit.date or found_visit.patient or found_visit.provider:
+            await propose_visit(
+                session,
+                entity,
+                reply,
+                found_visit.model_dump(
+                    mode="json", exclude={"evidence"}, exclude_none=True
+                ),
+                plans._provenance(found_visit.evidence, document.id),
+                document_id=document.id,
+                duplicate=await _same_file(session, document),
+            )
+            reply.text += " Check the proposed visit before saving it."
+            return "visit_new_proposed"
     # An entry with no date, person, provider or amount gives nothing to check
     # or confirm, only an empty card; a model may return one for a page it
     # could not read.
@@ -440,6 +473,11 @@ async def _read_document(
             await _same_claim_number(session, entity, number) if number else None
         ) or same_file
         repeats += duplicate is not None
+        payload = _payload(found)
+        if found.provider:
+            payload |= await _provider_match(
+                session, entity, found.provider, found.provider_npi
+            )
         session.add(
             Proposal(
                 entity_id=entity.id,
@@ -447,7 +485,7 @@ async def _read_document(
                 document_id=document.id,
                 kind="expense_update" if expense else "expense_new",
                 expense_id=expense.id if expense else None,
-                payload=_payload(found),
+                payload=payload,
                 provenance=_found_provenance(found, document.id),
                 position=position,
                 duplicate=duplicate,
@@ -483,6 +521,67 @@ async def _read_document(
     if len(updates) < len(matched):
         reply.text += " Check each proposed expense before saving it."
     return "visits_proposed"
+
+
+async def _provider_match(
+    session: AsyncSession, entity: Entity, name: str, npi: str | None
+) -> dict:
+    """The payload's provider as one of the Entity's own, for the card to show:
+    `provider` becomes that record's name and `provider_match` says which it
+    is and how it matched; with no match, `provider_match` is None (a new
+    provider, made on confirm with the printed NPI and address)."""
+    matched = await repo.matching_provider(session, entity.id, name, npi)
+    if matched is None:
+        return {"provider_match": None}
+    provider, by = matched
+    return {
+        "provider": provider.name,
+        "provider_match": {
+            "provider_id": str(provider.id),
+            "name": provider.name,
+            "by": by,
+        },
+    }
+
+
+async def propose_visit(
+    session: AsyncSession,
+    entity: Entity,
+    reply: Message,
+    payload: dict[str, Any],
+    provenance: dict,
+    *,
+    document_id: uuid.UUID | None = None,
+    duplicate: dict | None = None,
+) -> Proposal:
+    """Proposes a new visit (kind visit_new) on `reply`, saved once confirmed.
+
+    `payload` holds VisitIn's fields (date, patient, summary, note, category)
+    and optionally `provider`, `provider_id`, `provider_npi` and
+    `provider_address`; only date and patient must be known to confirm. Used
+    for appointment confirmations, visit summaries and typed requests in chat.
+    """
+    payload = dict(payload)
+    if payload.get("patient"):
+        payload["patient"] = (
+            _person(entity.people, payload["patient"]) or payload["patient"]
+        )
+    if payload.get("provider") and not payload.get("provider_id"):
+        payload |= await _provider_match(
+            session, entity, payload["provider"], payload.get("provider_npi")
+        )
+    proposal = Proposal(
+        entity_id=entity.id,
+        message_id=reply.id,
+        document_id=document_id,
+        kind="visit_new",
+        payload=payload,
+        provenance=provenance,
+        duplicate=duplicate,
+    )
+    session.add(proposal)
+    await session.flush()
+    return proposal
 
 
 def _has_facts(found: ExtractedExpense) -> bool:
@@ -648,6 +747,8 @@ async def confirm(
     proposal = await _proposal(session, entity, proposal_id)
     if proposal.kind == "plan":
         raise RejectionError("confirm_plan", "Confirm a plan from its review screen.")
+    if proposal.kind == "visit_new":
+        return await _confirm_visit(session, entity, proposal, edits)
     # The review step may also correct the proposed service lines.
     edits = {
         k: v for k, v in edits.items() if k in EXPENSE_FIELDS or k == "service_lines"
@@ -744,6 +845,19 @@ async def confirm(
             record.processed_on = dt.date.fromisoformat(found["processed_on"])
         record.denial_reason = found.get("denial_reason") or ""
         expense.claim = record
+    # The provider's NPI and address, when printed, fill what its record lacks.
+    repo.add_details(
+        expense.provider_record,
+        values.get("provider_npi"),
+        values.get("provider_address"),
+    )
+    _mark_confirmed(proposal, edits)
+    proposal.expense_id = expense.id
+    await session.commit()
+    return proposal_out(proposal)
+
+
+def _mark_confirmed(proposal: Proposal, edits: dict[str, Any]) -> None:
     provenance = {}
     for name, entry in (proposal.provenance or {}).items():
         provenance[name] = {
@@ -756,7 +870,54 @@ async def confirm(
     proposal.provenance = provenance
     proposal.payload = {**proposal.payload, **edits}
     proposal.status = "confirmed"
-    proposal.expense_id = expense.id
+
+
+async def _confirm_visit(
+    session: AsyncSession, entity: Entity, proposal: Proposal, edits: dict[str, Any]
+) -> dict:
+    edits = {k: v for k, v in edits.items() if k in VISIT_FIELDS}
+    values: dict[str, Any] = {**proposal.payload, **edits}
+    # A provider typed over the proposed one is looked up again by its name.
+    matched = (values.get("provider_match") or {}).get("provider_id")
+    provider_id = None if "provider" in edits else values.get("provider_id") or matched
+    provider = None
+    if provider_id:
+        provider = await session.get(Provider, uuid.UUID(str(provider_id)))
+        if provider is None or provider.entity_id != entity.id:
+            raise NotFoundError()
+        repo.add_details(
+            provider, values.get("provider_npi"), values.get("provider_address")
+        )
+    elif values.get("provider"):
+        provider = await repo.provider_named(
+            session,
+            entity.id,
+            values["provider"],
+            values.get("provider_npi"),
+            values.get("provider_address"),
+        )
+    summary = (values.get("summary") or "").strip() or (
+        f"Visit at {provider.name}" if provider else "Visit"
+    )
+    try:
+        data = dtos.VisitIn.model_validate(
+            {
+                "date": values.get("date"),
+                "patient": values.get("patient"),
+                "summary": summary[:200],
+                "note": (values.get("note") or "")[:2000],
+                "category": values.get("category"),
+                "provider_id": provider.id if provider else None,
+            }
+        )
+    except ValidationError as error:
+        missing = sorted({str(e["loc"][0]) for e in error.errors()})
+        raise RejectionError(
+            "proposal_incomplete", "Fill in before saving: " + ", ".join(missing)
+        ) from None
+    visit = await visits.add_visit(session, entity, data)
+    _mark_confirmed(proposal, edits)
+    proposal.visit_id = visit.id
     await session.commit()
     return proposal_out(proposal)
 

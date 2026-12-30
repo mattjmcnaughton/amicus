@@ -42,6 +42,7 @@ async def list_providers(
             name=p.name,
             kind=cast("dtos.ProviderKind", p.kind),
             npi=p.npi,
+            address=p.address,
             note=p.note,
             claim_count=counts.get(p.id, 0),
         )
@@ -53,14 +54,20 @@ async def _provider(
     session: AsyncSession, user: User, entity_id: uuid.UUID, provider_id: uuid.UUID
 ) -> Provider:
     entity = await ledger.entity_for(session, user, entity_id)
-    found = await session.scalar(
-        select(Provider).where(
-            Provider.entity_id == entity.id, Provider.id == provider_id
-        )
-    )
+    found = await _provider_of(session, entity.id, provider_id)
     if found is None:
         raise NotFoundError()
     return found
+
+
+async def _provider_of(
+    session: AsyncSession, entity_id: uuid.UUID, provider_id: uuid.UUID
+) -> Provider | None:
+    return await session.scalar(
+        select(Provider).where(
+            Provider.entity_id == entity_id, Provider.id == provider_id
+        )
+    )
 
 
 async def _name_free(
@@ -101,7 +108,7 @@ async def update_provider(
     provider = await _provider(session, user, entity_id, provider_id)
     name = " ".join(data.name.split())
     await _name_free(session, provider.entity_id, name, provider.id)
-    for key, value in {**data.model_dump(), "name": name}.items():
+    for key, value in {**data.model_dump(exclude_unset=True), "name": name}.items():
         setattr(provider, key, value)
     await session.commit()
     return await list_providers(session, user, entity_id)
@@ -134,6 +141,9 @@ def visit_out(visit: Visit, unlinked: list[lifecycle.ClaimRef]) -> dtos.VisitOut
         patient=visit.patient,
         summary=visit.summary,
         note=visit.note,
+        provider_id=visit.provider_id,
+        provider=visit.provider_record.name if visit.provider_record else None,
+        category=cast("dtos.Category | None", visit.category),
         all_claims_in=visit.all_claims_in,
         no_claim_expected=visit.no_claim_expected,
         claim_ids=[c.id for c in visit.claims],
@@ -194,10 +204,22 @@ async def add_visit(session: AsyncSession, entity: Entity, data: dtos.VisitIn) -
     agent's add_visit, and a confirmed visit proposal in chat.
     """
     _known_patient(entity.people, data.patient)
+    await _own_provider(session, entity.id, data.provider_id)
     visit = Visit(entity_id=entity.id, **data.model_dump())
     session.add(visit)
     await session.flush()
+    await session.refresh(visit, ["provider_record"])
     return visit
+
+
+async def _own_provider(
+    session: AsyncSession, entity_id: uuid.UUID, provider_id: uuid.UUID | None
+) -> None:
+    if (
+        provider_id is not None
+        and await _provider_of(session, entity_id, provider_id) is None
+    ):
+        raise RejectionError("unknown_provider", "Pick one of this Entity's providers.")
 
 
 async def create_visit(
@@ -227,7 +249,10 @@ async def update_visit(
                 "visit_has_claims",
                 "Unlink this visit's claims before changing its patient.",
             )
-    for key, value in data.model_dump().items():
+    await _own_provider(session, visit.entity_id, data.provider_id)
+    # A field the request leaves out keeps its value, so a client that does not
+    # know a newer field (such as provider_id) never clears it.
+    for key, value in data.model_dump(exclude_unset=True).items():
         setattr(visit, key, value)
     visit.started_from_document = False
     await session.commit()

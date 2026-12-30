@@ -10,7 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 PaymentMethod = Literal["card", "cash", "hsa", "fsa", "insurance"]
 NetworkStatus = Literal["in", "out"]
 Coverage = Literal["covered", "self_pay", "excluded"]
-DocumentType = Literal["bill", "receipt", "eob", "sbc", "eoc", "other"]
+DocumentType = Literal[
+    "bill", "receipt", "eob", "sbc", "eoc", "appointment", "visit_summary", "other"
+]
 Category = Literal[
     "preventive",
     "primary_care",
@@ -174,6 +176,7 @@ class ProviderIn(BaseModel):
     name: str = Field(min_length=1, max_length=200, pattern=r"\S")
     kind: ProviderKind = "professional"
     npi: str = Field(default="", pattern=r"^(\d{10})?$")
+    address: str = Field(default="", max_length=300)
     note: str = Field(default="", max_length=2000)
 
 
@@ -189,6 +192,9 @@ class VisitIn(BaseModel):
     patient: str = Field(min_length=1, max_length=100)
     summary: str = Field(min_length=1, max_length=200)
     note: str = Field(default="", max_length=2000)
+    # Who the care is with and what kind it is, when known.
+    provider_id: uuid.UUID | None = None
+    category: Category | None = None
     # Every claim for the visit has arrived.
     all_claims_in: bool = False
     # Nothing will be billed to the plan, such as a self-pay visit.
@@ -197,6 +203,8 @@ class VisitIn(BaseModel):
 
 class VisitOut(VisitIn):
     id: uuid.UUID
+    # The provider's name, when the visit names one.
+    provider: str | None = None
     # Its claims: expenses linked to it, by date.
     claim_ids: list[uuid.UUID]
     status: Literal[

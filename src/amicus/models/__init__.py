@@ -62,7 +62,9 @@ PAYMENT_METHODS = ("card", "cash", "hsa", "fsa", "insurance")
 NETWORK_STATUSES = ("in", "out")
 # Covered by the plan, paid entirely by the patient, or an excluded service.
 COVERAGES = ("covered", "self_pay", "excluded")
-DOCUMENT_TYPES = ("bill", "receipt", "eob", "sbc", "eoc", "other")
+DOCUMENT_TYPES = (
+    "bill", "receipt", "eob", "sbc", "eoc", "appointment", "visit_summary", "other"
+)  # fmt: skip
 REIMBURSEMENT_SOURCES = ("hsa", "fsa", "insurance")
 # Service categories follow the rows of the standard Summary of Benefits and Coverage.
 SERVICE_CATEGORIES = (
@@ -351,6 +353,8 @@ class Provider(Base):
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(20), default="professional")
     npi: Mapped[str] = mapped_column(String(10), default="")
+    # As a bill or EOB prints it, such as "12 Example Parkway, Springfield, ST".
+    address: Mapped[str] = mapped_column(String(300), default="", server_default="")
     note: Mapped[str] = mapped_column(Text, default="")
 
 
@@ -367,6 +371,13 @@ class Visit(Base):
     patient: Mapped[str] = mapped_column(String(100))
     summary: Mapped[str] = mapped_column(String(200))
     note: Mapped[str] = mapped_column(Text, default="")
+    # Who the care is with and what kind it is, when known (for an upcoming
+    # visit, before any claim says so).
+    provider_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("providers.id", ondelete="SET NULL", name="visits_provider_id_fkey")
+    )
+    category: Mapped[str | None] = mapped_column(String(40))
+    provider_record: Mapped[Provider | None] = relationship(lazy="selectin")
     # Set when every claim for the visit has arrived, or none is expected.
     all_claims_in: Mapped[bool] = mapped_column(default=False, server_default="false")
     no_claim_expected: Mapped[bool] = mapped_column(
@@ -721,7 +732,7 @@ class Proposal(Base):
 
     __tablename__ = "proposals"
     __table_args__ = (
-        _one_of("kind", ("expense_new", "expense_update", "plan")),
+        _one_of("kind", ("expense_new", "expense_update", "plan", "visit_new")),
         _one_of("status", ("proposed", "confirmed", "discarded")),
     )
 
@@ -742,6 +753,10 @@ class Proposal(Base):
     )
     plan_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("plans.id", ondelete="SET NULL")
+    )
+    # The visit a confirmed visit_new proposal made.
+    visit_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("visits.id", ondelete="SET NULL", name="proposals_visit_id_fkey")
     )
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)

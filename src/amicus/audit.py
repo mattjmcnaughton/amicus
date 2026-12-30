@@ -262,7 +262,7 @@ LOGGED: dict[type, Kind] = {
     m.Proposal: Kind(
         "proposal",
         # Confirming rewrites these alongside the status; the status is the decision.
-        skip=frozenset({"payload", "provenance", "expense_id", "plan_id"}),
+        skip=frozenset({"payload", "provenance", "expense_id", "plan_id", "visit_id"}),
         verb=_status_verb("confirmed", "discarded"),
     ),
 }

@@ -25,6 +25,7 @@ import {
   type Conversation,
   type ConversationSummary,
   type Proposal,
+  type ProviderMatch,
   type Provenance,
   type SourceTarget,
   type WaitingProposal,
@@ -86,6 +87,8 @@ const LABELS: Record<string, string> = {
   patient_responsibility: "Patient responsibility",
   amount_paid: "Amount paid",
   payment_method: "Payment method",
+  summary: "Visit",
+  note: "Note",
 };
 /** Labels that are glossary words, so a tap explains them. */
 const TERM_IDS: Partial<Record<string, TermId>> = {
@@ -112,6 +115,7 @@ const MONEY = [
   "deductible_applied",
 ];
 const TEXT = ["date", "patient", "provider", "type", "payment_method"];
+const VISIT_TEXT = ["date", "patient", "provider", "summary", "note"];
 const PAYMENT_METHODS = [
   ["card", "Card"],
   ["cash", "Cash"],
@@ -278,6 +282,9 @@ function ProposalCard({
     ? fields.filter((f) => proposal.provenance[f] && unsureOf(proposal.provenance[f]))
     : [];
   const expenseId = proposal.status === "confirmed" ? proposal.expense_id : null;
+  const visit = proposal.kind === "visit_new";
+  const visitId = proposal.status === "confirmed" ? proposal.visit_id : null;
+  const match = values.provider_match as ProviderMatch | null | undefined;
   return (
     <Card tone={pending ? "plum" : "plain"} className="space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -285,18 +292,54 @@ function ProposalCard({
           <h3 className="font-semibold">
             {proposal.status === "discarded"
               ? "Nothing was saved"
-              : proposal.kind === "expense_update"
+              : visit
                 ? pending
-                  ? "Update an expense in the Log"
-                  : "Updated in the Log"
-                : pending
-                  ? "Add an expense to the Log"
-                  : "Added to the Log"}
+                  ? "Add a visit to the Log"
+                  : "Added to the Log"
+                : proposal.kind === "expense_update"
+                  ? pending
+                    ? "Update an expense in the Log"
+                    : "Updated in the Log"
+                  : pending
+                    ? "Add an expense to the Log"
+                    : "Added to the Log"}
           </h3>
           {facts.length > 0 && <p className="text-sm text-muted">{facts.join(" · ")}</p>}
         </div>
         {status}
       </div>
+      {visit && Boolean(values.summary || values.note) && (
+        <div className="text-sm">
+          {typeof values.summary === "string" && <p className="font-semibold">{values.summary}</p>}
+          {typeof values.note === "string" && <p className="text-muted">{values.note}</p>}
+        </div>
+      )}
+      {pending && typeof values.provider === "string" && match !== undefined && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          {match ? (
+            <>
+              <Pill tone="sky" icon="check">
+                Your provider
+              </Pill>
+              {match.by === "npi"
+                ? `Same NPI as ${match.name} in your providers.`
+                : `Matches ${match.name} in your providers.`}
+            </>
+          ) : (
+            <>
+              <Pill dashed>New provider</Pill>
+              {[
+                `${values.provider} will be added to your providers`,
+                typeof values.provider_npi === "string" && `NPI ${values.provider_npi}`,
+                typeof values.provider_address === "string" && values.provider_address,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              .
+            </>
+          )}
+        </p>
+      )}
       {(figures.length > 0 || reimbursement) && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
           {figures.map((f) => (
@@ -428,6 +471,11 @@ function ProposalCard({
             Open in the Log
           </Button>
         )}
+        {visitId && onOpen && (
+          <Button variant="ghost" onClick={() => onOpen({ kind: "visit", id: visitId })}>
+            Open in the Log
+          </Button>
+        )}
         <Button
           variant="ghost"
           className={pending ? "ml-auto" : ""}
@@ -453,7 +501,7 @@ function ProposalCard({
             </Button>
           }
         >
-          {TEXT.map((f) => (
+          {(visit ? VISIT_TEXT : TEXT).map((f) => (
             <Field key={f} label={LABELS[f]}>
               {(control) =>
                 f === "payment_method" ? (
@@ -483,28 +531,30 @@ function ProposalCard({
             </Field>
           ))}
           {/* Every amount can be corrected or filled in, so a card missing one can still be saved. */}
-          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-            {MONEY.map((f) => (
-              <Field key={f} label={LABELS[f]}>
-                {(control) => (
-                  <input
-                    {...control}
-                    inputMode="decimal"
-                    placeholder="Not known yet"
-                    className={inputClass}
-                    value={String(
-                      edits[f] ??
-                        (typeof values[f] === "number" ? (values[f] / 100).toFixed(2) : ""),
-                    )}
-                    onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
-                  />
-                )}
-              </Field>
-            ))}
-          </div>
+          {!visit && (
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+              {MONEY.map((f) => (
+                <Field key={f} label={LABELS[f]}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      inputMode="decimal"
+                      placeholder="Not known yet"
+                      className={inputClass}
+                      value={String(
+                        edits[f] ??
+                          (typeof values[f] === "number" ? (values[f] / 100).toFixed(2) : ""),
+                      )}
+                      onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
+                    />
+                  )}
+                </Field>
+              ))}
+            </div>
+          )}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
             {fields
-              .filter((f) => !TEXT.includes(f) && !MONEY.includes(f))
+              .filter((f) => !TEXT.includes(f) && !VISIT_TEXT.includes(f) && !MONEY.includes(f))
               .map((f) => (
                 <div key={f}>
                   <dt className="text-2xs text-muted">

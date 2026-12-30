@@ -401,6 +401,121 @@ def test_a_document_read_with_missing_fields_never_says_none(client, monkeypatch
     assert proposal["payload"] == {"patient_responsibility": 4200}
 
 
+def upload_image(client, name: str) -> dict:
+    response = client.post(
+        f"{ENTITY}/conversations/{conversation(client)}/messages",
+        data={"text": ""},
+        files={"file": (name, (FIXTURES / name).read_bytes())},
+    )
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def test_an_appointment_screenshot_proposes_an_upcoming_visit_with_its_provider(
+    client, monkeypatch
+):
+    monkeypatch.setattr(ledger, "today", lambda: dt.date(2026, 12, 30))
+    willowbrook = next(
+        p for p in client.get(f"{ENTITY}/providers").json()
+        if p["name"] == "Willowbrook Dermatology"
+    )  # fmt: skip
+    assert (willowbrook["npi"], willowbrook["address"]) == ("", "")
+
+    (proposal,) = upload_image(client, "appointment-willowbrook-dermatology.png")[
+        "proposals"
+    ]
+    assert proposal["kind"] == "visit_new"
+    payload = proposal["payload"]
+    assert (payload["date"], payload["patient"]) == ("2027-01-12", "Robin")
+    # Printed as "WILLOWBROOK DERMATOLOGY, PC": the card names the existing record.
+    assert payload["provider"] == "Willowbrook Dermatology"
+    assert payload["provider_match"] == {
+        "provider_id": willowbrook["id"],
+        "name": "Willowbrook Dermatology",
+        "by": "name",
+    }
+
+    done = client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
+    assert done.status_code == 200, done.json()
+    visit = next(
+        v for v in client.get(f"{ENTITY}/visits").json()
+        if v["id"] == done.json()["visit_id"]
+    )  # fmt: skip
+    assert visit["status"] == "upcoming"
+    assert (visit["provider_id"], visit["category"]) == (
+        willowbrook["id"],
+        "specialist",
+    )
+    assert visit["summary"] == "Annual skin check"
+    providers = client.get(f"{ENTITY}/providers").json()
+    assert [p["name"] for p in providers].count("Willowbrook Dermatology") == 1
+    after = next(p for p in providers if p["id"] == willowbrook["id"])
+    assert after["npi"] == "0000000042"
+    assert after["address"].startswith("48 Example Parkway")
+
+
+def test_an_eob_from_an_unknown_provider_proposes_a_new_one(client):
+    (proposal,) = upload_image(client, "eob-screenshot-example-coast-oral-surgery.png")[
+        "proposals"
+    ]
+    assert proposal["payload"]["provider"] == "Example Coast Oral Surgery"
+    assert proposal["payload"]["provider_match"] is None
+    done = client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
+    assert done.status_code == 200, done.json()
+    names = [p["name"] for p in client.get(f"{ENTITY}/providers").json()]
+    assert names.count("Example Coast Oral Surgery") == 1
+
+
+def test_a_typed_visit_proposal_confirms_without_provenance_or_note(client):
+    """The shape the assistant's typed "record a visit" path sends."""
+    import asyncio
+
+    from amicus.models import Entity, Message
+    from amicus.services import chat
+
+    c = conversation(client)
+
+    async def propose() -> str:
+        async with async_session() as session:
+            entity = await session.get(Entity, HOUSEHOLD)
+            assert entity is not None
+            reply = Message(conversation_id=c, role="assistant", text="A card follows.")
+            session.add(reply)
+            await session.flush()
+            made = await chat.propose_visit(
+                session,
+                entity,
+                reply,
+                {
+                    "date": "2026-12-03",
+                    "patient": "casey",
+                    "provider": "Example Eye Care",
+                },
+                {},
+            )
+            await session.commit()
+            return str(made.id)
+
+    proposal_id = asyncio.run(propose())
+    # The patient is the Entity's own name; a missing summary is made up.
+    done = client.post(
+        f"{ENTITY}/proposals/{proposal_id}/confirm",
+        json={"edits": {"note": "Bring glasses"}},
+    )
+    assert done.status_code == 200, done.json()
+    visit = next(
+        v for v in client.get(f"{ENTITY}/visits").json()
+        if v["id"] == done.json()["visit_id"]
+    )  # fmt: skip
+    assert (visit["patient"], visit["summary"], visit["note"]) == (
+        "Casey",
+        "Visit at Example Eye Care",
+        "Bring glasses",
+    )
+    assert visit["provider"] == "Example Eye Care"
+    assert visit["status"] == "no_eob_yet"
+
+
 def test_files_that_are_not_documents_are_refused(client):
     c = conversation(client)
     response = client.post(

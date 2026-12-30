@@ -24,6 +24,8 @@ export function VisitSheet({
     note: visit.note,
     allClaimsIn: visit.allClaimsIn,
     noClaimExpected: visit.noClaimExpected,
+    providerId: visit.providerId,
+    category: visit.category,
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const save = useSubmit();

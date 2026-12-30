@@ -92,6 +92,12 @@ class ExtractedExpense(BaseModel):
     date: dt.date | None = None
     patient: str | None = Field(default=None, description="First name of the patient")
     provider: str | None = None
+    provider_npi: str | None = Field(
+        default=None, description="The provider's 10-digit NPI, only when printed"
+    )
+    provider_address: str | None = Field(
+        default=None, description="The provider's address, only when printed"
+    )
     type: str | None = Field(
         default=None,
         description=(
@@ -180,6 +186,29 @@ class ExtractedPlan(BaseModel):
     deadlines: list[ExtractedDeadline] = Field(default_factory=list)
 
 
+class ExtractedVisit(BaseModel):
+    """From an appointment confirmation or a visit summary: the care itself."""
+
+    date: dt.date | None = Field(default=None, description="Date of the visit")
+    patient: str | None = Field(default=None, description="First name of the patient")
+    provider: str | None = None
+    provider_npi: str | None = Field(
+        default=None, description="The provider's 10-digit NPI, only when printed"
+    )
+    provider_address: str | None = Field(
+        default=None, description="The provider's address, only when printed"
+    )
+    summary: str | None = Field(
+        default=None,
+        description="Short name of the care, such as 'Annual physical'",
+    )
+    category: Category | None = None
+    note: str | None = Field(
+        default=None, description="Time, location or preparation, when printed"
+    )
+    evidence: Evidenced = Field(default_factory=dict)
+
+
 class Extraction(BaseModel):
     document_type: DocumentType
     summary: str = Field(
@@ -190,6 +219,10 @@ class Extraction(BaseModel):
         description="One entry per claim (EOB) or visit (bill, receipt), in order",
     )
     plan: ExtractedPlan | None = None
+    visit: ExtractedVisit | None = Field(
+        default=None,
+        description="An appointment confirmation's or visit summary's visit",
+    )
 
     @model_validator(mode="before")
     @classmethod

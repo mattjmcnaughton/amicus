@@ -78,6 +78,8 @@ const visitInput = (v: Visit): VisitInput => ({
   note: v.note,
   allClaimsIn: v.allClaimsIn,
   noClaimExpected: v.noClaimExpected,
+  providerId: v.providerId,
+  category: v.category,
 });
 
 /**

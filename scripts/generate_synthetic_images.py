@@ -10,6 +10,10 @@ Every person, provider, insurer, amount and ID is invented. It writes:
 - portal-claims-list-example-mutual.png: an insurer member-portal list of four
   processed claims for the seeded household, three of them already in the
   seed's Log and one new;
+- appointment-willowbrook-dermatology.png: a provider portal's confirmation of
+  an upcoming appointment for Robin, printing the provider as its legal name
+  (", PC"), an NPI that starts with 0 (no real NPI does) and an Example
+  Parkway address;
 - receipt-photo-cedar-hollow-pharmacy.jpg: a phone photo of a pharmacy
   receipt, stored sideways with an EXIF orientation, a fake camera and a GPS
   position of 0, 0, like a real phone photo;
@@ -136,6 +140,29 @@ def claims_list_screenshot() -> None:
     )
 
 
+def appointment_screenshot() -> None:
+    c = Canvas((900, 470), "#f7f5f0")
+    d = c.draw
+    d.rectangle((0, 0, 900, 56), fill="#2f5d50")
+    c.text((24, 16), "Willowbrook Patient Portal", 22, fill="white", bold=True)
+    c.text((600, 20), "Appointments - Upcoming", 13, fill="#d8e8e2")
+    d.rectangle((24, 76, 876, 400), fill="white", outline="#d5dbe1")
+    c.text((44, 90), "Document type: Appointment confirmation", 13, fill="#52606d")
+    c.text((44, 120), "Your appointment is confirmed", 20, bold=True)
+    c.text((44, 160), "Patient: Robin Example")
+    c.text((44, 188), "Appointment date: 2027-01-12")
+    c.text((44, 216), "Time: 9:40 AM (arrive 15 minutes early)")
+    c.text((44, 244), "Visit type: Annual skin check")
+    c.text((44, 272), "Provider: WILLOWBROOK DERMATOLOGY, PC")
+    c.text((44, 300), "NPI: 0000000042")
+    c.text((44, 328), "Address: 48 Example Parkway, Springfield, ST 00000")
+    c.text((44, 362), "Bring your insurance card and a list of medicines.", 13)
+    c.text((24, 440), SAMPLE, 11, fill="#7b8794")
+    c.image.save(
+        OUT / "appointment-willowbrook-dermatology.png", format="PNG", exif=c.exif()
+    )
+
+
 def receipt_photo() -> None:
     c = Canvas((480, 720), "#8a8f96")
     c.draw.rectangle((60, 40, 420, 690), fill="#fbfaf6")
@@ -186,6 +213,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     eob_screenshot()
     claims_list_screenshot()
+    appointment_screenshot()
     receipt_photo()
 
 

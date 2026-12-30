@@ -78,7 +78,12 @@ covered care. The document may be a screenshot of an insurer's member portal or
 a phone photo; read it the same way. When an EOB or itemized bill lists
 services, add one entry per row to that claim's `service_lines`, in order, with
 its code (CPT, HCPCS or revenue code), description, date, units and that row's
-amounts; leave service lines empty when no rows are listed. In a plan's `accumulators`,
+amounts; leave service lines empty when no rows are listed. Copy the provider's
+NPI and address only when printed. An appointment confirmation or reminder is
+document type appointment, and an after-visit
+summary is visit_summary: put the visit in `visit` (date, patient, provider, a
+short summary of the care, its category, and the time or preparation in note),
+and add expenses only for charges it shows. In a plan's `accumulators`,
 `cost_shares` and `deadlines`, give each row one evidence entry, keyed "row",
 quoting that row once. Put the plan's claim
 number from an EOB in that entry's `claim.claim_number`. The summary explains in
@@ -341,6 +346,7 @@ def merge(readings: list[Extraction]) -> Extraction:
     expenses: list[ExtractedExpense] = []
     by_number: dict[str, int] = {}
     plan = None
+    visit = None
     for reading in readings:
         for found in reading.expenses:
             number = _claim_number(found)
@@ -353,11 +359,14 @@ def merge(readings: list[Extraction]) -> Extraction:
             expenses.append(found)
         if reading.plan is not None:
             plan = reading.plan if plan is None else _combine(plan, reading.plan)
+        if reading.visit is not None:
+            visit = reading.visit if visit is None else _combine(visit, reading.visit)
     return Extraction(
         document_type=main.document_type,
         summary=main.summary,
         expenses=expenses,
         plan=_join_plan(plan) if plan is not None else None,
+        visit=visit,
     )
 
 

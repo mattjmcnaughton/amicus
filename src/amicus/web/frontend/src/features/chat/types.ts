@@ -11,15 +11,24 @@ export interface Provenance {
 
 export interface Proposal {
   id: string;
-  kind: "expense_new" | "expense_update" | "plan";
+  kind: "expense_new" | "expense_update" | "plan" | "visit_new";
   status: "proposed" | "confirmed" | "discarded";
   expense_id: string | null;
   plan_id: string | null;
+  /** The visit a confirmed visit_new proposal made. */
+  visit_id?: string | null;
   document_id: string | null;
   payload: Record<string, unknown>;
   provenance: Record<string, Provenance>;
   /** An earlier import this may repeat: the card warns, and Confirm still works. */
   duplicate?: Duplicate | null;
+}
+
+/** Which of the Entity's providers the document's provider is; null for a new one. */
+export interface ProviderMatch {
+  provider_id: string;
+  name: string;
+  by: "npi" | "name";
 }
 
 export interface Duplicate {

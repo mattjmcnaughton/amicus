@@ -166,6 +166,10 @@ export interface Visit {
   allClaimsIn: boolean;
   /** Nothing will be billed to the plan, such as a self-pay visit. */
   noClaimExpected: boolean;
+  /** Who the care is with and what kind it is, when known. */
+  providerId?: string | null;
+  provider?: string | null;
+  category?: string | null;
   claimIds: string[];
   status: VisitStatus;
   nextStep: string;
@@ -176,7 +180,8 @@ export interface Visit {
 export type VisitInput = Pick<
   Visit,
   "date" | "patient" | "summary" | "note" | "allClaimsIn" | "noClaimExpected"
->;
+> &
+  Partial<Pick<Visit, "providerId" | "category">>;
 
 export type ProviderKind = "facility" | "professional" | "lab" | "pharmacy" | "other";
 
@@ -187,6 +192,8 @@ export interface Provider {
   kind: ProviderKind;
   /** National Provider Identifier: 10 digits, or empty. */
   npi: string;
+  /** As a bill or EOB prints it. */
+  address?: string;
   note: string;
   claimCount: number;
 }

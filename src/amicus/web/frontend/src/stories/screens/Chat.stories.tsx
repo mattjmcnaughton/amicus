@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { localChatActions } from "../../features/actions";
 import { Chat } from "../../features/chat/Chat";
-import type { Conversation } from "../../features/chat/types";
+import type { Conversation, Proposal } from "../../features/chat/types";
 import { Kit } from "../../kit";
 import {
   askAcrossExpensesConversation,
@@ -82,6 +82,56 @@ export const ImportedBefore: Story = {
             }
           : m,
       ),
+    })),
+  },
+};
+/** Each conversation's proposal replaced, to show other kinds of card. */
+const withProposal = (change: (p: Proposal) => Proposal) =>
+  conversations.map((c) => ({
+    ...c,
+    messages: c.messages.map((m) => (m.proposal ? { ...m, proposal: change(m.proposal) } : m)),
+  }));
+
+/** An appointment confirmation screenshot: a visit to add, with a provider already on file. */
+export const VisitFromAppointment: Story = {
+  args: {
+    conversations: withProposal((p) => ({
+      ...p,
+      kind: "visit_new",
+      expense_id: null,
+      payload: {
+        date: "2027-01-12",
+        patient: "Robin",
+        provider: "Willowbrook Dermatology",
+        provider_npi: "0000000042",
+        provider_address: "48 Example Parkway, Springfield, ST 00000",
+        summary: "Annual skin check",
+        category: "specialist",
+        note: "9:40 AM (arrive 15 minutes early)",
+        provider_match: {
+          provider_id: "prov-willowbrook",
+          name: "Willowbrook Dermatology",
+          by: "name",
+        },
+      },
+    })),
+  },
+};
+
+/** An EOB from a provider not on file yet: the card says it will be added. */
+export const NewProvider: Story = {
+  args: {
+    conversations: withProposal((p) => ({
+      ...p,
+      kind: "expense_new",
+      expense_id: null,
+      payload: {
+        ...p.payload,
+        provider: "Example Coast Oral Surgery",
+        provider_npi: "0000000077",
+        provider_address: "9 Example Parkway, Springfield, ST 00000",
+        provider_match: null,
+      },
     })),
   },
 };

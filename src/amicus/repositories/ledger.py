@@ -1,5 +1,6 @@
 """Data access, always scoped to an Entity the caller can reach."""
 
+import re
 import uuid
 from typing import Literal
 
@@ -65,20 +66,78 @@ async def expenses(
     return list(await session.scalars(query))
 
 
-async def provider_named(
-    session: AsyncSession, entity_id: uuid.UUID, name: str
-) -> Provider:
-    """The Entity's provider with this name, ignoring case, or a new one."""
+# Words a printed provider name adds that don't change who it is: legal forms,
+# degrees and "the" ("WILLOWBROOK DERMATOLOGY, PC" is Willowbrook Dermatology).
+_NAME_EXTRAS = {
+    "the", "llc", "pllc", "pc", "pa", "inc", "ltd", "md", "do", "dds", "associates"
+}  # fmt: skip
+_NPI = re.compile(r"^\d{10}$")
+
+
+def provider_key(name: str) -> str:
+    """A provider name with case, punctuation and those extra words removed."""
+    words = re.sub(r"[^a-z0-9]+", " ", name.casefold().replace(".", "")).split()
+    return " ".join(w for w in words if w not in _NAME_EXTRAS)
+
+
+async def matching_provider(
+    session: AsyncSession, entity_id: uuid.UUID, name: str, npi: str | None = None
+) -> tuple[Provider, Literal["npi", "name"]] | None:
+    """The Entity's provider a document's `name` and `npi` mean: the one with
+    that NPI, else the one with that name (ignoring case), else the only one
+    whose name is the same once case, punctuation and legal suffixes go."""
+    if npi and _NPI.match(npi):
+        found = await session.scalar(
+            select(Provider).where(Provider.entity_id == entity_id, Provider.npi == npi)
+        )
+        if found is not None:
+            return found, "npi"
     name = " ".join(name.split())
     found = await session.scalar(
         select(Provider).where(
             Provider.entity_id == entity_id, func.lower(Provider.name) == name.lower()
         )
     )
-    if found is None:
-        found = Provider(entity_id=entity_id, name=name, kind="professional")
+    if found is not None:
+        return found, "name"
+    key = provider_key(name)
+    same = [
+        p for p in await providers(session, entity_id) if provider_key(p.name) == key
+    ]
+    return (same[0], "name") if key and len(same) == 1 else None
+
+
+def add_details(provider: Provider, npi: str | None, address: str | None) -> None:
+    """Fills an NPI or address the provider lacks; never replaces one."""
+    if npi and _NPI.match(npi) and not provider.npi:
+        provider.npi = npi
+    if address and not provider.address:
+        provider.address = " ".join(address.split())[:300]
+
+
+async def provider_named(
+    session: AsyncSession,
+    entity_id: uuid.UUID,
+    name: str,
+    npi: str | None = None,
+    address: str | None = None,
+) -> Provider:
+    """The Entity's provider `name` and `npi` mean (matching_provider), with any
+    details it lacked filled in, or a new one."""
+    matched = await matching_provider(session, entity_id, name, npi)
+    if matched is not None:
+        found = matched[0]
+    else:
+        found = Provider(
+            entity_id=entity_id,
+            name=" ".join(name.split()),
+            kind="professional",
+            npi="",
+            address="",
+        )
         session.add(found)
-        await session.flush()
+    add_details(found, npi, address)
+    await session.flush()
     return found
 
 

@@ -246,6 +246,9 @@ interface ApiVisit {
   note: string;
   all_claims_in: boolean;
   no_claim_expected: boolean;
+  provider_id: string | null;
+  provider: string | null;
+  category: string | null;
   claim_ids: string[];
   status: Visit["status"];
   next_step: string;
@@ -260,6 +263,9 @@ const toVisit = (v: ApiVisit): Visit => ({
   note: v.note,
   allClaimsIn: v.all_claims_in,
   noClaimExpected: v.no_claim_expected,
+  providerId: v.provider_id,
+  provider: v.provider,
+  category: v.category,
   claimIds: v.claim_ids,
   status: v.status,
   nextStep: v.next_step,
@@ -274,6 +280,9 @@ const fromVisit = (v: VisitInput) =>
     note: v.note,
     all_claims_in: v.allClaimsIn,
     no_claim_expected: v.noClaimExpected,
+    // Left out when unknown here, so the server keeps what it has.
+    provider_id: v.providerId,
+    category: v.category,
   });
 
 type ApiProvider = Omit<Provider, "claimCount"> & { claim_count: number };
@@ -282,7 +291,7 @@ const toProvider = ({ claim_count, ...p }: ApiProvider): Provider => ({
   claimCount: claim_count,
 });
 const fromProvider = (p: ProviderInput) =>
-  JSON.stringify({ name: p.name, kind: p.kind, npi: p.npi, note: p.note });
+  JSON.stringify({ name: p.name, kind: p.kind, npi: p.npi, address: p.address, note: p.note });
 
 export const getMembers = async (entityId: string): Promise<Member[]> =>
   (
