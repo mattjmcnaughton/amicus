@@ -1,0 +1,10 @@
+{
+  "targets": {
+    "default": {
+      "on": "mattjmcnaughton/apps",
+      "name": "amicus",
+      "branch": "main",
+      "domain": "amicus.mattjmcnaughton.com"
+    }
+  }
+}

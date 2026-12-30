@@ -1,0 +1,24 @@
+# Amicus on the apps Box. The Box runs its own Python 3.12, so the build
+# installs dependencies for that interpreter into pydeps/ (no venv, whose paths
+# would point at the build machine) and builds the frontend into the package.
+# Amicus itself is installed only for its package metadata; src/ comes first on
+# PYTHONPATH so the copy with the built frontend is the one imported.
+# Secrets and settings come from the deployment's environment, never this file.
+build: >-
+  uv export --frozen --no-dev --no-emit-project --no-hashes --quiet -o requirements.txt &&
+  uv pip install --quiet --target pydeps --python 3.12
+  --python-platform x86_64-manylinux_2_28 --only-binary :all: --no-binary caio -r requirements.txt &&
+  uv pip install --quiet --target pydeps --python 3.12 --no-deps . &&
+  cd src/amicus/web/frontend && pnpm install --frozen-lockfile && pnpm build
+source: false
+artifacts: [pydeps, src, alembic, alembic.ini]
+services:
+  web:
+    env:
+      PYTHONPATH: src:pydeps
+      PYTHONDONTWRITEBYTECODE: "1"
+    # Migrations run before each start, as in the orb.
+    command: >-
+      sh -c 'export UPLOAD_DIR="$AMP_DEPLOYMENT_DATA_DIRECTORY/uploads" &&
+      python3 -m alembic upgrade head &&
+      exec python3 -m uvicorn amicus.app:app --host 0.0.0.0 --port "$PORT" --no-access-log'
