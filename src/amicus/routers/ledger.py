@@ -20,6 +20,7 @@ async def get_session_info(
 ) -> dtos.SessionOut:
     response.headers["Cache-Control"] = "no-store"
     out = await ledger.session_for(session, user)
+    out.admin = settings.is_admin(user.email)
     token = session_token(request)
     if token:
         out.csrf_token = auth.csrf_token(token, settings)

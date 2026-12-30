@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 PaymentMethod = Literal["card", "cash", "hsa", "fsa", "insurance"]
 NetworkStatus = Literal["in", "out"]
@@ -250,6 +250,8 @@ class SessionOut(BaseModel):
     # Writes from a signed-in browser send this as X-CSRF-Token. None for the
     # development identity, which has no session cookie.
     csrf_token: str | None = None
+    # True only for ADMIN_EMAILS; the browser then shows Report bug.
+    admin: bool = False
 
 
 class PersonIn(BaseModel):
@@ -314,3 +316,85 @@ class AccessRequestIn(BaseModel):
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     # Hidden from people; a bot that fills it in is answered but not stored.
     website: str = Field("", max_length=200)
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# Bug reports: admin-only notes about Amicus itself. The note is the only free
+# text. Every context field is a constant, a bounded number or a
+# pattern-checked token, so a stored context cannot carry amounts, names,
+# providers, document text or identifiers even if a client tried to send them.
+ReportKind = Literal["bug", "idea", "fix"]
+ReportStatus = Literal["open", "done", "wont_do"]
+# Screen in the frontend's Shell.tsx.
+ReportScreen = Literal["chat", "log", "settings"]
+# The fixed words of API routes, as in the frontend's bugReport/diagnostics.ts.
+# A collection's next segment is always a placeholder, so a person's name in
+# /people/{name} can never pass, even when it equals a route word.
+REPORT_COLLECTIONS = (
+    "agent-keys|bug-reports|conversations|documents|entities|expenses|members"
+    "|payments|people|plans|proposals|providers|reimbursements|requests|visits"
+)
+REPORT_WORDS = (
+    "access-requests|agent-settings|approve|auth|callback|checkin-schedule|claim"
+    "|confirm|coverage|deny|discard|file|login|logout|messages|model-key|oauth"
+    "|service-lines|session"
+)
+REPORT_PATH = (
+    rf"^/api(/({REPORT_WORDS})|/({REPORT_COLLECTIONS})/(:id|:value))*"
+    rf"(/({REPORT_COLLECTIONS}))?$"
+)
+_PathTemplate = Annotated[str, StringConstraints(pattern=REPORT_PATH, max_length=200)]
+_Pixels = Annotated[int, Field(strict=True, ge=0, le=20_000)]
+
+
+class ReportApiCall(_Strict):
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
+    path: _PathTemplate
+    # None when the request never reached the server.
+    status: Annotated[int, Field(strict=True, ge=100, le=599)] | None
+    ms: Annotated[int, Field(strict=True, ge=0, le=600_000)]
+
+
+class ReportClientError(_Strict):
+    # An exception's class name only: messages can quote what was rejected.
+    name: Annotated[str, StringConstraints(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,63}$")]
+
+
+class ReportViewport(_Strict):
+    width: _Pixels
+    height: _Pixels
+    pixel_ratio: float = Field(ge=0.25, le=8)
+
+
+class ReportContext(_Strict):
+    screen: ReportScreen
+    build: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$|^dev$")]
+    viewport: ReportViewport
+    # The browser's own product and platform string; no page content.
+    user_agent: str = Field(max_length=300)
+    api: list[ReportApiCall] = Field(max_length=20)
+    errors: list[ReportClientError] = Field(max_length=10)
+
+
+class ReportIn(_Strict):
+    kind: ReportKind = "bug"
+    note: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    context: ReportContext
+
+
+class ReportStatusIn(_Strict):
+    status: ReportStatus
+
+
+class ReportOut(BaseModel):
+    id: uuid.UUID
+    kind: ReportKind
+    note: str
+    # As stored when filed; read back as is so older reports stay readable.
+    context: dict
+    status: ReportStatus
+    created_at: datetime
+    resolved_at: datetime | None

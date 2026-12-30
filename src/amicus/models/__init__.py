@@ -748,3 +748,37 @@ class AccessRequest(Base):
         DateTime(timezone=True), server_default=func.now(), index=True
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+REPORT_KINDS = ("bug", "idea", "fix")
+REPORT_STATUSES = ("open", "done", "wont_do")
+
+
+class BugReport(Base):
+    """An admin's note about Amicus itself, kept only in Amicus.
+
+    Not health data and outside every Entity. The note is the only free text;
+    ``context`` holds only diagnostics the API checked against fixed patterns.
+    """
+
+    __tablename__ = "bug_reports"
+    __table_args__ = (
+        _one_of("kind", REPORT_KINDS),
+        _one_of("status", REPORT_STATUSES),
+        CheckConstraint(
+            "(status = 'open') = (resolved_at IS NULL)", name="bug_reports_resolved"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(4))
+    note: Mapped[str] = mapped_column(String(2000))
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(7), server_default="open")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

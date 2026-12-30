@@ -1,5 +1,6 @@
 // The Amicus API, mapped to the screens' types. Amounts stay integer cents.
 import type { Actions } from "./actions";
+import { type ReportContext, type ReportKind, recordCall } from "./bugReport/diagnostics";
 import type {
   ChatActions,
   Conversation,
@@ -34,6 +35,8 @@ export interface SessionInfo {
   entities: EntitySummary[];
   /** Sent as X-CSRF-Token on writes; null for the development identity. */
   csrf_token: string | null;
+  /** In ADMIN_EMAILS: sees Report bug. */
+  admin: boolean;
 }
 
 let csrfToken: string | null = null;
@@ -52,7 +55,16 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {};
   if (typeof init?.body === "string") headers["Content-Type"] = "application/json";
   if (init?.method && init.method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
-  const res = await fetch(path, { ...init, credentials: "same-origin", headers });
+  const method = init?.method ?? "GET";
+  const start = performance.now();
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, credentials: "same-origin", headers });
+  } catch (error) {
+    recordCall(method, path, null, performance.now() - start);
+    throw error;
+  }
+  recordCall(method, path, res.status, performance.now() - start);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new ApiError(res.status, body.message ?? "Something went wrong. Try again.");
@@ -336,4 +348,27 @@ export const answerOAuth = (id: string, answer: { name: string; entityId: string
   call<{ redirect_to: string }>(`/api/oauth/requests/${id}/${answer ? "approve" : "deny"}`, {
     method: "POST",
     body: answer ? JSON.stringify({ name: answer.name, entity_id: answer.entityId }) : undefined,
+  });
+
+export type ReportStatus = "open" | "done" | "wont_do";
+export interface BugReport {
+  id: string;
+  kind: ReportKind;
+  note: string;
+  context: ReportContext;
+  status: ReportStatus;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export const getReports = () => call<BugReport[]>("/api/bug-reports");
+export const fileReport = (kind: ReportKind, note: string, context: ReportContext) =>
+  call<BugReport>("/api/bug-reports", {
+    method: "POST",
+    body: JSON.stringify({ kind, note, context }),
+  });
+export const setReportStatus = (id: string, status: ReportStatus) =>
+  call<BugReport>(`/api/bug-reports/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
   });

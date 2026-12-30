@@ -19,7 +19,7 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | GET | `/healthz`, `/readyz` | Liveness; readiness checks the database |
 | GET | `/api/auth/login`, `/api/auth/callback` | Start sign-in, and the issuer's redirect back |
 | POST | `/api/auth/logout` | End the browser session |
-| GET | `/api/session` | The User's email, reachable Entities with role, people and `checkin_schedule`, and `csrf_token` |
+| GET | `/api/session` | The User's email, reachable Entities with role, people and `checkin_schedule`, `csrf_token`, and `admin` (in `ADMIN_EMAILS`) |
 | GET, POST | `/api/entities/{id}/expenses` | List (newest first) or create an expense |
 | PUT, DELETE | `/api/entities/{id}/expenses/{expense_id}` | Edit or delete; an edit may not drop `amount_paid` below what is reimbursed |
 | POST | `/api/entities/{id}/expenses/{expense_id}/reimbursements` | `{date, source: hsa\|fsa\|insurance, amount, pending}`; 422 `reimbursement_exceeds_paid` or `paid_from_account` |
@@ -52,6 +52,27 @@ Nothing changes in the Log or a plan, and an unconfirmed plan answers no
 questions, until a person confirms.
 
 An Entity or expense the User cannot reach answers 404.
+
+## Bug reports
+
+Admins (`ADMIN_EMAILS`, checked on every request) file notes about Amicus itself
+from any screen. Reports stay in Amicus: nothing goes to GitHub, a model or any
+other service, and logs never hold a note. Everyone else gets 404 on every route,
+even for a malformed body. Browser only: no agent tool reaches them.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/bug-reports` | The admin's own reports, newest first (at most 200) |
+| POST | `/api/bug-reports` | `{kind: bug\|idea\|fix, note, context}` |
+| PATCH | `/api/bug-reports/{id}` | `{status: open\|done\|wont_do}`; `resolved_at` is set unless open |
+
+The note (up to 2000 characters) is the only free text, and it can hold
+whatever the admin types, including health details. `context` takes only
+`screen` (chat, log or settings), `build`, `viewport`, `user_agent`, the last 20
+API calls as method, path template, status and `ms`, and the class names of the
+last 10 uncaught errors. A path template keeps only route words: each ID or other
+value, such as a name in `/people/{name}`, becomes `:id` or `:value`. Any other
+field or value is a 422 and nothing is kept.
 
 ## Outside agents
 

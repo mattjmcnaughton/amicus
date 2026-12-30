@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     oidc_client_id: str = ""
     oidc_client_secret: SecretStr = SecretStr("")
     oidc_allowed_emails: list[str] = []
+    # Admins (the owner) also see Report bug. Checked on every request, so
+    # removing an email takes effect at once; it never grants sign-in.
+    admin_emails: list[str] = []
     session_hours: int = 24 * 30
     # New emails the landing page's Request access form accepts per hour, across
     # everyone; past it the form answers 429.
@@ -74,7 +77,7 @@ class Settings(BaseSettings):
                 params.append(pair)
         return f"{scheme}{sep}{base}" + (f"?{'&'.join(params)}" if params else "")
 
-    @field_validator("oidc_allowed_emails")
+    @field_validator("oidc_allowed_emails", "admin_emails")
     @classmethod
     def _normalize_emails(cls, emails: list[str]) -> list[str]:
         return [email.strip().casefold() for email in emails if email.strip()]
@@ -89,6 +92,10 @@ class Settings(BaseSettings):
             isinstance(email, str)
             and email.strip().casefold() in self.oidc_allowed_emails
         )
+
+    def is_admin(self, email: object) -> bool:
+        """Whether `email` is an admin. Email case never matters."""
+        return isinstance(email, str) and email.strip().casefold() in self.admin_emails
 
 
 settings = Settings()
