@@ -485,6 +485,8 @@ def _plan_calls(question: str, people: list[str], today: str) -> list[tuple[str,
             ]
     if "why" in q and re.search(r"\bowe|\bpay", q):
         return [("find_claims", {**who, "owed": cents, "limit": 3})]
+    if re.search(r"confirm|waiting for me|proposal", q):
+        return [("list_proposals", {})]
     if "reimburse" in q:
         return [("find_claims", {**who, "reimbursement_status": "ready"})]
     term = TERM_QUESTION.search(question.strip())
@@ -515,6 +517,16 @@ def _compose(results: list[tuple[str, dict]]) -> str:
                 if term
                 else "Amicus's glossary doesn't define that term yet."
             )
+        elif name == "list_proposals":
+            rows = r["proposals"]
+            parts.append(
+                f"{r['matched']} waiting for you." if rows else "Nothing waits."
+            )
+            parts += [
+                f"- {(x['document'] or {}).get('label', 'A document')}: "
+                f"{x['proposal_kind']}{_cite(x['document'])}"
+                for x in rows[:5]
+            ]
         elif name in ("find_claims", "find_visits"):
             rows = r.get("claims") or r.get("visits") or []
             parts.append(f"{r['matched']} found." if rows else "Nothing matches.")

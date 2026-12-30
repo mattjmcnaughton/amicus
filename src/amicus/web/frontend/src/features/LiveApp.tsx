@@ -17,6 +17,7 @@ import {
   apiPlanActions,
   getAgentWrites,
   getConversation,
+  getChatSuggestions,
   getConversations,
   getCoverage,
   getMembers,
@@ -74,6 +75,12 @@ export function LiveApp() {
   const plans = useEntityQuery("plans", id, () => getPlans(id));
   const coverage = useEntityQuery("coverage", id, () => getCoverage(id));
   const conversations = useEntityQuery("conversations", id, () => getConversations(id));
+  // Beside the Log, chat suggests questions about what is on screen.
+  const suggestions = useQuery({
+    queryKey: ["chat-suggestions", id, screen],
+    queryFn: () => getChatSuggestions(id, screen),
+    enabled: !!id,
+  });
   const waiting = useEntityQuery("proposals", id, () => getWaitingProposals(id));
   const current = conversationId ?? conversations.data?.[0]?.id;
   const conversation = useQuery({
@@ -157,6 +164,7 @@ export function LiveApp() {
           actions={chatActions}
           modelLabel={modelKey.data?.provider ?? "your model"}
           onReviewPlan={() => setScreen("settings")}
+          suggestions={suggestions.data?.suggestions}
           onOpen={(target) => {
             if (target.kind === "claim") navigate({ search: { claim: target.id } });
             else if (target.kind === "visit") navigate({ search: { visit: target.id } });

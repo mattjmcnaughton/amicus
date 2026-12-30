@@ -52,11 +52,14 @@ interface Props {
   modelLabel: string;
   /** Opens a proposed plan's review screen. */
   onReviewPlan?: (planId: string) => void;
+  /** Questions for an empty conversation, from the household's records. */
+  suggestions?: string[];
   /** Opens a record an answer cites, or the setting a next step names. */
   onOpen?: (target: SourceTarget) => void;
   place?: ChatPlace;
 }
 
+// Shown until Amicus suggests questions from the household's own records.
 const HINTS = [
   "How close am I to my deductible?",
   "What will a specialist visit cost me?",
@@ -435,6 +438,7 @@ export function Chat({
   modelLabel,
   onReviewPlan,
   onOpen,
+  suggestions,
   place,
 }: Props) {
   const [draft, setDraft] = useState("");
@@ -579,7 +583,7 @@ export function Chat({
                       Attach a document
                     </Button>
                   </li>
-                  {HINTS.map((h) => (
+                  {(suggestions?.length ? suggestions : HINTS).map((h) => (
                     <li key={h}>
                       <button
                         type="button"

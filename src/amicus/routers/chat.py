@@ -1,7 +1,7 @@
 """Chat with documents, proposals, plans and the User's own model key."""
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, File, Form, Response, UploadFile
 from pydantic import BaseModel, Field
@@ -68,6 +68,18 @@ async def change_chat_settings(
     entity_id: uuid.UUID, body: dtos.ChatSettings, session: Session, user: CurrentUser
 ) -> dtos.ChatSettings:
     return await assistant.change_settings(session, user, entity_id, body)
+
+
+@router.get(ENTITY + "/chat-suggestions")
+async def chat_suggestions(
+    entity_id: uuid.UUID,
+    session: Session,
+    user: CurrentUser,
+    screen: Literal["log", "chat", "spending", "settings", "glossary"] = "chat",
+) -> dict:
+    return {
+        "suggestions": await assistant.suggestions(session, user, entity_id, screen)
+    }
 
 
 # --- Conversations ------------------------------------------------------------

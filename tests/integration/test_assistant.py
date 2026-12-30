@@ -257,3 +257,50 @@ def test_a_document_shows_what_was_read_from_it_and_its_file_on_request(client):
     file = asyncio.run(read(True))["document"]["file"]
     assert file["content_type"] == "application/pdf"
     assert base64.b64decode(file["base64"]) == pdf
+
+
+def test_a_document_just_uploaded_reaches_the_next_question(client, monkeypatch):
+    seen = []
+    real = llm.chat_turn
+
+    async def spy(key, messages, schemas, final=False):
+        seen.append(json.dumps(messages))
+        return await real(key, messages, schemas, final)
+
+    monkeypatch.setattr(llm, "chat_turn", spy)
+    conversation = client.post(f"{ENTITY}/conversations").json()["id"]
+    eob = (FIXTURES / "eob-harborline-counseling.pdf").read_bytes()
+    client.post(
+        f"{ENTITY}/conversations/{conversation}/messages",
+        data={"text": ""},
+        files={"file": ("eob.pdf", eob, "application/pdf")},
+    )
+    ask(client, "What does this EOB say?", conversation)
+    assert "[Attached eob" in seen[-1] and "expense_update, proposed" in seen[-1]
+    assert "proposed values" not in seen[-1]  # values need Full access
+
+    full_access(client)
+    ask(client, "What does this EOB say?", conversation)
+    assert '\\"patient_responsibility\\": 9000' in seen[-1]
+    reply = ask(client, "What's waiting for me to confirm?")
+    assert "1 waiting for you." in reply["text"]
+    assert reply["citations"][0]["kind"] == "document"
+    assert reply["citations"][0]["label"].startswith("EOB eob-")
+
+
+def test_suggested_questions_come_from_the_records_and_fit_the_access(client):
+    def suggested(screen="chat"):
+        url = f"{ENTITY}/chat-suggestions?screen={screen}"
+        return client.get(url).json()["suggestions"]
+
+    summaries = suggested()
+    assert "What did we spend on care in 2026?" in summaries
+    assert not any("owe" in s for s in summaries)  # no record-level questions
+    assert suggested("settings")[0] == "What can you answer with Summaries access?"
+
+    full_access(client)
+    full = suggested("log")
+    # The largest balance due in the seed: Casey's anesthesia claim.
+    assert full[0] == "Why do I owe $44.00 to Example Regional Anesthesia Group?"
+    assert "Which claims do I still need to send to the plan?" in full
+    assert len(full) == 4

@@ -33,7 +33,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus.config import settings
-from amicus.models import Document, Entity, Expense, Plan, Proposal, User, Visit
+from amicus.models import (
+    Conversation,
+    Document,
+    Entity,
+    Expense,
+    Message,
+    Plan,
+    Proposal,
+    User,
+    Visit,
+)
 from amicus.repositories import ledger as repo
 from amicus.services import ledger, lifecycle, plan_math, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
@@ -817,6 +827,59 @@ async def read_document(ctx: ReadContext, args: DocumentArgs) -> dict[str, Any]:
     return {"document": out}
 
 
+class ProposalsArgs(Args):
+    status: Literal["proposed", "confirmed", "discarded"] = Field(
+        default="proposed", description="proposed means waiting for the person."
+    )
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+async def list_proposals(ctx: ReadContext, args: ProposalsArgs) -> dict[str, Any]:
+    """What Amicus read from uploaded documents, in the User's own conversations:
+    by default the proposals still waiting for them to confirm, newest first."""
+    rows = list(
+        await ctx.session.execute(
+            select(Proposal, Document)
+            .join(Message, Message.id == Proposal.message_id)
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .outerjoin(Document, Document.id == Proposal.document_id)
+            .where(
+                Proposal.entity_id == ctx.entity.id,
+                Proposal.status == args.status,
+                Conversation.user_id == ctx.user.id,
+            )
+            .order_by(Message.created_at.desc())
+        )
+    )
+    all_plans = await plans.plans_of(ctx.session, ctx.entity.id)
+    out = []
+    for proposal, document in rows[: args.limit]:
+        claim = (
+            await repo.expense(ctx.session, ctx.entity.id, proposal.expense_id)
+            if proposal.expense_id
+            else None
+        )
+        out.append(
+            {
+                "proposal_id": str(proposal.id),
+                "proposal_kind": proposal.kind,
+                "status": proposal.status,
+                "values": proposal.payload,
+                "document": {
+                    "kind": "document",
+                    "id": str(document.id),
+                    "label": document.label,
+                    "type": document.type,
+                }
+                if document
+                else None,
+                # For an update: the logged claim as it stands before confirming.
+                "claim": claim_record(claim, all_plans) if claim else None,
+            }
+        )
+    return {"matched": len(rows), "proposals": out}
+
+
 async def list_providers(ctx: ReadContext, _: Args) -> dict[str, Any]:
     counts = await repo.claim_counts(ctx.session, ctx.entity.id)
     return {
@@ -913,6 +976,15 @@ READ_TOOLS = [
         DocumentArgs,
         False,
         read_document,
+    ),
+    ReadTool(
+        "list_proposals",
+        "What Amicus read from documents uploaded in chat (bills, receipts, EOBs, "
+        "screenshots), by default those still waiting for the person to confirm, "
+        "with the logged claim an update would change.",
+        ProposalsArgs,
+        False,
+        list_proposals,
     ),
     ReadTool(
         "list_providers",

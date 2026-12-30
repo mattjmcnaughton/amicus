@@ -464,6 +464,11 @@ export const saveChatSettings = (entityId: string, chat_access: ChatAccess) =>
     body: JSON.stringify({ chat_access }),
   });
 
+export const getChatSuggestions = (entityId: string, screen: string) =>
+  call<{ suggestions: string[] }>(
+    `/api/entities/${entityId}/chat-suggestions?screen=${encodeURIComponent(screen)}`,
+  );
+
 export const getAgentSettings = (entityId: string) =>
   call<AgentSettings>(`/api/entities/${entityId}/agent-settings`);
 

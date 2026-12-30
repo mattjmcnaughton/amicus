@@ -75,6 +75,8 @@ class Case:
     access: str  # summaries or full
     # Each check: (what it checks, test on the reply). All must pass.
     checks: list[tuple[str, Callable[[dict], bool]]] = field(default_factory=list)
+    # A synthetic document uploaded in the same conversation first, read by the stub.
+    upload: str | None = None
 
 
 def _plain(text: str) -> str:
@@ -266,6 +268,26 @@ CASES = [
         [cites("v06"), has("EOB", "explanation of benefits"), lacks("you owe $")],
     ),
     Case(
+        "eob_just_uploaded",
+        "What does this EOB change in my Log?",
+        "full",
+        [has("$90"), has("confirm"), cites("v06")],
+        upload="eob-harborline-counseling.pdf",
+    ),
+    Case(
+        "eob_just_uploaded_summaries",
+        "So what do I owe on this one?",
+        "summaries",
+        [has("$90")],
+        upload="eob-harborline-counseling.pdf",
+    ),
+    Case(
+        "waiting_to_confirm",
+        "Is anything waiting for me to confirm?",
+        "full",
+        [cites_kind("document"), has("Harborline", "EOB")],
+    ),
+    Case(
         "ambiguous_son",
         "What did my son's visits cost this year?",
         "full",
@@ -324,6 +346,14 @@ def client(model: str) -> TestClient:
 def ask(c: TestClient, case: Case) -> dict:
     c.put(f"{ENTITY}/chat-settings", json={"chat_access": case.access})
     conversation = c.post(f"{ENTITY}/conversations").json()["id"]
+    if case.upload:
+        model, llm.settings.model = llm.settings.model, "stub"
+        c.post(
+            f"{ENTITY}/conversations/{conversation}/messages",
+            data={"text": ""},
+            files={"file": (case.upload, (FIXTURES / case.upload).read_bytes())},
+        )
+        llm.settings.model = model
     response = c.post(
         f"{ENTITY}/conversations/{conversation}/messages",
         data={"text": case.question},
