@@ -21,3 +21,11 @@ services:
     command: >-
       sh -c 'python3 -m alembic upgrade head &&
       exec python3 -m uvicorn amicus.app:app --host 0.0.0.0 --port "$PORT" --no-access-log'
+  # The tick (python -m amicus.jobs.tick) pushes the weekly check-in
+  # notifications: one run a minute after start, then an hour's sleep.
+  # It needs the web service's DATABASE_URL, VAPID_PRIVATE_KEY and BROWSER_ORIGIN.
+  jobs:
+    env:
+      PYTHONPATH: src:pydeps
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c 'sleep 60; python3 -m amicus.jobs.tick; exec sleep 3600'

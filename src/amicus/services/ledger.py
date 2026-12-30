@@ -8,11 +8,12 @@ import datetime as dt
 import uuid
 from typing import Literal, cast
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus import dtos
 from amicus.models import (
+    CheckinAnswer,
     Claim,
     Entity,
     EntityMember,
@@ -427,7 +428,7 @@ async def rename_person(
     if new != old:
         _person_taken(entity, new)
     entity.people = [new if p == old else p for p in entity.people]
-    for model in (Expense, Visit):
+    for model in (Expense, Visit, CheckinAnswer):
         await session.execute(
             update(model)
             .where(model.entity_id == entity.id, model.patient == old)
@@ -464,6 +465,11 @@ async def remove_person(
             409,
         )
     entity.people = [p for p in entity.people if p != name]
+    await session.execute(
+        delete(CheckinAnswer).where(
+            CheckinAnswer.entity_id == entity.id, CheckinAnswer.patient == name
+        )
+    )
     await session.commit()
     return entity.people
 

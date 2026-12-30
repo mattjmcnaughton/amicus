@@ -58,6 +58,13 @@ class Settings(BaseSettings):
 
     max_upload_bytes: int = 10 * 1024 * 1024
 
+    # Web Push: the VAPID private key from `just vapid-keys`. Without it the
+    # notifications config route answers 404 and nothing is sent.
+    vapid_private_key: SecretStr = SecretStr("")
+    # Local tests only: append payloads to this file instead of sending them.
+    # Refused unless BROWSER_ORIGIN is a loopback origin.
+    push_record_file: str = ""
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
     @field_validator("database_url")

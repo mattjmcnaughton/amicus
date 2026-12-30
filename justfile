@@ -115,6 +115,10 @@ dev:
 privacy:
     python3 scripts/privacy_scan.py
 
+# Print a new VAPID key pair for Web Push (set VAPID_PRIVATE_KEY as a secret)
+vapid-keys:
+    @uv run python -c "from amicus.services.push import new_private_key as k, public_key_of as p; key = k(); print('VAPID_PRIVATE_KEY=' + key); print('public key: ' + p(key))"
+
 # Start Storybook on synthetic fixtures (no backend needed)
 storybook-fe:
     cd {{fe_dir}} && pnpm run storybook

@@ -29,6 +29,8 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | POST | `/api/entities/{id}/people` | `{name}`: add a patient (409 `person_exists`, case-insensitive) |
 | PUT, DELETE | `/api/entities/{id}/people/{name}` | Rename everywhere (expenses and plan coverage), or remove a patient no expense or plan names (409 `person_in_use`) |
 | PUT | `/api/entities/{id}/checkin-schedule` | `{weekday: 0–6 (Monday 0), hour: 0–23, time_zone}` (IANA name): when the weekly check-in is due. Default Saturday 9:00 `America/New_York`; only the owner may PUT (403); 422 `invalid_time_zone` |
+| GET | `/api/entities/{id}/checkin` | The current weekly check-in and the seven before it: `checkin_on`, the week of dates of service it covers, `state` (`upcoming`, `due`, `overdue`, `missed`, `done`) and each person's `status` (`not_answered`, `no_visits`, `visits_recorded`, from visits dated in the week) |
+| PUT, DELETE | `/api/entities/{id}/checkin/{date}/people/{name}` | Answer "No visits" for a person, or clear it. Only check-ins that have started (422 `not_scheduled`); 404 for a name not on the Entity. Record a visit with `POST /visits` instead |
 | GET, POST | `/api/entities/{id}/members` | List; the owner adds a member by email (403 for members) |
 | DELETE | `/api/entities/{id}/members/{user_id}` | The owner removes a member, or a member leaves |
 | GET, PUT, DELETE | `/api/model-key` | The User's own OpenRouter key: PUT `{key}` checks it with OpenRouter and stores it encrypted; responses carry only its last four characters (`hint`) |
@@ -50,6 +52,11 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | GET | `/api/entities/{id}/agent-writes` | Changes outside agents asked for that wait for a person (Ask first), oldest first |
 | POST | `/api/entities/{id}/agent-writes/{write_id}/apply` | Runs the change as the person who applies it. The rules' refusal (such as 422 `reimbursement_exceeds_paid`) leaves it open; 409 `already_decided` once answered |
 | POST | `/api/entities/{id}/agent-writes/{write_id}/decline` | Saves nothing |
+| GET | `/api/notifications/config` | `{public_key}`: the VAPID key a browser subscribes with; 404 `push_not_configured` without `VAPID_PRIVATE_KEY` |
+| GET, PUT | `/api/notifications/preferences` | `{checkin_due, checkin_reminder, deadlines}`, each on until turned off; for every Entity the User reaches |
+| POST | `/api/notifications/devices` | The browser's `PushSubscription.toJSON()` (`{endpoint, keys: {p256dh, auth}}`); returns `{id}`. Upserts on the endpoint; 422 `push_endpoint_not_allowed` or `push_keys_invalid` |
+| DELETE | `/api/notifications/devices/{device_id}` | Remove one of the User's Devices (404 for anyone else's) |
+| POST | `/api/notifications/devices/{device_id}/test` | Send "Notifications are on for this device." to it: `{outcome: delivered\|gone\|error\|disabled}` |
 
 The model proposes; a person confirms. Every proposed value carries provenance:
 `{document_id, page, quote, confidence, status: proposed|confirmed|edited}`.
@@ -81,6 +88,38 @@ Amicus replaces each path with the template of the route it matched, such as
 no route matches; a screen it doesn't know is stored as `other`. A stored report
 holds no IDs, names or amounts outside the note, and a new route or screen needs
 no change here.
+
+## Notifications
+
+Web Push to the web app (installed on the iPhone Home Screen, or any browser),
+ported from Accanto: an RFC 8291 `aes128gcm` and RFC 8292 VAPID sender that posts
+only to Apple, Google, Mozilla and Microsoft push services, with no redirects or
+retries. A Device is a browser's push subscription, registered by its signed-in
+User; agent keys reach only `/mcp`, so they cannot register or test one. The
+endpoint is a capability: never logged, returned or put in an error. A Device the
+push service reports gone (404 or 410) is removed.
+
+`python -m amicus.jobs.tick` (the Box's `jobs` service) sends, for each User with
+a Device and each Entity they own or are a member of, at or after the Entity's
+check-in hour in its time zone:
+
+- `checkin_due` on the check-in day while anyone has not answered: "Weekly
+  check-in: did anyone have an appointment or visit this week?"
+  It adds the week's counts from `services/nudges.py`, such as "2 claims have
+  waited over 30 days for insurance." and "1 bill is ready to pay."
+- `checkin_reminder` two days later if anyone still has not: "Weekly check-in:
+  N people still need an answer."
+- `deadlines` on the day a claim filing or appeal deadline is 30, 14 or 3 days
+  away, or a confirmed plan's FSA run-out date is 60, 30 or 7 days away: "1
+  appeal deadline is within 14 days." It opens the Log.
+
+Each kind goes at most once per User, Entity and local date: the send is claimed
+in `notification_sends` before delivery. Lock screens are public, so the text is
+counts only, never a name, provider, amount, date or anything typed. A link opens
+`/?checkin=1` (with `&e={entity_id}` for a User with several Entities); the test
+opens `/?tab=settings`. `just vapid-keys` prints a key pair; without
+`VAPID_PRIVATE_KEY` nothing is sent. `PUSH_RECORD_FILE` (loopback
+`BROWSER_ORIGIN` only) writes payloads to a file instead, for local tests.
 
 ## Outside agents
 

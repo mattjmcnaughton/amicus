@@ -19,8 +19,10 @@ from amicus.routers import (
     auth,
     bug_reports,
     chat,
+    checkin,
     health,
     ledger,
+    notifications,
     oauth,
     visits,
 )
@@ -95,6 +97,8 @@ def create_app() -> FastAPI:
     app.include_router(access_requests.router)
     app.include_router(ledger.router)
     app.include_router(visits.router)
+    app.include_router(checkin.router)
+    app.include_router(notifications.router)
     app.include_router(chat.router)
     app.include_router(agents.router)
     app.include_router(bug_reports.router)

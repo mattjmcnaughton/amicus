@@ -3,7 +3,7 @@
 Pure rules with an explicit `now` or `today`, independent of HTTP and storage.
 Each Entity chooses a weekday and hour in its time zone (default Saturday at
 9:00). A check-in on day D covers the seven days ending on D. It is upcoming
-before D, due on D, overdue until the next check-in, then missed; a missed
+before D, due on D, overdue until the next check-in's hour, then missed; a missed
 check-in can still be answered late. Done is stored, never derived here.
 """
 
@@ -70,13 +70,13 @@ def week_covered(checkin_on: dt.date) -> tuple[dt.date, dt.date]:
     return checkin_on - dt.timedelta(days=6), checkin_on
 
 
-def state(checkin_on: dt.date, today: dt.date, done: bool) -> State:
+def state(checkin_on: dt.date, current: dt.date, today: dt.date, done: bool) -> State:
+    """`current` is current_checkin(): a check-in is missed only once the next
+    one has started at its hour, not at midnight."""
     if done:
         return "done"
-    if today < checkin_on:
+    if checkin_on > current:
         return "upcoming"
-    if today == checkin_on:
-        return "due"
-    if today < checkin_on + dt.timedelta(days=7):
-        return "overdue"
-    return "missed"
+    if checkin_on < current:
+        return "missed"
+    return "due" if today == checkin_on else "overdue"

@@ -55,21 +55,26 @@ def test_week_covers_seven_days_ending_on_the_checkin():
     assert week_covered(SAT) == (dt.date(2026, 12, 27), SAT)
 
 
+NEXT = dt.date(2027, 1, 9)
+
+
 @pytest.mark.parametrize(
-    ("today", "expected"),
+    ("current", "today", "expected"),
     [
-        (dt.date(2027, 1, 1), "upcoming"),
-        (SAT, "due"),
-        (dt.date(2027, 1, 8), "overdue"),
-        (dt.date(2027, 1, 9), "missed"),
+        (dt.date(2026, 12, 26), dt.date(2027, 1, 1), "upcoming"),
+        (SAT, SAT, "due"),
+        (SAT, dt.date(2027, 1, 8), "overdue"),
+        # Next Saturday before 9:00 the next check-in hasn't started yet.
+        (SAT, NEXT, "overdue"),
+        (NEXT, NEXT, "missed"),
     ],
 )
-def test_state_moves_from_due_to_missed_at_the_next_checkin(today, expected):
-    assert state(SAT, today, done=False) == expected
+def test_state_is_missed_once_the_next_checkin_starts(current, today, expected):
+    assert state(SAT, current, today, done=False) == expected
 
 
 def test_a_missed_checkin_answered_late_is_done():
-    assert state(SAT, dt.date(2027, 2, 1), done=True) == "done"
+    assert state(SAT, dt.date(2027, 1, 30), dt.date(2027, 2, 1), done=True) == "done"
 
 
 @pytest.mark.parametrize(

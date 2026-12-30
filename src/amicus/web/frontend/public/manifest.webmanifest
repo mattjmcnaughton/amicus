@@ -1,0 +1,9 @@
+{
+  "id": "/",
+  "name": "Amicus",
+  "short_name": "Amicus",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

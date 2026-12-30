@@ -236,6 +236,28 @@ class CheckinScheduleIn(BaseModel):
     time_zone: str = Field(min_length=1, max_length=64)
 
 
+class CheckinPersonOut(BaseModel):
+    name: str
+    # A visit dated in the week answers for the person; else "No visits" or nothing.
+    status: Literal["not_answered", "no_visits", "visits_recorded"]
+    visit_ids: list[uuid.UUID]
+
+
+class CheckinWeekOut(BaseModel):
+    checkin_on: date
+    # The dates of service the check-in asks about, inclusive.
+    week_start: date
+    week_end: date
+    state: Literal["upcoming", "due", "overdue", "missed", "done"]
+    people: list[CheckinPersonOut]
+
+
+class CheckinOut(BaseModel):
+    current: CheckinWeekOut
+    # The seven check-ins before it, newest first.
+    earlier: list[CheckinWeekOut]
+
+
 class EntityOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -457,3 +479,43 @@ class SpendingOut(BaseModel):
     source: str
     source_url: str
     source_year: int
+
+
+class PushConfigOut(BaseModel):
+    """The VAPID public key a browser subscribes with."""
+
+    public_key: str
+
+
+class NotificationPreferences(BaseModel):
+    """What to push to the User's Devices, for every Entity they reach. Both are
+    sent at each Entity's check-in hour, in its time zone."""
+
+    checkin_due: bool
+    checkin_reminder: bool
+    # Claim filing and appeal deadlines 30, 14 and 3 days ahead; FSA 60, 30, 7.
+    deadlines: bool
+
+
+class SubscriptionKeys(BaseModel):
+    p256dh: str = Field(min_length=1, max_length=120)
+    auth: str = Field(min_length=1, max_length=60)
+
+
+class DeviceIn(BaseModel):
+    """The browser's PushSubscription.toJSON(); expirationTime is ignored."""
+
+    endpoint: str = Field(min_length=1, max_length=2000)
+    keys: SubscriptionKeys
+
+
+class DeviceOut(BaseModel):
+    id: uuid.UUID
+
+
+# Delivered means the push service accepted it, not that the phone showed it.
+PushOutcome = Literal["delivered", "gone", "error", "disabled"]
+
+
+class PushTestOut(BaseModel):
+    outcome: PushOutcome

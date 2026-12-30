@@ -376,6 +376,28 @@ class Visit(Base):
     )
 
 
+class CheckinAnswer(Base):
+    """One person's "No visits" answer to a weekly check-in.
+
+    A visit dated in the check-in's week also answers it, so only the answer
+    that leaves no record is stored.
+    """
+
+    __tablename__ = "checkin_answers"
+
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    checkin_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    patient: Mapped[str] = mapped_column(String(100), primary_key=True)
+    answered_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    answered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Expense(Base):
     """One medical expense (IRS term), including self-paid ones.
 
@@ -824,6 +846,74 @@ class PlanDeadline(Base):
     window_days: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(Text, default="")
     provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
+
+
+PUSH_OUTCOMES = ("pending", "delivered", "gone", "error", "disabled")
+
+
+class PushDevice(Base):
+    """A browser's Web Push subscription, registered by a signed-in User.
+
+    The endpoint and keys are a capability to push to that browser: never
+    logged or returned. A Device belongs to whoever registered it last.
+    """
+
+    __tablename__ = "push_devices"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    endpoint: Mapped[str] = mapped_column(String(2000), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(120))
+    auth: Mapped[str] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class NotificationPreference(Base):
+    """What a User wants pushed, for every Entity they reach. A missing row reads
+    as everything on. The hour is each Entity's check-in hour."""
+
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    checkin_due: Mapped[bool] = mapped_column(default=True, server_default="true")
+    checkin_reminder: Mapped[bool] = mapped_column(default=True, server_default="true")
+    deadlines: Mapped[bool] = mapped_column(default=True, server_default="true")
+
+
+class NotificationSend(Base):
+    """One kind sent to one User about one Entity on one local date.
+
+    Inserted before delivery, so a retried, overlapping or crashed tick never
+    sends a kind twice that day; a crash after the claim loses that notice
+    instead. `kind` is not constrained, so new kinds need no migration.
+    """
+
+    __tablename__ = "notification_sends"
+    __table_args__ = (_one_of("outcome", PUSH_OUTCOMES),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(30), primary_key=True)
+    local_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    outcome: Mapped[str] = mapped_column(
+        String(10), default="pending", server_default="pending"
+    )
 
 
 ACCESS_REQUEST_STATUSES = ("pending", "approved", "declined")
