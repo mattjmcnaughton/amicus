@@ -114,6 +114,23 @@ just dev                             # API on :8000, Vite proxies /api to it
 To act as another seeded User, change `DEV_USER_EMAIL` (`casey@example.test` is a
 member of Example Household; `lee@example.test` is not) and restart the API.
 
+### Trying /mcp with a real agent
+
+Create a key in Settings › Outside agents (pick Claude Code or Amp), then check
+that the client connects and lists the tools. Use a throwaway settings file so
+your own agent config is untouched:
+
+```sh
+claude mcp add --transport http amicus http://localhost:8000/mcp --header "Authorization: Bearer amk_…"
+claude mcp list                      # amicus: … ✔ Connected
+echo '{"amp.mcpServers":{"amicus":{"url":"http://localhost:8000/mcp","headers":{"Authorization":"Bearer amk_…"}}}}' > /tmp/amp-amicus.json
+amp --settings-file /tmp/amp-amicus.json mcp doctor amicus   # connected (N tools: …)
+```
+
+OAuth (the Claude app's path) needs the client's metadata document at a public
+HTTPS address, so try it on a deployment. Locally, `tests/integration/test_oauth.py`
+covers the flow.
+
 ### Model, keys and uploads
 
 `MODEL=stub` (the default) is a deterministic model that reads only the generated

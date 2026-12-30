@@ -143,10 +143,10 @@ the saved record only with Full access.
 The read tools are the same catalog Amicus's chat uses (`services/tools`). With
 Summaries only `plan_progress`, `estimate_cost`, `spending_totals` and
 `explain_term` run; `find_claims`, `read_claim`, `find_visits`, `read_visit`,
-`read_plans`, `list_providers` and `read_document` need Full access and are
-otherwise refused with `summaries_only`. `read_document` with `include_file`
-returns the file as its own content block, an image or a PDF resource
-(`amicus://documents/{id}`), and leaves it out of the structured result.
+`read_plans`, `list_providers`, `list_proposals` and `read_document` need Full
+access and are otherwise refused with `summaries_only`. `read_document` with
+`include_file` returns the file as its own content block, an image or a PDF
+resource (`amicus://documents/{id}`), and leaves it out of the structured result.
 
 An agent key works only for its User and Entity, and only while the User's email
 is on the sign-in allowlist and the User can still reach the Entity. Only the
