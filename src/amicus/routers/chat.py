@@ -7,11 +7,12 @@ from fastapi import APIRouter, File, Form, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from amicus import dtos
 from amicus.auth import CurrentUser, Session
 from amicus.config import settings
 from amicus.models import Document
 from amicus.repositories import ledger as repo
-from amicus.services import chat, keys, plans, storage
+from amicus.services import assistant, chat, keys, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
 from amicus.services.ledger import entity_for
 
@@ -50,6 +51,23 @@ async def put_key(body: KeyIn, session: Session, user: CurrentUser) -> dict:
 @router.delete("/model-key")
 async def delete_key(session: Session, user: CurrentUser) -> dict:
     return await keys.remove(session, user)
+
+
+# --- Chat access -------------------------------------------------------------
+
+
+@router.get(ENTITY + "/chat-settings")
+async def read_chat_settings(
+    entity_id: uuid.UUID, session: Session, user: CurrentUser
+) -> dtos.ChatSettings:
+    return await assistant.read_settings(session, user, entity_id)
+
+
+@router.put(ENTITY + "/chat-settings")
+async def change_chat_settings(
+    entity_id: uuid.UUID, body: dtos.ChatSettings, session: Session, user: CurrentUser
+) -> dtos.ChatSettings:
+    return await assistant.change_settings(session, user, entity_id, body)
 
 
 # --- Conversations ------------------------------------------------------------

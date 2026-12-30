@@ -2,12 +2,11 @@
 
 The model proposes; a person confirms. A document becomes an expense proposal (new
 or an update to a logged expense) or a plan proposal, and nothing changes in the
-Log or the plan until the person confirms. Questions about cost are answered
-from figures the app computes (plan_math); the model only phrases them.
+Log or the plan until the person confirms. Questions go to the assistant, which
+reads the Entity through the shared read tools under its chat access.
 """
 
 import datetime as dt
-import re
 import time
 import uuid
 from typing import Any
@@ -30,7 +29,7 @@ from amicus.models import (
     User,
 )
 from amicus.repositories import ledger as repo
-from amicus.services import keys, ledger, llm, plan_math, plans, storage
+from amicus.services import assistant, keys, ledger, llm, plans, storage
 from amicus.services.errors import NotFoundError, RejectionError
 from amicus.services.extraction_schema import ExtractedExpense
 from amicus.services.rules import check_reimbursement, check_visit_amounts
@@ -55,47 +54,6 @@ EXPENSE_FIELDS = (
     "billed_amount", "allowed_amount", "plan_paid", "deductible_applied",
     "patient_responsibility", "amount_paid", "payment_method",
 )  # fmt: skip
-CATEGORY_WORDS = (
-    (r"specialist|dermatolog|cardiolog|allerg", "specialist"),
-    (r"primary care|family doctor|\bpcp\b|sick visit", "primary_care"),
-    (r"preventive|annual physical|check-?up|screening", "preventive"),
-    (r"therap|counsel|psychiatr|mental", "mental_health_outpatient"),
-    (r"urgent care", "urgent_care"),
-    (r"emergency|\ber\b", "emergency_room"),
-    (r"\bmri\b|\bct\b|\bpet\b|imaging", "imaging"),
-    (r"x-?ray|blood work|\blab", "diagnostic_test"),
-    (r"surgery", "outpatient_surgery"),
-    (r"generic", "rx_generic"),
-    (r"brand", "rx_preferred_brand"),
-    (r"ambulance", "ambulance"),
-    (r"hospital", "hospital_stay"),
-)
-CATEGORY_LABELS = {
-    "primary_care": "primary care visit",
-    "specialist": "specialist visit",
-    "preventive": "preventive visit",
-    "mental_health_outpatient": "outpatient mental health visit",
-    "urgent_care": "urgent care visit",
-    "emergency_room": "emergency room visit",
-    "imaging": "imaging scan",
-    "diagnostic_test": "diagnostic test",
-    "outpatient_surgery": "outpatient surgery",
-    "rx_generic": "generic prescription",
-    "rx_preferred_brand": "preferred brand prescription",
-    "ambulance": "ambulance ride",
-    "hospital_stay": "hospital stay",
-}
-
-
-def today() -> dt.date:
-    """Today's date; tests replace it to ask about a fixed plan year."""
-    return dt.date.today()
-
-
-def money(cents: int | None) -> str:
-    return "unknown" if cents is None else f"${cents / 100:,.2f}"
-
-
 # --- Conversations ----------------------------------------------------------
 
 
@@ -192,11 +150,13 @@ async def conversation_out(
             )
         )
     }
+    extras = await assistant.annotate(session, entity, conversation.messages)
     return {
         "id": str(conversation.id),
         "title": conversation.title,
         "messages": [
             {
+                **extras[m.id],
                 "id": str(m.id),
                 "role": m.role,
                 "text": m.text,
@@ -271,9 +231,21 @@ async def post(
                 session, entity, document, upload, key, reply
             )
         else:
-            reply.text = await llm.answer(
-                key, text, await _facts(session, entity, text)
+            answered = await assistant.answer(
+                session,
+                entity,
+                user,
+                [
+                    m
+                    for m in conversation.messages
+                    if m.id not in (question.id, reply.id)
+                ],
+                text,
+                key,
             )
+            reply.text = answered.text
+            reply.citations = answered.citations
+            reply.access_needed = answered.access_needed
     except RejectionError as error:
         outcome = error.code
         reply.text = error.message
@@ -480,137 +452,3 @@ async def discard(
             await session.delete(plan)
     await session.commit()
     return proposal_out(proposal)
-
-
-# --- Questions ----------------------------------------------------------------
-
-
-def _category(question: str) -> str | None:
-    lowered = question.lower()
-    for pattern, category in CATEGORY_WORDS:
-        if re.search(pattern, lowered):
-            return category
-    return None
-
-
-async def _facts(session: AsyncSession, entity: Entity, question: str) -> str:
-    """The figures a reply may use, computed here so the model never does math."""
-    lowered = question.lower()
-    people = [
-        p for p in entity.people if re.search(rf"\b{re.escape(p.lower())}\b", lowered)
-    ]
-    on = today()
-    all_plans = await plans.plans_of(session, entity.id)
-    expenses = await repo.expenses(session, entity.id)
-    targets = people or list(entity.people)
-    lines: list[str] = []
-    shown: set[uuid.UUID] = set()
-    for person in targets:
-        plan = plans.confirmed_for(all_plans, person, on)
-        if plan is None:
-            lines.append(
-                f"No confirmed plan covers {person} today. Upload the plan's "
-                "Summary of Benefits and Coverage in chat and confirm it."
-            )
-            continue
-        if plan.id not in shown:
-            shown.add(plan.id)
-            lines.append(
-                f"Plan: {plan.payer} {plan.name}, "
-                f"{plan.coverage_period_start} to {plan.coverage_period_end}, "
-                f"covering {', '.join(plan.covered_members)}."
-            )
-        facts = plans.plan_visits(plan, expenses)
-        remaining: dict[tuple[str, str], int | None] = {}
-        for limit in plans.limits(plan):
-            p = plan_math.progress(limit, plan.covered_members, facts)
-            mine = p.people[person]
-            remaining[(limit.tier, limit.kind)] = mine.remaining
-            what = "deductible" if limit.kind == "deductible" else "out-of-pocket limit"
-            tier = "in-network" if limit.tier == "in" else "out-of-network"
-            line = (
-                f"{person} {tier} {what}: {money(mine.applied)} counted of "
-                f"{money(limit.individual)} individual; {money(mine.remaining)} left"
-                + (" (met)" if mine.met else "")
-                + f". Family: {money(p.family_applied)} of {money(limit.family)}"
-                + (f", {limit.family_rule}." if limit.family_rule else ".")
-            )
-            if mine.unknown_visits:
-                line += (
-                    f" {mine.unknown_visits} expense(s) have no figure yet,"
-                    " so this may be low."
-                )
-            lines.append(line)
-        category = _category(question)
-        if category:
-            tier = (
-                "out"
-                if "out of network" in lowered or "out-of-network" in lowered
-                else "in"
-            )
-            share = next(
-                (
-                    c
-                    for c in plan.cost_shares
-                    if c.category == category and c.tier == tier
-                ),
-                None,
-            )
-            label = CATEGORY_LABELS.get(category, category.replace("_", " "))
-            where = "in network" if tier == "in" else "out of network"
-            if share is None:
-                lines.append(
-                    f"The plan's cost sharing for a {label} {where} is not known."
-                )
-            else:
-                price = re.search(r"\$([\d,]+(?:\.\d\d)?)", question)
-                amount = (
-                    round(float(price.group(1).replace(",", "")) * 100)
-                    if price
-                    else None
-                )
-                e = plan_math.estimate(
-                    plan_math.Share(
-                        share.copayment,
-                        share.coinsurance_pct,
-                        share.deductible_applies,
-                        share.excluded,
-                    ),
-                    amount,
-                    remaining.get((tier, "deductible")),
-                    remaining.get((tier, "oop_limit")),
-                )
-                if e.total is None:
-                    lines.append(
-                        f"Estimate for {person}'s {label} {where}: needs the price. "
-                        + " ".join(e.notes)
-                    )
-                else:
-                    detail = []
-                    if e.deductible_part:
-                        detail.append(
-                            f"{money(e.deductible_part)} toward the deductible"
-                        )
-                    if share.copayment is not None:
-                        detail.append(f"a {money(share.copayment)} copayment")
-                    elif share.coinsurance_pct is not None:
-                        detail.append(f"{share.coinsurance_pct}% coinsurance")
-                    lines.append(
-                        f"Estimate for {person}'s {label} {where}: "
-                        f"about {money(e.total)} "
-                        f"({', '.join(detail) or 'no cost sharing'})."
-                        + (
-                            " Capped by the out-of-pocket limit."
-                            if e.capped_by_oop
-                            else ""
-                        )
-                        + (
-                            " Preauthorization is required."
-                            if share.preauthorization
-                            else ""
-                        )
-                        + (" " + " ".join(e.notes) if e.notes else "")
-                    )
-        if people:
-            break
-    return "\n".join(lines) or "There is nothing in Amicus yet to answer that."

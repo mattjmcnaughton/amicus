@@ -54,6 +54,7 @@ const WORDS = [
   "approve",
   "auth",
   "callback",
+  "chat-settings",
   "checkin-schedule",
   "claim",
   "confirm",

@@ -9,6 +9,7 @@ are never logged; logs carry the operation, status and timing only.
 import base64
 import json
 import time
+from typing import Any
 
 import httpx
 import structlog
@@ -40,11 +41,6 @@ Coverage is covered, self_pay or excluded; network status applies only to
 covered care. The summary explains in plain language, using those terms, what
 the document says and what, if anything, the patient owes. You only propose; a
 person confirms."""
-
-ANSWER_PROMPT = """You help one person understand their health costs. Answer the
-question in two to four plain sentences using only the facts given. Use the
-figures exactly as given; do not compute new ones. Say when something is an
-estimate or unknown. Do not give medical or legal advice."""
 
 
 def provider_label() -> str:
@@ -168,22 +164,41 @@ async def extract(key: SecretStr | None, data: bytes, content_type: str) -> Extr
         ) from None
 
 
-async def answer(key: SecretStr | None, question: str, facts: str) -> str:
-    """A short reply grounded in facts the app computed; the stub returns them."""
+async def chat_turn(
+    key: SecretStr | None,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    final: bool = False,
+) -> dict[str, Any]:
+    """One assistant turn: either tool calls or the reply. `final` forbids tools,
+    so the model must answer with what it has read."""
     if settings.model == STUB:
-        return stub_model.answer(question, facts)
+        return stub_model.chat_turn(messages)
     assert key is not None
     reply = await _complete(
         key,
         {
-            "messages": [
-                {"role": "system", "content": ANSWER_PROMPT},
-                {"role": "user", "content": f"Facts:\n{facts}\n\nQuestion: {question}"},
-            ],
-            "max_tokens": 400,
+            "messages": messages,
+            "tools": tools,
+            "tool_choice": "none" if final else "auto",
+            "max_tokens": 1200,
         },
     )
     try:
-        return str(reply["choices"][0]["message"]["content"]).strip()
-    except (KeyError, IndexError, TypeError):
+        message = reply["choices"][0]["message"]
+        return {
+            "content": str(message.get("content") or ""),
+            "tool_calls": [
+                {
+                    "id": str(c["id"]),
+                    "type": "function",
+                    "function": {
+                        "name": str(c["function"]["name"]),
+                        "arguments": str(c["function"].get("arguments") or "{}"),
+                    },
+                }
+                for c in message.get("tool_calls") or []
+            ],
+        }
+    except (KeyError, IndexError, TypeError, AttributeError):
         raise _failed(502) from None

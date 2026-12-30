@@ -14,7 +14,7 @@ from sqlalchemy import text
 
 from amicus.db import async_session
 from amicus.seed import seed_id
-from amicus.services import chat, llm
+from amicus.services import ledger, llm
 
 from .conftest import HOUSEHOLD, OUTSIDER
 
@@ -113,7 +113,7 @@ def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
 
 
 def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypatch):
-    monkeypatch.setattr(chat, "today", lambda: dt.date(2026, 12, 7))
+    monkeypatch.setattr(ledger, "today", lambda: dt.date(2026, 12, 7))
     c = conversation(client)
     plan_id = send(client, c, pdf="sbc-example-mutual-ppo.pdf")["proposal"]["plan_id"]
     eoc = send(client, c, pdf="eoc-example-mutual-ppo.pdf")["proposal"]

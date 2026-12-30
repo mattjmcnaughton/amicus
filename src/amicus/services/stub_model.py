@@ -6,6 +6,7 @@ the way a real model reads a document. It is not a general PDF reader: any other
 file gets an "other" document with nothing extracted.
 """
 
+import json
 import re
 from datetime import date
 
@@ -363,7 +364,132 @@ def _plan_summary(kind: str, p: ExtractedPlan) -> str:
     )
 
 
-def answer(question: str, facts: str) -> str:
-    """The stub repeats the facts the app computed for the question."""
-    del question
-    return "(Stub model) " + facts
+# --- Chat: scripted tool calls ---------------------------------------------------
+
+TERM_QUESTION = re.compile(
+    r"what(?:'s| is| are| does)\s+(?:an? |the )?(.+?)(?:\s+mean)?\??$", re.I
+)
+CATEGORY_WORDS = (
+    (r"specialist|dermatolog|cardiolog|allerg", "specialist"),
+    (r"primary care|family doctor|\bpcp\b|sick visit", "primary_care"),
+    (r"preventive|annual physical|check-?up|screening", "preventive"),
+    (r"therap|counsel|psychiatr|mental", "mental_health_outpatient"),
+    (r"urgent care", "urgent_care"),
+    (r"emergency|\ber\b", "emergency_room"),
+    (r"\bmri\b|\bct\b|imaging", "imaging"),
+    (r"x-?ray|blood work|\blab", "diagnostic_test"),
+    (r"generic", "rx_generic"),
+)
+
+
+def _plan_calls(question: str, people: list[str], today: str) -> list[tuple[str, dict]]:
+    """The tools a question needs, by keyword, the way a real model would pick."""
+    q = question.lower()
+    person = next(
+        (p for p in people if re.search(rf"\b{re.escape(p.lower())}\b", q)), None
+    )
+    who = {"person": person} if person else {}
+    price = re.search(r"\$([\d,]+(?:\.\d\d)?)", question)
+    cents = round(float(price.group(1).replace(",", "")) * 100) if price else None
+    if re.search(r"deductible|out[- ]of[- ]pocket", q) and re.search(
+        r"hit|met|close|left|remain|progress|how much|reach", q
+    ):
+        return [("plan_progress", who)]
+    if re.search(r"would|estimate|going to cost|will .* cost", q):
+        category = next((c for w, c in CATEGORY_WORDS if re.search(w, q)), None)
+        if category and person:
+            out = "out of network" in q or "out-of-network" in q
+            return [
+                (
+                    "estimate_cost",
+                    {
+                        "category": category,
+                        "network": "out" if out else "in",
+                        "price": cents,
+                        "person": person,
+                    },
+                )
+            ]
+    if "why" in q and re.search(r"\bowe|\bpay", q):
+        return [("find_claims", {**who, "owed": cents, "limit": 3})]
+    if "reimburse" in q:
+        return [("find_claims", {**who, "reimbursement_status": "ready"})]
+    term = TERM_QUESTION.search(question.strip())
+    if term and not re.search(r"\b(my|i|we|our)\b", term.group(1).lower()):
+        return [("explain_term", {"term": term.group(1)})]
+    if re.search(r"to do|next|should i|what's left|outstanding", q):
+        return [("find_claims", {**who, "needs_action": True, "limit": 10})]
+    if "visit" in q and not re.search(r"cost|spen[dt]|total|how much", q):
+        return [("find_visits", who)]
+    if re.search(r"cost|spen[dt]|total|how much", q):
+        return [("spending_totals", {**who, "start": f"{today[:4]}-01-01"})]
+    return [("plan_progress", who)]
+
+
+def _cite(record: dict | None) -> str:
+    return f" [{record['ref']}]" if record and record.get("ref") else ""
+
+
+def _compose(results: list[tuple[str, dict]]) -> str:
+    parts: list[str] = []
+    for name, r in results:
+        if "error" in r:
+            parts.append(r["message"])
+        elif name == "explain_term":
+            term = r["term"]
+            parts.append(
+                f"{term['label']}: {term['short']}{_cite(term)}"
+                if term
+                else "Amicus's glossary doesn't define that term yet."
+            )
+        elif name in ("find_claims", "find_visits"):
+            rows = r.get("claims") or r.get("visits") or []
+            parts.append(f"{r['matched']} found." if rows else "Nothing matches.")
+            parts += [f"- {x['label']}: {x['next_step']}{_cite(x)}" for x in rows[:5]]
+        else:
+            main = (
+                r.get("claim") or r.get("plan") or next(iter(r.get("plans", [])), None)
+            )
+            parts.append(" ".join(r.get("facts", [])) + _cite(main))
+    return "(Stub model) " + "\n".join(parts)
+
+
+def chat_turn(messages: list[dict]) -> dict:
+    """Plan tool calls for the newest question, then answer from their results."""
+    system = messages[0]["content"]
+    people_line = re.search(r"^People on this Entity: (.*)$", system, re.M)
+    people = [p for p in (people_line.group(1).split(", ") if people_line else []) if p]
+    today = re.search(r"^Today is (\d{4}-\d\d-\d\d)", system, re.M)
+    last = max(i for i, m in enumerate(messages) if m["role"] == "user")
+    question = messages[last]["content"]
+    names = {
+        c["id"]: c["function"]["name"]
+        for m in messages[last:]
+        for c in m.get("tool_calls") or []
+    }
+    results = [
+        (names[m["tool_call_id"]], json.loads(m["content"]))
+        for m in messages[last:]
+        if m["role"] == "tool"
+    ]
+    if not results:
+        calls = _plan_calls(question, people, today.group(1) if today else "2026")
+    elif (
+        len(results) == 1
+        and results[0][0] == "find_claims"
+        and results[0][1].get("claims")
+    ):
+        calls = [("read_claim", {"id": results[0][1]["claims"][0]["id"]})]
+    else:
+        return {"content": _compose(results), "tool_calls": []}
+    return {
+        "content": "",
+        "tool_calls": [
+            {
+                "id": f"stub-{len(names) + i}",
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args)},
+            }
+            for i, (name, args) in enumerate(calls)
+        ],
+    }

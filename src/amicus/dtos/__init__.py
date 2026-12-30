@@ -293,6 +293,12 @@ class AgentSettings(BaseModel):
     outside_mode: OutsideMode
 
 
+class ChatSettings(BaseModel):
+    """What Amicus's own chat may read: computed figures only, or every record."""
+
+    chat_access: Literal["summaries", "full"]
+
+
 class AgentKeyIn(BaseModel):
     name: str = Field(min_length=1, max_length=64, pattern=r"\S")
 
@@ -352,9 +358,9 @@ REPORT_COLLECTIONS = (
 )
 REPORT_WORDS = (
     "access-requests|agent-settings|apply|approve|auth|callback|checkin-schedule"
-    "|claim|decline"
-    "|confirm|coverage|deny|discard|file|login|logout|messages|model-key|oauth|onboarding"
-    "|service-lines|session"
+    "|chat-settings|claim|decline"
+    "|confirm|coverage|deny|discard|file|login|logout|messages|model-key|oauth"
+    "|onboarding|service-lines|session"
 )
 REPORT_PATH = (
     rf"^/api(/({REPORT_WORDS})|/({REPORT_COLLECTIONS})/(:id|:value))*"

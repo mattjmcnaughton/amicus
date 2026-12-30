@@ -1,0 +1,217 @@
+"""The assistant in chat: tool calls on the shared read catalog, under chat access.
+
+Expected figures come from fixtures/synthetic/seed.json, not from the code.
+"""
+
+import asyncio
+import datetime as dt
+import json
+
+import httpx
+import pytest
+
+from amicus.db import async_session
+from amicus.models import Entity, User
+from amicus.seed import seed_id
+from amicus.services import ledger, llm, tools
+from amicus.services.errors import NotFoundError
+
+from .conftest import CASEY, HOUSEHOLD
+
+ENTITY = f"/api/entities/{HOUSEHOLD}"
+LAB = str(seed_id("v11"))
+UPDATE_FIELDS = (
+    "network_status", "coverage", "billed_amount", "allowed_amount", "plan_paid",
+    "deductible_applied", "patient_responsibility", "payment_method", "category",
+    "note", "visit_id",
+)  # fmt: skip  # Robin's lab: billed $180, allowed $150, plan paid $120
+
+
+@pytest.fixture(autouse=True)
+def december(monkeypatch):
+    monkeypatch.setattr(ledger, "today", lambda: dt.date(2026, 12, 7))
+
+
+def ask(client, text, conversation=None):
+    conversation = conversation or client.post(f"{ENTITY}/conversations").json()["id"]
+    response = client.post(
+        f"{ENTITY}/conversations/{conversation}/messages", data={"text": text}
+    )
+    assert response.status_code == 200, response.json()
+    return response.json()["messages"][-1]
+
+
+def full_access(client):
+    response = client.put(f"{ENTITY}/chat-settings", json={"chat_access": "full"})
+    assert response.json() == {"chat_access": "full"}
+
+
+def test_summaries_by_default_and_the_reply_says_how_to_get_full_access(client):
+    assert client.get(f"{ENTITY}/chat-settings").json() == {"chat_access": "summaries"}
+    reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
+    assert "Full access" in reply["text"]
+    assert "Northgate" not in reply["text"]  # no record reached the model
+    assert reply["citations"] == []
+    assert reply["actions"][0]["kind"] == "chat_access"
+
+    # Figures still work under Summaries: Robin's 2026 care from the seed.
+    reply = ask(client, "What did Robin's care cost this year?")
+    assert "4 claim(s) from 3 visit(s); billed $856.20" in reply["text"]
+    assert "you paid $204.20, got $0.00 back" in reply["text"]
+    assert reply["actions"] == []
+
+
+def test_only_the_owner_turns_on_full_access(client):
+    client.act_as(CASEY)
+    refused = client.put(f"{ENTITY}/chat-settings", json={"chat_access": "full"})
+    assert refused.status_code == 403
+    assert client.get(f"{ENTITY}/chat-settings").json() == {"chat_access": "summaries"}
+
+
+def test_with_full_access_it_explains_a_claim_cites_it_and_suggests_the_next_step(
+    client,
+):
+    full_access(client)
+    reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
+    text = reply["text"]
+    assert "The provider billed $180.00." in text
+    assert "The other $30.00 is the network discount" in text
+    assert "The plan paid $120.00." in text
+    assert "You owe $30.00." in text
+    assert "[1]" in text and "[R" not in text
+    (cited,) = reply["citations"]
+    assert cited == {
+        "n": 1,
+        "kind": "claim",
+        "id": LAB,
+        "label": "Robin · Northgate Diagnostic Lab · Oct 12, 2026",
+        "href": None,
+    }
+    (step,) = reply["actions"]
+    assert step["label"] == "Pay the $30.00 balance."
+    assert step["record"]["id"] == LAB
+
+    # Next steps follow the record: once paid by card, the old answer suggests
+    # reimbursing it instead of paying it.
+    lab = next(e for e in client.get(f"{ENTITY}/expenses").json() if e["id"] == LAB)
+    fields = {k: lab[k] for k in ("date", "patient", "provider", "type")}
+    paid = client.put(
+        f"{ENTITY}/expenses/{LAB}",
+        json={
+            **{k: lab[k] for k in lab if k in UPDATE_FIELDS},
+            **fields,
+            "amount_paid": 3000,
+        },
+    )
+    assert paid.status_code == 200, paid.json()
+    conversation = client.get(f"{ENTITY}/conversations").json()[0]["id"]
+    (_, answer) = client.get(f"{ENTITY}/conversations/{conversation}").json()[
+        "messages"
+    ]
+    assert answer["citations"][0]["id"] == LAB
+    assert answer["actions"][0]["label"].startswith("Reimburse $30.00")
+
+
+def test_terms_come_from_the_glossary_and_link_to_it(client):
+    reply = ask(client, "What does coinsurance mean?")
+    assert "percentage of the allowed amount" in reply["text"]
+    (cited,) = reply["citations"]
+    assert cited["kind"] == "term" and cited["href"] == "/glossary#coinsurance"
+
+
+def test_follow_up_questions_see_the_conversation(client, monkeypatch):
+    seen = []
+    real = llm.chat_turn
+
+    async def spy(key, messages, schemas, final=False):
+        seen.append([m["role"] for m in messages])
+        return await real(key, messages, schemas, final)
+
+    monkeypatch.setattr(llm, "chat_turn", spy)
+    first = client.post(f"{ENTITY}/conversations").json()["id"]
+    ask(client, "What does coinsurance mean?", first)
+    ask(client, "What does copayment mean?", first)
+    assert seen[-2][:4] == ["system", "user", "assistant", "user"]
+
+
+def test_no_tool_reads_another_entitys_records(client):
+    async def read_lees_claim():
+        async with async_session() as session:
+            user = await session.get(User, seed_id("u-jordan"))
+            household = await session.get(Entity, HOUSEHOLD)
+            assert user is not None and household is not None
+            ctx = tools.ReadContext(session, user, household)
+            lees = await session.get(Entity, seed_id("e-lee"))
+            assert lees is not None
+            other = tools.ReadContext(session, user, lees)
+            mine = await tools.call(tools.BY_NAME["find_claims"], ctx, {"limit": 100})
+            theirs = await tools.call(tools.BY_NAME["find_claims"], other, {})
+            with pytest.raises(NotFoundError):
+                await tools.call(
+                    tools.BY_NAME["read_claim"], other, {"id": mine["claims"][0]["id"]}
+                )
+            return mine, theirs
+
+    mine, theirs = asyncio.run(read_lees_claim())
+    assert mine["matched"] == 12  # the household's seeded claims
+    assert {c["id"] for c in mine["claims"]}.isdisjoint(
+        c["id"] for c in theirs["claims"]
+    )
+
+
+def test_questions_and_records_stay_out_of_logs(client, capsys):
+    full_access(client)
+    ask(client, "Why do I owe $30.00 for Robin's lab work? canary-question-Kq52")
+    out = capsys.readouterr()
+    logs = out.out + out.err
+    assert '"chat_tool"' in logs
+    for secret in ("canary-question-Kq52", "Northgate", "3000", "Robin"):
+        assert secret not in logs, secret
+
+
+def test_a_real_model_calls_tools_over_openrouter_and_cites_only_real_refs(
+    client, monkeypatch
+):
+    bodies = []
+    replies = iter(
+        [
+            {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-1",
+                        "type": "function",
+                        "function": {
+                            "name": "find_claims",
+                            "arguments": '{"person": "Robin", "owed": 3000}',
+                        },
+                    }
+                ],
+            },
+            {"content": "Robin owes $30.00 for lab work [R1] [R7].", "tool_calls": []},
+        ]
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/key"):
+            return httpx.Response(200, json={"data": {}})
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": next(replies)}]})
+
+    monkeypatch.setattr(llm, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(llm.settings, "model", "example/model")
+    client.put(
+        "/api/model-key", json={"key": "sk-or-v1-" + "0" * 40 + "abcd"}
+    )  # privacy-scan: allow
+    full_access(client)
+
+    reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
+    first, second = bodies
+    assert first["provider"] == {"zdr": True, "data_collection": "deny"}
+    assert {t["function"]["name"] for t in first["tools"]} == set(tools.BY_NAME)
+    result = json.loads(second["messages"][-1]["content"])
+    assert second["messages"][-1]["tool_call_id"] == "call-1"
+    assert result["claims"][0]["ref"] == "R1"
+    assert result["claims"][0]["id"] == LAB
+    assert reply["text"] == "Robin owes $30.00 for lab work [1]."
+    assert [c["id"] for c in reply["citations"]] == [LAB]
