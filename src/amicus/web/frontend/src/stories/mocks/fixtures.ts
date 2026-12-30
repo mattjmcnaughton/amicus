@@ -504,6 +504,82 @@ export const askAcrossExpensesConversation: Conversation = {
   ],
 };
 
+/** The assistant explains a claim from its records, cites them and names the next step. */
+export const explainClaimConversation: Conversation = {
+  id: "c-explain",
+  title: "Why do I owe $30 for Robin's lab work?",
+  messages: [
+    {
+      id: "m-explain-1",
+      role: "user",
+      text: "Why do I owe $30 for Robin's lab work?",
+      document: null,
+      proposal: null,
+    },
+    {
+      id: "m-explain-2",
+      role: "assistant",
+      text: [
+        "Northgate Diagnostic Lab billed **$180.00** for Robin's lab work on Oct 12 [1].",
+        "",
+        "- Your plan's **allowed amount** is $150.00, so the other $30.00 is the in-network discount: the lab can't bill you for it [2].",
+        "- The plan paid **$120.00**.",
+        "- That leaves **$30.00**, your share after the plan paid. You haven't paid it yet.",
+        "",
+        "Pay the lab the $30.00 balance. Because you'd pay by card, you can then reimburse it from your HSA.",
+      ].join("\n"),
+      document: null,
+      proposal: null,
+      citations: [
+        {
+          n: 1,
+          kind: "claim",
+          id: "00000000-0000-4000-8000-000000000011",
+          label: "Robin · Northgate Diagnostic Lab · Oct 12, 2026",
+          href: null,
+        },
+        {
+          n: 2,
+          kind: "term",
+          id: "allowed_amount",
+          label: "Allowed amount",
+          href: "/glossary#allowed_amount",
+        },
+      ],
+      actions: [
+        {
+          kind: "next_step",
+          label: "Pay the $30.00 balance.",
+          due: null,
+          record: {
+            kind: "claim",
+            id: "00000000-0000-4000-8000-000000000011",
+            label: "Robin · Northgate Diagnostic Lab · Oct 12, 2026",
+          },
+        },
+      ],
+    },
+  ],
+};
+
+/** With Summaries access the assistant answers from figures and says how to see more. */
+export const needsFullAccessConversation: Conversation = {
+  id: "c-summaries",
+  title: "Why do I owe $30 for Robin's lab work?",
+  messages: [
+    { ...explainClaimConversation.messages[0], id: "m-sum-1" },
+    {
+      id: "m-sum-2",
+      role: "assistant",
+      text: "I can only read totals, plan progress and cost estimates here, so I can't open that claim. The Entity's owner can turn on Full access for chat in Settings.",
+      document: null,
+      proposal: null,
+      citations: [],
+      actions: [{ kind: "chat_access", label: "Turn on Full access for chat", owner_only: true }],
+    },
+  ],
+};
+
 /** Outside agents' keys and connected apps (MCP). */
 export const agentKeys: AgentKey[] = [
   {

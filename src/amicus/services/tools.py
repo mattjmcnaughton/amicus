@@ -485,7 +485,7 @@ async def spending_totals(ctx: ReadContext, args: TotalsArgs) -> dict[str, Any]:
     period = f"{start.isoformat()} to {end.isoformat()}"
     total = _totals(rows)
     facts = [_totals_line(f"{person or 'Everyone'}, {period}", total)]
-    if args.group_by != "none":
+    if len(groups) > 1:
         facts += [_totals_line(k, _totals(v)) for k, v in sorted(groups.items())]
     return {
         "start": start.isoformat(),

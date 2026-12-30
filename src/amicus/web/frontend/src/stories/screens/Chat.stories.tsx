@@ -7,6 +7,8 @@ import { Kit } from "../../kit";
 import {
   askAcrossExpensesConversation,
   conversations,
+  explainClaimConversation,
+  needsFullAccessConversation,
   photoReceiptConversation,
 } from "../mocks/fixtures";
 
@@ -76,10 +78,22 @@ export const ExpenseFromPhoto: Story = {
   args: { conversations: [photoReceiptConversation, ...conversations] },
 };
 /**
- * A reply in Markdown: bold figures, a table and a list. The question is target
- * behavior, not built yet: Chat on main answers deductible and cost-estimate
- * questions only.
+ * A reply in Markdown: bold figures, a table and a list. The assistant answers
+ * this from spending totals and, with Full access, the claims themselves.
  */
 export const AskAcrossExpenses: Story = {
   args: { conversations: [askAcrossExpensesConversation, ...conversations] },
+};
+/** An answer from the records: it cites them as [1], [2] and names the next steps. */
+export const CitedAnswer: Story = {
+  args: { conversations: [explainClaimConversation, ...conversations], onOpen() {} },
+};
+/** The same answer in the panel beside the Log. */
+export const CitedAnswerPanel: Story = {
+  args: { ...Panel.args, conversations: [explainClaimConversation], onOpen() {} },
+  decorators: Panel.decorators,
+};
+/** With Summaries access, a record-level question points to the setting. */
+export const NeedsFullAccess: Story = {
+  args: { conversations: [needsFullAccessConversation], onOpen() {} },
 };

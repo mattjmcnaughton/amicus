@@ -27,12 +27,40 @@ export interface WaitingProposal {
   conversation_id: string;
 }
 
+/** A record an answer cites as [n]; read from the record when the conversation loads. */
+export interface Citation {
+  n: number;
+  kind: "claim" | "visit" | "plan" | "provider" | "term" | "document";
+  id: string;
+  label: string;
+  /** Set for glossary terms: /glossary#<id>. */
+  href: string | null;
+}
+
+/** Something to open from an answer: a cited record, or the chat access setting. */
+export interface SourceTarget {
+  kind: Citation["kind"] | "settings";
+  id: string;
+}
+
+/** What the person can do next, from the cited records' current status. */
+export type ChatAction =
+  | {
+      kind: "next_step";
+      label: string;
+      due: string | null;
+      record: { kind: Citation["kind"]; id: string; label: string };
+    }
+  | { kind: "chat_access"; label: string; owner_only: true };
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
   text: string;
   document: { id: string; type: string; label: string; pages: number | null } | null;
   proposal: Proposal | null;
+  citations?: Citation[];
+  actions?: ChatAction[];
 }
 
 export interface ConversationSummary {

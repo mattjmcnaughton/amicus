@@ -27,6 +27,7 @@ import { LiveReportBug } from "./bugReport/ReportBug";
 import { Chat } from "./chat/Chat";
 import { Landing } from "./landing/Landing";
 import { Log } from "./log/Log";
+import { LiveChatAccess } from "./settings/ChatAccess";
 import { LiveOutsideAgents } from "./settings/OutsideAgents";
 import { Settings } from "./settings/Settings";
 import { LiveSpending } from "./spending/Spending";
@@ -144,6 +145,15 @@ export function LiveApp() {
           actions={chatActions}
           modelLabel={modelKey.data?.provider ?? "your model"}
           onReviewPlan={() => setScreen("settings")}
+          onOpen={(target) => {
+            if (target.kind === "claim") navigate({ search: { claim: target.id } });
+            else if (target.kind === "visit") navigate({ search: { visit: target.id } });
+            else
+              navigate({
+                search: { tab: "settings" },
+                hash: target.kind === "settings" ? target.id : undefined,
+              });
+          }}
           place={place}
         />
       )}
@@ -201,7 +211,17 @@ export function LiveApp() {
             />
           }
           // More sections, one per feature, each a kit Section.
-          extra={session.data.admin && <LiveBugReports />}
+          extra={
+            <>
+              <LiveChatAccess
+                entityId={id}
+                isOwner={members.data.some(
+                  (m) => m.role === "owner" && m.email === session.data.email,
+                )}
+              />
+              {session.data.admin && <LiveBugReports />}
+            </>
+          }
         />
       )}
     </AppShell>

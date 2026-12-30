@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { localActions } from "../../features/actions";
 import type { AgentSettings } from "../../features/api";
+import { ChatAccess } from "../../features/settings/ChatAccess";
 import { OutsideAgents } from "../../features/settings/OutsideAgents";
 import { Settings } from "../../features/settings/Settings";
 import { Kit } from "../../kit";
@@ -72,4 +73,16 @@ export const WithOutsideAgents: Story = { args: { agents: <Agents isOwner /> } }
 /** A member makes their own keys but can't change what agents may do. */
 export const OutsideAgentsAsMember: Story = {
   args: { me: members[1].email, agents: <Agents isOwner={false} /> },
+};
+
+function ChatAccessStory({ isOwner }: { isOwner: boolean }) {
+  const [value, setValue] = useState<"summaries" | "full">("summaries");
+  return <ChatAccess value={value} isOwner={isOwner} onChange={async (next) => setValue(next)} />;
+}
+
+/** What Amicus's own chat may read; Summaries until the owner turns on Full access. */
+export const WithChatAccess: Story = { args: { extra: <ChatAccessStory isOwner /> } };
+/** A member sees the setting but can't change it. */
+export const ChatAccessAsMember: Story = {
+  args: { me: members[1].email, extra: <ChatAccessStory isOwner={false} /> },
 };

@@ -1,0 +1,98 @@
+import { Button, Pill, rowClass, rowsClass } from "../../kit";
+import { shortDate } from "../domain";
+import type { ChatAction, Citation, SourceTarget } from "./types";
+
+const KIND_LABELS: Record<Citation["kind"], string> = {
+  claim: "Claim",
+  visit: "Visit",
+  plan: "Plan",
+  provider: "Provider",
+  term: "Glossary",
+  document: "Document",
+};
+// Records the app has an address for; providers and documents are labels only.
+const OPENABLE = new Set<Citation["kind"]>(["claim", "visit", "plan"]);
+
+/** A due date within two weeks, or past, is honey: it is waiting on the person. */
+function dueTone(due: string): "honey" | "stone" {
+  const days = (new Date(`${due}T00:00:00`).getTime() - Date.now()) / 86_400_000;
+  return days <= 14 ? "honey" : "stone";
+}
+
+/**
+ * Under an answer: what to do next, then the records it cites as [1], [2].
+ * Laid out for the 26rem panel beside the Log.
+ */
+export function Sources({
+  citations = [],
+  actions = [],
+  onOpen,
+}: {
+  citations?: Citation[];
+  actions?: ChatAction[];
+  onOpen?: (target: SourceTarget) => void;
+}) {
+  if (!citations.length && !actions.length) return null;
+  return (
+    <div className="space-y-3">
+      {actions.length > 0 && (
+        <ul className="space-y-1" aria-label="Next steps">
+          {actions.map((a) => (
+            <li key={a.label} className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="ghost"
+                icon="right"
+                className="-ml-2.5 h-auto min-h-10 py-2 text-left"
+                disabled={!onOpen}
+                onClick={() =>
+                  onOpen?.(
+                    a.kind === "chat_access"
+                      ? { kind: "settings", id: "chat-access" }
+                      : { kind: a.record.kind, id: a.record.id },
+                  )
+                }
+              >
+                {a.label}
+              </Button>
+              {a.kind === "next_step" && a.due && (
+                <Pill tone={dueTone(a.due)} icon="clock">
+                  Due {shortDate(a.due)}
+                </Pill>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {citations.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-2xs font-semibold text-muted">Sources</h3>
+          <ol className={rowsClass}>
+            {citations.map((c) => (
+              <li key={c.n} className={`${rowClass} min-h-10 flex-nowrap text-sm`}>
+                <span className="w-6 shrink-0 tabular-nums text-muted">[{c.n}]</span>
+                <span className="min-w-0 flex-1">
+                  {c.href ? (
+                    <a className="font-semibold text-pine-strong hover:underline" href={c.href}>
+                      {c.label}
+                    </a>
+                  ) : OPENABLE.has(c.kind) && onOpen ? (
+                    <button
+                      type="button"
+                      className="text-left font-semibold text-pine-strong hover:underline"
+                      onClick={() => onOpen({ kind: c.kind, id: c.id })}
+                    >
+                      {c.label}
+                    </button>
+                  ) : (
+                    <span className="font-semibold">{c.label}</span>
+                  )}
+                </span>
+                <span className="shrink-0 text-2xs text-muted">{KIND_LABELS[c.kind]}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}

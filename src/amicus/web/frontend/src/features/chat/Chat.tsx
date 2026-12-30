@@ -23,8 +23,10 @@ import {
   type ConversationSummary,
   type Proposal,
   type Provenance,
+  type SourceTarget,
   type WaitingProposal,
 } from "./types";
+import { Sources } from "./Sources";
 
 /** How the shell is showing Chat: filling the window, or as a panel beside another screen. */
 export interface ChatPlace {
@@ -49,6 +51,8 @@ interface Props {
   modelLabel: string;
   /** Opens a proposed plan's review screen. */
   onReviewPlan?: (planId: string) => void;
+  /** Opens a record an answer cites, or the setting a next step names. */
+  onOpen?: (target: SourceTarget) => void;
   place?: ChatPlace;
 }
 
@@ -429,6 +433,7 @@ export function Chat({
   waiting = [],
   modelLabel,
   onReviewPlan,
+  onOpen,
   place,
 }: Props) {
   const [draft, setDraft] = useState("");
@@ -586,6 +591,7 @@ export function Chat({
                   <Mark />
                   <div className="min-w-0 flex-1 space-y-3 pt-0.5">
                     {m.text && <Markdown text={m.text} />}
+                    <Sources citations={m.citations} actions={m.actions} onOpen={onOpen} />
                     {m.document && <Attached label={m.document.label} pages={m.document.pages} />}
                     {m.proposal && (
                       <div data-proposal={m.proposal.status}>

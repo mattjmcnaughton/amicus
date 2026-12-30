@@ -320,6 +320,17 @@ export interface AgentKey {
   last_used_at: string | null;
 }
 
+export type ChatAccess = "summaries" | "full";
+
+export const getChatSettings = (entityId: string) =>
+  call<{ chat_access: ChatAccess }>(`/api/entities/${entityId}/chat-settings`);
+
+export const saveChatSettings = (entityId: string, chat_access: ChatAccess) =>
+  call<{ chat_access: ChatAccess }>(`/api/entities/${entityId}/chat-settings`, {
+    method: "PUT",
+    body: JSON.stringify({ chat_access }),
+  });
+
 export const getAgentSettings = (entityId: string) =>
   call<AgentSettings>(`/api/entities/${entityId}/agent-settings`);
 

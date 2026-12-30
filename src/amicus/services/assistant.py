@@ -275,7 +275,9 @@ async def annotate(
     out: dict[Any, dict[str, list]] = {}
     for m in messages:
         citations: list[dict[str, Any]] = []
-        actions: list[dict[str, Any]] = [FULL_ACCESS_ACTION] if m.access_needed else []
+        # Offered only while chat still lacks Full access.
+        refused = m.access_needed and entity.chat_access != "full"
+        actions: list[dict[str, Any]] = [FULL_ACCESS_ACTION] if refused else []
         for n, c in enumerate(m.citations or [], start=1):
             found = records.get((c["kind"], c["id"]))
             citations.append(

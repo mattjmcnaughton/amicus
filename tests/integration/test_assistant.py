@@ -63,6 +63,14 @@ def test_summaries_by_default_and_the_reply_says_how_to_get_full_access(client):
     assert "you paid $204.20, got $0.00 back" in reply["text"]
     assert reply["actions"] == []
 
+    # Once the owner turns on Full access, the old answer stops offering it.
+    full_access(client)
+    conversation = client.get(f"{ENTITY}/conversations").json()[-1]["id"]
+    (_, answer) = client.get(f"{ENTITY}/conversations/{conversation}").json()[
+        "messages"
+    ]
+    assert answer["actions"] == []
+
 
 def test_only_the_owner_turns_on_full_access(client):
     client.act_as(CASEY)
