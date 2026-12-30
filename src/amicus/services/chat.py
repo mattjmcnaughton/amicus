@@ -235,20 +235,20 @@ async def post(
         raise RejectionError("empty_message", "Type a message or attach a file.")
     document = None
     if upload is not None:
-        stored = storage.save(entity.id, upload)
         document = Document(
+            id=uuid.uuid4(),
             entity_id=entity.id,
             type="other",
             label=f"doc-{uuid.uuid4().hex[:4].upper()}",
-            storage_key=stored.storage_key,
-            content_type=stored.content_type,
-            size_bytes=stored.size_bytes,
-            pages=stored.pages,
-            sha256=stored.sha256,
             uploaded_by=user.id,
         )
         session.add(document)
         await session.flush()
+        stored = storage.save(session, document.id, upload)
+        document.content_type = stored.content_type
+        document.size_bytes = stored.size_bytes
+        document.pages = stored.pages
+        document.sha256 = stored.sha256
     if conversation.title == "New conversation":
         conversation.title = (text or "Document")[:60] if text else "Document"
     question = Message(

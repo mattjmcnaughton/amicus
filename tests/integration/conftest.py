@@ -5,7 +5,6 @@ reseeds it with the synthetic fixtures, so never point it at data you keep.
 """
 
 import os
-import tempfile
 
 from cryptography.fernet import Fernet
 
@@ -21,7 +20,7 @@ os.environ.update(
     MODEL="stub",
     ALLOW_MODEL_REQUESTS="false",  # a test reaching a real model fails instead
     KEY_ENCRYPTION_KEY=Fernet.generate_key().decode(),
-    UPLOAD_DIR=tempfile.mkdtemp(prefix="amicus-test-uploads-"),
+    DOCUMENT_MASTER_KEY=Fernet.generate_key().decode(),
 )
 
 import asyncio  # noqa: E402

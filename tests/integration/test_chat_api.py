@@ -3,13 +3,16 @@
 The stub model reads the generated fixtures, so nothing leaves the test.
 """
 
+import asyncio
 import datetime as dt
 import json
 from pathlib import Path
 
 import httpx
 import pytest
+from sqlalchemy import text
 
+from amicus.db import async_session
 from amicus.seed import seed_id
 from amicus.services import chat, llm
 
@@ -237,3 +240,27 @@ def test_editing_a_visit_in_the_log_keeps_what_an_eob_filled_in(client):
     )
     assert edited.status_code == 200
     assert (edited.json()["allowed_amount"], edited.json()["note"]) == (15000, "x")
+
+
+def test_uploads_chat_text_and_quotes_are_sealed_in_the_database(client):
+    pdf = (FIXTURES / "eob-harborline-counseling.pdf").read_bytes()
+    reply = send(client, conversation(client), pdf="eob-harborline-counseling.pdf")
+    document = reply["proposal"]["document_id"]
+    assert client.get(f"{ENTITY}/documents/{document}/file").content == pdf
+
+    async def raw():
+        async with async_session() as session:
+            return [
+                (await session.execute(text(query))).scalars().all()
+                for query in (
+                    "SELECT ciphertext FROM document_files",
+                    "SELECT text FROM messages WHERE text <> ''",
+                    "SELECT provenance FROM proposals",
+                )
+            ]
+
+    files, messages, provenance = asyncio.run(raw())
+    assert len(files) == 1 and b"%PDF" not in files[0]
+    assert b"Harborline" not in files[0]
+    assert messages and all(m.startswith("enc:v1:") for m in messages)
+    assert provenance and all(p.startswith("enc:v1:") for p in provenance)

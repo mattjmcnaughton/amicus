@@ -151,10 +151,10 @@ async def document_file(
             Document.id == document_id, Document.entity_id == entity.id
         )
     )
-    if document is None or not document.storage_key:
+    if document is None:
         raise NotFoundError()
     return Response(
-        storage.read(entity.id, document.storage_key),
+        await storage.read(session, document.id),
         media_type=document.content_type or "application/octet-stream",
         headers={
             "Content-Disposition": f'inline; filename="{document.label}"',

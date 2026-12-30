@@ -126,8 +126,15 @@ key with `provider: {zdr: true, data_collection: "deny"}`. Saving a key needs
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Uploads are stored under `UPLOAD_DIR` (default `~/.local/share/amicus/uploads`),
-outside the checkout. The sample PDFs in `fixtures/synthetic/` are generated, never
+Uploads are stored in Postgres, sealed (`services/crypto.py`): each file has its
+own AES-256-GCM key, wrapped by `DOCUMENT_MASTER_KEY`, a key in the same format.
+Chat messages, conversation titles and provenance quotes are sealed with it too.
+Generate a development key the same way; a production key is made on the owner's
+own computer. To rotate, move the old key to `DOCUMENT_MASTER_KEY_PREVIOUS` and
+raise `DOCUMENT_MASTER_KEY_VERSION`. `KEY_ENCRYPTION_KEY` takes a comma-separated
+list during its own rotation, newest first.
+
+The sample PDFs in `fixtures/synthetic/` are generated, never
 hand-made: `uv run python scripts/generate_synthetic_pdfs.py` reproduces them byte
 for byte, and `tests/unit/test_synthetic_pdfs.py` fails if they drift.
 

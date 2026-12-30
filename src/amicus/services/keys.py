@@ -6,7 +6,7 @@ and never returned, logged or put in an error. There is no operator key.
 """
 
 import structlog
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,15 +19,16 @@ log = structlog.get_logger()
 PREFIX = "sk-or-"
 
 
-def _cipher() -> Fernet:
+def _cipher() -> MultiFernet:
+    """The first key encrypts; any listed key decrypts, so keys can rotate."""
     secret = settings.key_encryption_key.get_secret_value()
-    if not secret:
+    if not secret.strip():
         raise RejectionError(
             "key_storage_unavailable",
             "Saving keys needs KEY_ENCRYPTION_KEY; ask whoever runs Amicus.",
             503,
         )
-    return Fernet(secret.encode())
+    return MultiFernet([Fernet(k.strip()) for k in secret.split(",") if k.strip()])
 
 
 async def read(session: AsyncSession, user: User) -> dict:

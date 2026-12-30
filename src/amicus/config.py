@@ -1,9 +1,8 @@
 """Application configuration via environment variables."""
 
-from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -46,11 +45,17 @@ class Settings(BaseSettings):
     openrouter_api_url: str = "https://openrouter.ai/api/v1"
     # Tests set this to false so no request reaches a model provider by accident.
     allow_model_requests: bool = True
-    # Fernet key that encrypts each User's OpenRouter key at rest.
+    # Fernet keys that encrypt each User's OpenRouter key at rest, comma
+    # separated: the first encrypts, and any of them decrypts during rotation.
     key_encryption_key: SecretStr = SecretStr("")
 
-    # Uploaded files live outside the repository, under generated names.
-    upload_dir: Path = Path.home() / ".local" / "share" / "amicus" / "uploads"
+    # Encrypts uploaded files and sensitive text (services/crypto.py): 32 random
+    # bytes in URL-safe base64, made on the owner's own computer, never in code.
+    document_master_key: SecretStr = SecretStr("")
+    document_master_key_version: int = Field(default=1, ge=1)
+    # The key before the current one, while data sealed with it remains.
+    document_master_key_previous: SecretStr = SecretStr("")
+
     max_upload_bytes: int = 10 * 1024 * 1024
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}

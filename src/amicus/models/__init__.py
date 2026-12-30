@@ -1,5 +1,6 @@
 """SQLAlchemy models. Amounts are integer cents; None means not known yet."""
 
+import json
 import uuid
 from datetime import date, datetime
 from typing import Any
@@ -13,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -20,6 +22,39 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
+
+from amicus.services import crypto
+
+
+class SealedText(TypeDecorator[str]):
+    """Text encrypted by the app (services/crypto.py) before it reaches Postgres.
+
+    Text stored before encryption began reads as it is.
+    """
+
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value: str | None, dialect: object) -> str | None:
+        return None if value is None else crypto.seal_text(value)
+
+    def process_result_value(self, value: str | None, dialect: object) -> str | None:
+        return None if value is None else crypto.open_text(value)
+
+
+class SealedJSON(TypeDecorator[Any]):
+    """JSON encrypted by the app, for provenance that quotes documents."""
+
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: object) -> str | None:
+        return None if value is None else crypto.seal_text(json.dumps(value))
+
+    def process_result_value(self, value: str | None, dialect: object) -> Any:
+        return None if value is None else json.loads(crypto.open_text(value))
+
 
 PAYMENT_METHODS = ("card", "cash", "hsa", "fsa", "insurance")
 NETWORK_STATUSES = ("in", "out")
@@ -461,8 +496,6 @@ class Document(Base):
     )
     type: Mapped[str] = mapped_column(String(20))
     label: Mapped[str] = mapped_column(String(100))
-    # The stored file's generated name under UPLOAD_DIR; never the uploaded name.
-    storage_key: Mapped[str | None] = mapped_column(String(64))
     content_type: Mapped[str | None] = mapped_column(String(50))
     size_bytes: Mapped[int | None] = mapped_column(Integer)
     pages: Mapped[int | None] = mapped_column(Integer)
@@ -471,6 +504,23 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class DocumentFile(Base):
+    """An uploaded file's bytes, sealed with its own key (services/crypto.py).
+
+    Kept apart from documents so listing documents never loads file bytes.
+    """
+
+    __tablename__ = "document_files"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    # The master key version that wrapped the data key.
+    key_version: Mapped[int] = mapped_column(Integer)
+    wrapped_key: Mapped[bytes] = mapped_column(LargeBinary)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Claim(Base):
@@ -537,7 +587,7 @@ class Conversation(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    title: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(SealedText)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -555,7 +605,7 @@ class Message(Base):
         ForeignKey("conversations.id", ondelete="CASCADE"), index=True
     )
     role: Mapped[str] = mapped_column(String(10))
-    text: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(SealedText)
     document_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("documents.id", ondelete="SET NULL")
     )
@@ -594,7 +644,7 @@ class Proposal(Base):
         ForeignKey("plans.id", ondelete="SET NULL")
     )
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
-    provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
+    provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
 
 
 class Plan(Base):
@@ -632,7 +682,7 @@ class Plan(Base):
     fsa_plan_year_end: Mapped[date | None] = mapped_column(Date)
     fsa_grace_period_end: Mapped[date | None] = mapped_column(Date)
     fsa_run_out_date: Mapped[date | None] = mapped_column(Date)
-    provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
+    provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
 
     accumulators: Mapped[list["Accumulator"]] = relationship(
         cascade="all, delete-orphan", lazy="selectin"
@@ -683,7 +733,7 @@ class Accumulator(Base):
     scope: Mapped[str] = mapped_column(String(20))
     amount: Mapped[int | None] = mapped_column(Integer)
     family_rule: Mapped[str | None] = mapped_column(String(20))
-    provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
+    provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
 
 
 class CostShare(Base):
@@ -707,7 +757,7 @@ class CostShare(Base):
     preauthorization: Mapped[bool | None] = mapped_column()
     excluded: Mapped[bool] = mapped_column(default=False)
     note: Mapped[str] = mapped_column(Text, default="")
-    provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
+    provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
 
 
 class PlanDeadline(Base):
@@ -721,7 +771,7 @@ class PlanDeadline(Base):
     kind: Mapped[str] = mapped_column(String(20))
     window_days: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(Text, default="")
-    provenance: Mapped[Provenance] = mapped_column(JSONB, default=dict)
+    provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
 
 
 ACCESS_REQUEST_STATUSES = ("pending", "approved", "declined")

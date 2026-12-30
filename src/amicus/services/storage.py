@@ -1,13 +1,20 @@
-"""Uploaded files on local disk, outside the repository, under generated names."""
+"""Uploaded files, sealed in Postgres (services/crypto.py), never on disk.
+
+The browser's file name and type are ignored: content type comes from the
+first bytes, and each file is bound to its document's ID.
+"""
 
 import hashlib
 import re
 import uuid
 from dataclasses import dataclass
-from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus.config import settings
-from amicus.services.errors import RejectionError
+from amicus.models import DocumentFile
+from amicus.services import crypto
+from amicus.services.errors import NotFoundError, RejectionError
 
 # Recognised by their first bytes, not by the name or type the browser sent.
 MAGIC = (
@@ -19,7 +26,6 @@ MAGIC = (
 
 @dataclass(frozen=True)
 class Stored:
-    storage_key: str
     content_type: str
     size_bytes: int
     pages: int
@@ -41,11 +47,8 @@ def page_count(data: bytes, content_type: str) -> int:
     return max(1, len(re.findall(rb"/Type\s*/Page(?![a-z])", data)))
 
 
-def path_for(entity_id: uuid.UUID, storage_key: str) -> Path:
-    return Path(settings.upload_dir) / str(entity_id) / storage_key
-
-
-def save(entity_id: uuid.UUID, data: bytes) -> Stored:
+def save(session: AsyncSession, document_id: uuid.UUID, data: bytes) -> Stored:
+    """Checks the file and adds it, sealed, for the document with this ID."""
     if not data:
         raise RejectionError("empty_file", "The file is empty.")
     if len(data) > settings.max_upload_bytes:
@@ -55,12 +58,16 @@ def save(entity_id: uuid.UUID, data: bytes) -> Stored:
             status_code=413,
         )
     content_type = content_type_of(data)
-    key = uuid.uuid4().hex
-    path = path_for(entity_id, key)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    version, wrapped, ciphertext = crypto.seal_file(data, document_id.bytes)
+    session.add(
+        DocumentFile(
+            document_id=document_id,
+            key_version=version,
+            wrapped_key=wrapped,
+            ciphertext=ciphertext,
+        )
+    )
     return Stored(
-        storage_key=key,
         content_type=content_type,
         size_bytes=len(data),
         pages=page_count(data, content_type),
@@ -68,5 +75,11 @@ def save(entity_id: uuid.UUID, data: bytes) -> Stored:
     )
 
 
-def read(entity_id: uuid.UUID, storage_key: str) -> bytes:
-    return path_for(entity_id, storage_key).read_bytes()
+async def read(session: AsyncSession, document_id: uuid.UUID) -> bytes:
+    """The document's file. Check the caller may reach the document first."""
+    stored = await session.get(DocumentFile, document_id)
+    if stored is None:
+        raise NotFoundError()
+    return crypto.open_file(
+        stored.key_version, stored.wrapped_key, stored.ciphertext, document_id.bytes
+    )
