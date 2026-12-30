@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   Button,
   Card,
+  Choice,
   Field,
   Notice,
   Pill,
@@ -70,46 +71,6 @@ export function describe(args: Record<string, unknown>): string {
   };
   for (const [k, v] of Object.entries(args)) add(k, v);
   return parts.join(" · ");
-}
-
-function Choice<T extends string>({
-  legend,
-  options,
-  value,
-  disabled,
-  onChange,
-}: {
-  legend: string;
-  options: [T, string, string][];
-  value: T;
-  disabled: boolean;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <fieldset className="min-w-0 space-y-1" disabled={disabled}>
-      <legend className="mb-1.5 text-sm font-semibold">{legend}</legend>
-      {options.map(([key, label, help]) => (
-        <label
-          key={key}
-          className={`flex items-start gap-3 rounded-2xl px-3 py-2.5 transition-colors duration-150 ${
-            value === key ? "bg-pine-soft" : disabled ? "" : "hover:bg-ground-deep"
-          } ${disabled ? "" : "cursor-pointer"}`}
-        >
-          <input
-            type="radio"
-            name={legend}
-            checked={value === key}
-            onChange={() => onChange(key)}
-            className="mt-1 size-4 shrink-0 accent-[var(--color-pine)]"
-          />
-          <span className="min-w-0">
-            <span className="block font-semibold">{label}</span>
-            <span className="block text-sm text-muted">{help}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  );
 }
 
 /** Settings for agents outside Amicus (Amp, Claude) that connect over MCP. */

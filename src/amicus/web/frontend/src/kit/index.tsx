@@ -163,6 +163,51 @@ export function Segmented<T extends string>({
   );
 }
 
+/**
+ * One of a few choices that each need a line of explanation: a row per choice,
+ * the chosen one tinted. Use Segmented when the labels explain themselves.
+ */
+export function Choice<T extends string>({
+  legend,
+  options,
+  value,
+  disabled = false,
+  onChange,
+}: {
+  legend: string;
+  /** Each choice: its value, its label, and the line that explains it. */
+  options: [T, string, string][];
+  value: T;
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="min-w-0 space-y-1" disabled={disabled}>
+      <legend className="mb-1.5 text-sm font-semibold">{legend}</legend>
+      {options.map(([key, label, help]) => (
+        <label
+          key={key}
+          className={`flex items-start gap-3 rounded-2xl px-3 py-2.5 transition-colors duration-150 ${
+            value === key ? "bg-pine-soft" : disabled ? "" : "hover:bg-ground-deep"
+          } ${disabled ? "" : "cursor-pointer"}`}
+        >
+          <input
+            type="radio"
+            name={legend}
+            checked={value === key}
+            onChange={() => onChange(key)}
+            className="mt-1 size-4 shrink-0 accent-[var(--color-pine)]"
+          />
+          <span className="min-w-0">
+            <span className="block font-semibold">{label}</span>
+            <span className="block text-sm text-muted">{help}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 const CARDS = {
   plain: "bg-card shadow-soft",
   // Something the assistant proposes: it waits for a yes.
