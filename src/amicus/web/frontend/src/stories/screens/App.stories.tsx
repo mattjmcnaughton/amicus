@@ -19,8 +19,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Chat: Story = {};
-export const Log: Story = { args: { screen: "log" } };
+export const Log: Story = {};
+export const Chat: Story = { args: { screen: "chat" } };
 export const Settings: Story = { args: { screen: "settings" } };
-/** Every feature the MVP won't build is outlined. */
-export const ComingSoonHighlighted: Story = { args: { highlightSoon: true } };

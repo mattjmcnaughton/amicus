@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Frame } from "../ui";
-import { Header, type Screen } from "./Shell";
+import { getRouteApi } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { Button, Empty, Kit, Logo, Notice, buttonClass } from "../kit";
+import { AppShell, Legacy, type Screen } from "./Shell";
 import {
   ApiError,
   apiActions,
@@ -29,13 +30,27 @@ function useEntityQuery<T>(name: string, id: string, fn: () => Promise<T>) {
   return useQuery({ queryKey: [name, id], queryFn: fn, enabled: !!id });
 }
 
-/** The app on the API: Chat, the Log and Settings for the User's Entities. */
+const home = getRouteApi("/");
+
+/** A page with no shell around it: signing in, and a User with no Entity. */
+function Front({ children }: { children: ReactNode }) {
+  return (
+    <Kit theme="light" className="grid min-h-dvh place-items-center p-6">
+      <main className="w-full max-w-sm space-y-5">{children}</main>
+    </Kit>
+  );
+}
+
+/** The app on the API: the Log, Chat and Settings for the User's Entities. */
 export function LiveApp() {
   const queryClient = useQueryClient();
+  // The screen is in the address (/?tab=chat), so Back and a reload keep it.
+  const screen = home.useSearch().tab ?? "log";
+  const navigate = home.useNavigate();
+  const setScreen = (s: Screen) => navigate({ search: { tab: s === "log" ? undefined : s } });
   const session = useQuery({ queryKey: ["session"], queryFn: getSession, retry: false });
   const [entityId, setEntityId] = useState<string>();
   const [conversationId, setConversationId] = useState<string>();
-  const [screen, setScreen] = useState<Screen>("chat");
   const entities = session.data?.entities ?? [];
   const entity = entities.find((e) => e.id === entityId) ?? entities[0];
   const id = entity?.id ?? "";
@@ -56,36 +71,41 @@ export function LiveApp() {
     const signedOut = session.error instanceof ApiError && session.error.status === 401;
     const refused = new URLSearchParams(window.location.search).has("refused");
     return (
-      <Frame>
-        <main className="sign-in">
-          <h1>Amicus</h1>
-          {signedOut ? (
-            <>
-              <p className="sub">Track health expenses, claims and reimbursements.</p>
-              {refused && (
-                <p className="err">
-                  That account isn't allowed to use Amicus. Sign in with an allowed, verified email.
-                </p>
-              )}
-              <a className="btn" href="/api/auth/login">
-                Sign in
-              </a>
-            </>
-          ) : (
-            <p className="sub">Amicus could not be reached. Try again.</p>
-          )}
-        </main>
-      </Frame>
+      <Front>
+        <Logo />
+        {signedOut ? (
+          <>
+            <h1 className="text-xl font-semibold">
+              Track health expenses, claims and reimbursements.
+            </h1>
+            {refused && (
+              <Notice>
+                That account isn't allowed to use Amicus. Sign in with an allowed, verified email.
+              </Notice>
+            )}
+            <a className={`${buttonClass("primary")} w-full`} href="/api/auth/login">
+              Sign in
+            </a>
+          </>
+        ) : (
+          <>
+            <Notice>Amicus could not be reached.</Notice>
+            <Button onClick={() => session.refetch()}>Try again</Button>
+          </>
+        )}
+      </Front>
     );
   }
-  if (!session.data) return <Frame>{null}</Frame>;
+  if (!session.data) return <Front>{null}</Front>;
   if (!entity) {
     return (
-      <Frame>
-        <main>
-          <p className="sub">You have no Entities yet.</p>
-        </main>
-      </Frame>
+      <Front>
+        <Logo />
+        <Empty icon="person" title="You have no Entities yet">
+          An Entity is the household whose health expenses you track. Ask its owner to add your
+          email.
+        </Empty>
+      </Front>
     );
   }
 
@@ -102,37 +122,21 @@ export function LiveApp() {
     await queryClient.invalidateQueries({ queryKey: ["model-key"] });
   };
 
+  const signedIn = !!session.data.csrf_token;
   return (
-    <Frame>
-      <Header
-        banner={
-          session.data.csrf_token
-            ? `Signed in as ${session.data.email}`
-            : `Development build · synthetic data only · acting as ${session.data.email}`
-        }
-        entities={entities}
-        entity={id}
-        onEntity={(e) => {
-          setEntityId(e);
-          setConversationId(undefined);
-        }}
-        screen={screen}
-        onScreen={setScreen}
-      >
-        {session.data.csrf_token && (
-          <button
-            type="button"
-            className="linkish"
-            onClick={async () => {
-              await signOut();
-              window.location.assign("/");
-            }}
-          >
-            Sign out
-          </button>
-        )}
-      </Header>
-      <main>
+    <AppShell
+      notice={signedIn ? undefined : "Development build · synthetic data only"}
+      email={session.data.email}
+      entities={entities}
+      entity={id}
+      onEntity={(e) => {
+        setEntityId(e);
+        setConversationId(undefined);
+      }}
+      screen={screen}
+      onScreen={setScreen}
+    >
+      <Legacy>
         {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
         {screen === "chat" && (
           <Chat
@@ -160,6 +164,14 @@ export function LiveApp() {
             people={entity.people}
             actions={actions}
             me={session.data.email}
+            onSignOut={
+              signedIn
+                ? async () => {
+                    await signOut();
+                    window.location.assign("/");
+                  }
+                : undefined
+            }
             modelKey={modelKey.data}
             onSaveKey={(key) => keyChanged(saveModelKey(key))}
             onRemoveKey={() => keyChanged(removeModelKey())}
@@ -175,7 +187,7 @@ export function LiveApp() {
             }
           />
         )}
-      </main>
-    </Frame>
+      </Legacy>
+    </AppShell>
   );
 }

@@ -12,6 +12,8 @@ interface Props {
   actions: Actions;
   /** The signed-in User's email, to tell owner from member. */
   me: string;
+  /** Signs the User out; absent where there is no sign-in, as in a development build. */
+  onSignOut?: () => void;
   /** The User's own OpenRouter key: only its last four characters ever come back. */
   modelKey?: ModelKey;
   onSaveKey?: (key: string) => Promise<void>;
@@ -28,6 +30,7 @@ export function Settings({
   people,
   actions,
   me,
+  onSignOut,
   modelKey,
   onSaveKey,
   onRemoveKey,
@@ -183,6 +186,16 @@ export function Settings({
         </div>
       </div>
       {agents}
+      <div className="card toolbar" style={{ marginTop: 16 }}>
+        <span className="grow">
+          <b>Account</b> <span className="muted">· signed in as {me}</span>
+        </span>
+        {onSignOut && (
+          <button type="button" className="btn ghost" onClick={onSignOut}>
+            Sign out
+          </button>
+        )}
+      </div>
       {planActions &&
         plans.map((p) => (
           <div key={p.id} style={{ marginTop: 16 }}>
