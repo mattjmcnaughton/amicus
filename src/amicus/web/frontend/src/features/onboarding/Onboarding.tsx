@@ -75,17 +75,17 @@ export function Onboarding(props: OnboardingProps) {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 pt-4 pb-10 md:px-8 md:pt-8">
-      <header className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
+      <header className="space-y-1">
+        <div className="flex items-center justify-between gap-3">
           <h1 className={screenTitle}>Set up Amicus</h1>
-          <p className="max-w-prose text-muted">
-            Four steps, so Amicus knows your family, your coverage, where you get care and which
-            model reads your documents. Skip any of them and come back later.
-          </p>
+          <Button variant="ghost" className="-mr-2.5 shrink-0 whitespace-nowrap" onClick={onClose}>
+            {allDone ? "Done" : "Finish later"}
+          </Button>
         </div>
-        <Button variant="ghost" className="shrink-0 whitespace-nowrap" onClick={onClose}>
-          {allDone ? "Done" : "Finish later"}
-        </Button>
+        <p className="max-w-prose text-muted">
+          Four steps, so Amicus knows your family, your coverage, where you get care and which model
+          reads your documents. Skip any of them and come back later.
+        </p>
       </header>
 
       <ol className="grid grid-cols-4 gap-1.5">
@@ -404,15 +404,15 @@ export function SetupPrompt({
   if (done === STEPS.length) return null;
   const open = STEPS.filter(([id]) => !status[id]).map(([, , short]) => short.toLowerCase());
   return (
-    <Card tone="pine" className="flex flex-wrap items-center gap-3">
-      <span className="min-w-0 flex-1 basis-60">
+    <Card tone="pine" className="flex h-full items-center gap-3 py-2.5 pr-2.5">
+      <span className="min-w-0 flex-1">
         <span className="block font-semibold">Finish setting up Amicus</span>
         <span className="block text-sm text-muted">
           {done} of {STEPS.length} done. Still to do: {open.join(", ")}.
         </span>
       </span>
-      <Button variant="primary" onClick={onOpen}>
-        {done === 0 ? "Start setup" : "Continue setup"}
+      <Button variant="primary" className="shrink-0" onClick={onOpen}>
+        {done === 0 ? "Start" : "Continue"}
       </Button>
     </Card>
   );

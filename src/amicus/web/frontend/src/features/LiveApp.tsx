@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { Button, Empty, Kit, Logo, Notice } from "../kit";
+import { Button, Empty, Kit, Logo, Notice, Skeleton, screenTitle } from "../kit";
 import { AppShell, type Screen } from "./Shell";
 import { LiveActivity } from "./activity/Activity";
 import { CheckinCard } from "./checkin/CheckinCard";
@@ -54,6 +54,23 @@ function Front({ children }: { children: ReactNode }) {
     <Kit className="grid min-h-dvh place-items-center p-6">
       <main className="w-full max-w-sm space-y-5">{children}</main>
     </Kit>
+  );
+}
+
+/**
+ * A screen whose records are on their way: its title over rows, in the box the
+ * screen itself uses (`className`), so nothing moves when the records arrive.
+ */
+function Arriving({
+  title,
+  className,
+  error,
+}: { title: string; className: string; error?: string }) {
+  return (
+    <div className={className}>
+      <h1 className={screenTitle}>{title}</h1>
+      {error ? <Notice>{error}</Notice> : <Skeleton rows={5} />}
+    </div>
   );
 }
 
@@ -116,7 +133,13 @@ export function LiveApp() {
       </Front>
     );
   }
-  if (!session.data) return <Front>{null}</Front>;
+  if (!session.data)
+    return (
+      <Front>
+        <Logo />
+        <Skeleton rows={2} />
+      </Front>
+    );
   if (!entity) {
     return (
       <Front>
@@ -191,9 +214,14 @@ export function LiveApp() {
         />
       )}
       {screen === "log" && !setup && (
-        <div className="mx-auto max-w-3xl space-y-3 px-4 pt-4 empty:hidden md:px-8 md:pt-6">
-          <LiveSetupPrompt entityId={id} onOpen={() => navigate({ search: { setup: true } })} />
-          <CheckinCard week={checkin.checkin?.current} onOpen={() => showCheckin(true)} />
+        // Nudges above the Log: side by side where there is room, and gone when done.
+        <div className="mx-auto flex max-w-3xl flex-wrap gap-2 px-4 pt-4 md:px-8 md:pt-6 [&:not(:has(*>*))]:hidden [&>*]:min-w-0 [&>*]:flex-[1_1_18rem] empty:[&>*]:hidden">
+          <div>
+            <LiveSetupPrompt entityId={id} onOpen={() => navigate({ search: { setup: true } })} />
+          </div>
+          <div>
+            <CheckinCard week={checkin.checkin?.current} onOpen={() => showCheckin(true)} />
+          </div>
         </div>
       )}
       {search.checkin && (
@@ -229,6 +257,11 @@ export function LiveApp() {
               </div>
             </div>
           )}
+          {!expenses.data && !expenses.isError && (
+            <div className="px-4 py-4 md:px-8 md:py-6">
+              <Arriving title="Log" className="mx-auto max-w-3xl space-y-5" />
+            </div>
+          )}
           {expenses.data && (
             <Log
               expenses={expenses.data}
@@ -244,6 +277,13 @@ export function LiveApp() {
             />
           )}
         </>
+      )}
+      {screen === "settings" && !members.data && (
+        <Arriving
+          title="Settings"
+          className="mx-auto max-w-3xl space-y-10 px-4 pt-5 md:px-8 md:pt-8"
+          error={members.isError ? "Settings could not be loaded. Try again." : undefined}
+        />
       )}
       {screen === "settings" && members.data && (
         <Settings

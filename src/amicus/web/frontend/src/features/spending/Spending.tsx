@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -325,8 +325,24 @@ function ComingSoon({ title, children }: { title: string; children: string }) {
   );
 }
 
-// Drawn small so labels stay legible when a phone scales the chart down.
-const CHART_W = 480;
+/**
+ * A chart is drawn at the width it has, not scaled to it, so its labels are the
+ * same 12 px on a phone and a wide screen. 480 until it has been measured.
+ */
+function useChartWidth() {
+  const ref = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(480);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) setWidth(Math.round(entry.contentRect.width));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 const CHART_H = 180;
 const PAD = { left: 48, right: 6, top: 8, bottom: 22 };
 
@@ -344,13 +360,16 @@ function MonthBars({
 }: { series: SpendingSeries[]; colours: string[]; measure: Measure }) {
   const totals = MONTHS.map((_, m) => sum(series.map((s) => s[measure][m])));
   const top = niceMax(Math.max(...totals));
+  const [chart, chartW] = useChartWidth();
   const plotH = CHART_H - PAD.top - PAD.bottom;
-  const slot = (CHART_W - PAD.left - PAD.right) / 12;
+  const slot = (chartW - PAD.left - PAD.right) / 12;
   const y = (cents: number) => PAD.top + plotH - (cents / top) * plotH;
   return (
     <figure>
       <svg
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+        ref={chart}
+        viewBox={`0 0 ${chartW} ${CHART_H}`}
+        height={CHART_H}
         className="w-full"
         role="img"
         aria-labelledby="spending-bars"
@@ -360,7 +379,7 @@ function MonthBars({
             ", ",
           ) || "Nothing spent this year"}
         </title>
-        <Axis top={top} y={y} />
+        <Axis top={top} y={y} chartW={chartW} />
         {MONTHS.map((name, m) => {
           let base = 0;
           return (
@@ -412,14 +431,14 @@ function MonthBars({
   );
 }
 
-function Axis({ top, y }: { top: number; y: (c: number) => number }) {
+function Axis({ top, y, chartW }: { top: number; y: (c: number) => number; chartW: number }) {
   return (
     <>
       {[0, 0.5, 1].map((f) => (
         <g key={f}>
           <line
             x1={PAD.left}
-            x2={CHART_W - PAD.right}
+            x2={chartW - PAD.right}
             y1={y(top * f)}
             y2={y(top * f)}
             stroke="var(--color-line)"
@@ -459,14 +478,17 @@ function YearLine({
     label,
   ]);
   const top = niceMax(Math.max(last, ...marks.map(([v]) => v)));
+  const [chart, chartW] = useChartWidth();
   const plotH = CHART_H - PAD.top - PAD.bottom;
-  const slot = (CHART_W - PAD.left - PAD.right) / 12;
+  const slot = (chartW - PAD.left - PAD.right) / 12;
   const y = (cents: number) => PAD.top + plotH - (cents / top) * plotH;
   const x = (m: number) => PAD.left + (m + 1) * slot;
   const path = running.map((v, m) => `${m ? "L" : "M"}${x(m)},${y(v)}`).join(" ");
   return (
     <svg
-      viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+      ref={chart}
+      viewBox={`0 0 ${chartW} ${CHART_H}`}
+      height={CHART_H}
       className="w-full"
       role="img"
       aria-labelledby="spending-line"
@@ -474,12 +496,12 @@ function YearLine({
       <title id="spending-line">
         {`Running total ${money(last)}. In a year, US ${benchmark.label}: ${marks.map(([v, l]) => `${l} ${money(v)}`).join(", ")}.`}
       </title>
-      <Axis top={top} y={y} />
+      <Axis top={top} y={y} chartW={chartW} />
       {marks.map(([v, label]) => (
         <g key={label}>
           <line
             x1={PAD.left}
-            x2={CHART_W - PAD.right}
+            x2={chartW - PAD.right}
             y1={y(v)}
             y2={y(v)}
             stroke="var(--color-muted)"

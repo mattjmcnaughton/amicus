@@ -1,4 +1,4 @@
-import { Button, Card, sectionLabel } from "../../kit";
+import { Button, Card } from "../../kit";
 import type { CheckinWeek } from "./api";
 
 /**
@@ -8,16 +8,16 @@ import type { CheckinWeek } from "./api";
 export function CheckinCard({ week, onOpen }: { week?: CheckinWeek; onOpen: () => void }) {
   if (week?.state !== "due" && week?.state !== "overdue") return null;
   return (
-    <Card tone="pine" className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <div className="min-w-0 flex-1 basis-52 space-y-0.5">
-        <h2 className={sectionLabel}>Weekly check-in</h2>
+    <Card tone="pine" className="flex h-full items-center gap-3 py-2.5 pr-2.5">
+      <div className="min-w-0 flex-1">
+        <h2 className="font-semibold">Weekly check-in</h2>
         <p className="text-sm text-muted">
           {week.state === "overdue"
             ? "Last week's check-in is still open."
             : "Did anyone have an appointment or visit this week?"}
         </p>
       </div>
-      <Button variant="primary" onClick={onOpen}>
+      <Button variant="primary" className="shrink-0" onClick={onOpen}>
         Check in
       </Button>
     </Card>

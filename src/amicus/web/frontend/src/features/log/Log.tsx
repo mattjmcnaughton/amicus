@@ -212,9 +212,6 @@ export function Log({
             Add expense
           </Button>
         </div>
-        <p className="text-sm text-muted">
-          Each visit, with the claim each provider sent for it, including self-paid care.
-        </p>
         <div className="-ml-2.5 flex flex-wrap items-center gap-x-1">
           <Button variant="ghost" icon="person" onClick={() => setView("providers")}>
             Providers
@@ -247,24 +244,36 @@ export function Log({
           )}
 
           <div className="space-y-2">
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-0 flex-[999_1_20rem]">
-                <Segmented
-                  legend="Show"
-                  hideLegend
-                  value={shown}
-                  onChange={setShown}
-                  options={[
-                    ["all", "All"],
-                    ["needs_you", `Needs you${count("needs_you") ? ` ${count("needs_you")}` : ""}`],
-                    ["waiting", "Waiting"],
-                    ["settled", "Settled"],
-                  ]}
+            <Segmented
+              legend="Show"
+              hideLegend
+              value={shown}
+              onChange={setShown}
+              options={[
+                ["all", "All"],
+                ["needs_you", `Needs you${count("needs_you") ? ` ${count("needs_you")}` : ""}`],
+                ["waiting", "Waiting"],
+                ["settled", "Settled"],
+              ]}
+            />
+            <div className="flex gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Icon
+                  name="search"
+                  className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-faint"
+                />
+                <input
+                  type="search"
+                  aria-label="Search by claim number or provider"
+                  placeholder="Claim number or provider"
+                  className={`${inputClass} pl-10`}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
               <select
                 aria-label="Patient"
-                className={`${inputClass} !w-auto flex-[1_1_9rem]`}
+                className={`${inputClass} !w-auto max-w-[45%] shrink-0`}
                 value={person}
                 onChange={(e) => setPerson(e.target.value)}
               >
@@ -273,20 +282,6 @@ export function Log({
                   <option key={p}>{p}</option>
                 ))}
               </select>
-            </div>
-            <div className="relative">
-              <Icon
-                name="search"
-                className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-faint"
-              />
-              <input
-                type="search"
-                aria-label="Search by claim number or provider"
-                placeholder="Search claim number or provider"
-                className={`${inputClass} pl-10`}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
             </div>
           </div>
 
