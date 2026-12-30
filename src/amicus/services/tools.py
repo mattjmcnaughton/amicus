@@ -624,9 +624,19 @@ async def read_claim(ctx: ReadContext, args: IdArgs) -> dict[str, Any]:
     all_plans = await plans.plans_of(ctx.session, ctx.entity.id)
     stage = claim_stage(e, all_plans)
     claim = e.claim
+    suggested = []
+    if e.visit_id is None:
+        visits = {v.id: v for v in await repo.visits(ctx.session, ctx.entity.id)}
+        facts = {vid: ledger.visit_facts(v) for vid, v in visits.items()}
+        suggested = [
+            visit_record(visits[vid], all_plans)
+            for vid in lifecycle.suggest_visits(ledger.claim_ref(e), facts)
+        ]
     return {
         "claim": {
             **claim_record(e, all_plans),
+            # Not linked to a visit yet: Amicus's best matches, nearest date first.
+            "suggested_visits": suggested,
             "note": e.note,
             "qualified_medical_expense": e.qualified_medical_expense,
             "filed_by": claim.filed_by if claim else None,

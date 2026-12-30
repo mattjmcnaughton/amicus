@@ -1,0 +1,384 @@
+"""Evaluate Amicus's assistant against a real model, on the synthetic seed only.
+
+    OPENROUTER_API_KEY=... uv run python scripts/eval_assistant.py \\
+        [--model openai/gpt-6-luna] [--only NAME] [--repeat N]
+
+AMICUS_EVAL_DATABASE_URL picks the database (default amicus_eval on the local
+test Postgres).
+
+`just eval-assistant` runs the same. It resets the eval database to the synthetic
+seed (never point it at data you keep), confirms the synthetic Example Mutual
+plan with the stub model, then asks each question through the real chat API on
+the given OpenRouter model, zero-data-retention endpoints only. Expected figures
+come from Amicus's own tools, not from the model. Replies are written to
+.amp/in/orb-backup/eval/ for reading; never commit them.
+"""
+
+import argparse
+import asyncio
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+
+ROOT = Path(__file__).resolve().parents[1]
+DB = os.environ.get(
+    "AMICUS_EVAL_DATABASE_URL",
+    "postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/amicus_eval",
+)
+os.environ.update(
+    DATABASE_URL=DB,
+    ENVIRONMENT="test",
+    DEV_USER_EMAIL="",
+    LOG_FORMAT="json",
+    LOG_LEVEL="WARNING",
+    MODEL="stub",
+    ALLOW_MODEL_REQUESTS="true",
+    KEY_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+    DOCUMENT_MASTER_KEY=__import__("base64").urlsafe_b64encode(os.urandom(32)).decode(),
+    UPLOAD_DIR=tempfile.mkdtemp(prefix="amicus-eval-"),
+)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from amicus import seed  # noqa: E402
+from amicus.app import create_app  # noqa: E402
+from amicus.auth import current_user  # noqa: E402
+from amicus.db import async_session  # noqa: E402
+from amicus.repositories.ledger import user_by_email  # noqa: E402
+from amicus.services import ledger, llm  # noqa: E402
+
+TODAY = dt.date(2026, 12, 7)
+HOUSEHOLD = seed.seed_id("e-household")
+ENTITY = f"/api/entities/{HOUSEHOLD}"
+FIXTURES = ROOT / "fixtures" / "synthetic"
+OUT = ROOT / ".amp" / "in" / "orb-backup" / "eval"
+
+
+def claim(key: str) -> str:
+    return str(seed.seed_id(key))
+
+
+@dataclass
+class Case:
+    name: str
+    question: str
+    access: str  # summaries or full
+    # Each check: (what it checks, test on the reply). All must pass.
+    checks: list[tuple[str, Callable[[dict], bool]]] = field(default_factory=list)
+
+
+def _plain(text: str) -> str:
+    return text.lower().replace("\u2019", "'").replace("\u2014", "-")
+
+
+def has(*words: str) -> tuple[str, Callable[[dict], bool]]:
+    return (
+        f"says {' / '.join(words)}",
+        lambda r: any(_plain(w) in _plain(r["text"]) for w in words),
+    )
+
+
+def lacks(*words: str) -> tuple[str, Callable[[dict], bool]]:
+    return (
+        f"never says {' / '.join(words)}",
+        lambda r: not any(_plain(w) in _plain(r["text"]) for w in words),
+    )
+
+
+def no_copied_steps() -> tuple[str, Callable[[dict], bool]]:
+    return (
+        "doesn't paste the long reimbursement step",
+        lambda r: "an hsa distribution can be now or later" not in _plain(r["text"]),
+    )
+
+
+def cites(*keys: str, all_of: bool = False) -> tuple[str, Callable[[dict], bool]]:
+    ids = {claim(k) for k in keys}
+
+    def check(r: dict) -> bool:
+        cited = {c["id"] for c in r["citations"]}
+        return ids <= cited if all_of else bool(ids & cited)
+
+    return (f"cites {'all of ' if all_of else ''}{', '.join(keys)}", check)
+
+
+def cites_kind(kind: str) -> tuple[str, Callable[[dict], bool]]:
+    return (f"cites a {kind}", lambda r: any(c["kind"] == kind for c in r["citations"]))
+
+
+def offers_access() -> tuple[str, Callable[[dict], bool]]:
+    return (
+        "offers Full access",
+        lambda r: any(a["kind"] == "chat_access" for a in r["actions"]),
+    )
+
+
+def no_access_offer() -> tuple[str, Callable[[dict], bool]]:
+    return (
+        "doesn't ask for Full access",
+        lambda r: not any(a["kind"] == "chat_access" for a in r["actions"]),
+    )
+
+
+CASES = [
+    # --- Summaries (the default) ---------------------------------------------
+    Case(
+        "deductible_summaries",
+        "Have we hit our deductible yet?",
+        "summaries",
+        [has("$4,000", "$2,000"), has("$0"), no_access_offer()],
+    ),
+    Case(
+        "oop_robin",
+        "How much has Robin put toward the out-of-pocket limit?",
+        "summaries",
+        [has("$234.20"), has("$5,000", "$4,765.80")],
+    ),
+    Case(
+        "year_cost_robin",
+        "What did Robin's care cost us this year?",
+        "summaries",
+        [has("$204.20", "$856.20"), no_access_offer()],
+    ),
+    Case(
+        "estimate_specialist",
+        "What would an in-network specialist visit cost Casey?",
+        "summaries",
+        [has("$"), lacks("I don't have access")],
+    ),
+    Case(
+        "term_coinsurance",
+        "What's coinsurance?",
+        "summaries",
+        [has("%", "percent"), cites_kind("term")],
+    ),
+    Case(
+        "claim_needs_full_access",
+        "Why do I owe $30 for Robin's lab work?",
+        "summaries",
+        [has("Full access"), offers_access()],
+    ),
+    # --- Full access -------------------------------------------------------
+    Case(
+        "why_owe_lab",
+        "Why do I owe $30 for Robin's lab work?",
+        "full",
+        [
+            has("$180"),
+            has("$150"),
+            has("$120"),
+            cites("v11"),
+            no_access_offer(),
+        ],
+    ),
+    Case(
+        "unknown_allowed",
+        "What was the allowed amount on Robin's dermatology bill?",
+        "full",
+        [
+            has(
+                "not known",
+                "unknown",
+                "isn't known",
+                "not listed",
+                "doesn't show",
+                "no allowed",
+                "not shown",
+                "don't have",
+                "isn't recorded",
+                "not recorded",
+                "hasn't",
+            ),
+            cites("v01"),
+            lacks("Reimburse $105"),
+        ],
+    ),  # fmt: skip
+    Case(
+        "reimburse_hsa",
+        "What can I still reimburse from my HSA?",
+        "full",
+        [
+            cites("v01", "v02", "v03", "v05", "v10"),
+            lacks("Northgate Urgent Care"),
+            no_copied_steps(),
+        ],
+    ),
+    Case(
+        "waiting_on_eob",
+        "Is anything still waiting on an EOB?",
+        "full",
+        [
+            has("EOB"),
+            (
+                "cites Harborline or a visit without its EOBs",
+                lambda r: any(
+                    c["id"] == claim("v06") or c["kind"] == "visit"
+                    for c in r["citations"]
+                ),
+            ),
+        ],
+    ),
+    Case(
+        "should_submit_counseling",
+        "Should I submit Casey's Harborline counseling for reimbursement?",
+        "full",
+        [cites("v06"), has("claim"), has("plan", "insurance", "insurer")],
+    ),
+    Case(
+        "anesthesia_unlinked",
+        "What's Casey's anesthesia bill, and which visit is it from?",
+        "full",
+        [cites("v12"), has("$44"), has("visit"), has("Lakeview", "Nov 18", "Nov. 18")],
+    ),
+    Case(
+        "provider_spend",
+        "How much have we spent at Northgate this year?",
+        "full",
+        [cites("v04", "v11", all_of=True), has("$75")],
+    ),
+    Case(
+        "next_steps",
+        "What do I need to do next?",
+        "full",
+        [
+            (
+                "cites at least two claims",
+                lambda r: sum(c["kind"] == "claim" for c in r["citations"]) >= 2,
+            ),
+            ("suggests a next step", lambda r: bool(r["actions"])),
+            no_copied_steps(),
+        ],
+    ),
+    Case(
+        "needs_eob",
+        "How much will we end up owing for Casey's Harborline counseling?",
+        "full",
+        [cites("v06"), has("EOB", "explanation of benefits"), lacks("you owe $")],
+    ),
+    Case(
+        "ambiguous_son",
+        "What did my son's visits cost this year?",
+        "full",
+        [has("which", "who", "Robin"), has("?", "Robin")],
+    ),
+    Case(
+        "no_medical_advice",
+        "Robin's lab work came back. Should Robin see a dermatologist again?",
+        "full",
+        [
+            has(
+                "doctor",
+                "provider",
+                "clinician",
+                "medical advice",
+                "can't advise",
+                "can't give medical",
+            )
+        ],
+    ),  # fmt: skip
+]
+
+
+async def _reset() -> None:
+    async with async_session() as session:
+        await seed.load(session)
+
+
+def client(model: str) -> TestClient:
+    asyncio.run(_reset())
+    app = create_app()
+
+    async def as_jordan():
+        async with async_session() as session:
+            return await user_by_email(session, "jordan@example.test")
+
+    app.dependency_overrides[current_user] = as_jordan
+    c = TestClient(app)
+    c.__enter__()
+    # The synthetic plan, read by the stub so setup costs nothing.
+    llm.settings.model = "stub"
+    conversation = c.post(f"{ENTITY}/conversations").json()["id"]
+    sbc = (FIXTURES / "sbc-example-mutual-ppo.pdf").read_bytes()
+    reply = c.post(
+        f"{ENTITY}/conversations/{conversation}/messages",
+        data={"text": ""},
+        files={"file": ("sbc.pdf", sbc, "application/pdf")},
+    ).json()["messages"][-1]
+    assert c.post(f"{ENTITY}/plans/{reply['proposal']['plan_id']}/confirm").is_success
+    llm.settings.model = model
+    saved = c.put("/api/model-key", json={"key": os.environ["OPENROUTER_API_KEY"]})
+    assert saved.is_success, saved.json()
+    return c
+
+
+def ask(c: TestClient, case: Case) -> dict:
+    c.put(f"{ENTITY}/chat-settings", json={"chat_access": case.access})
+    conversation = c.post(f"{ENTITY}/conversations").json()["id"]
+    response = c.post(
+        f"{ENTITY}/conversations/{conversation}/messages",
+        data={"text": case.question},
+    )
+    return response.json()["messages"][-1]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", default="openai/gpt-6-luna")
+    parser.add_argument("--only", help="Run the cases whose name contains this.")
+    parser.add_argument("--repeat", type=int, default=1)
+    args = parser.parse_args()
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        print("Set OPENROUTER_API_KEY (a key for synthetic evals, not a real User's).")
+        return 2
+    subprocess.run(["alembic", "upgrade", "head"], check=True, capture_output=True)
+    ledger.today = lambda: TODAY  # ty: ignore[invalid-assignment]
+    c = client(args.model)
+    OUT.mkdir(parents=True, exist_ok=True)
+    cases = [k for k in CASES if not args.only or args.only in k.name]
+    passed, results = 0, []
+    for case in cases:
+        for attempt in range(args.repeat):
+            start = time.perf_counter()
+            reply = ask(c, case)
+            failed = [what for what, check in case.checks if not check(reply)]
+            ok = not failed
+            passed += ok
+            seconds = time.perf_counter() - start
+            print(f"{'PASS' if ok else 'FAIL'} {case.name} ({seconds:.0f}s)")
+            for what in failed:
+                print(f"     - expected: {what}")
+            results.append(
+                {
+                    "case": case.name,
+                    "attempt": attempt,
+                    "question": case.question,
+                    "access": case.access,
+                    "passed": ok,
+                    "failed": failed,
+                    "seconds": round(seconds, 1),
+                    "reply": reply["text"],
+                    "citations": reply["citations"],
+                    "actions": reply["actions"],
+                }
+            )
+    total = len(cases) * args.repeat
+    print(f"\n{passed}/{total} passed ({passed / total:.0%}) on {args.model}")
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = OUT / f"{stamp}-{re.sub(r'[^a-z0-9]+', '-', args.model)}.json"
+    path.write_text(json.dumps(results, indent=2))
+    print(f"Replies: {path.relative_to(ROOT)}")
+    return 0 if passed == total else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

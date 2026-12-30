@@ -96,6 +96,11 @@ gate-expensive: gate test-integration test-e2e
 # Everything including external
 gate-external: gate-expensive test-external
 
+# Ask the assistant the eval questions on a real model (synthetic seed only;
+# needs OPENROUTER_API_KEY, a key for evals rather than a real User's)
+eval-assistant *args:
+    uv run python scripts/eval_assistant.py {{args}}
+
 # Start backend dev server
 dev-be:
     uv run uvicorn amicus.app:app --reload --no-access-log
