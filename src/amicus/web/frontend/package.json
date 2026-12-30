@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && tsc -b",
+    "build": "vite build && tsc -b && node scripts/check-dist.mjs",
     "preview": "vite preview",
     "storybook": "storybook dev --port 6006 --no-open",
     "build-storybook": "storybook build",
