@@ -34,3 +34,12 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
     command: >-
       sh -c 'python3 -m alembic upgrade head; exec sleep infinity'
+  # Scheduled work (the weekly check-in and Web Push nudges). A tick is finite
+  # and each notification kind is claimed once per local day, so running it
+  # every 5 minutes is safe; a failed tick is logged and the next one retries.
+  jobs:
+    env:
+      PYTHONPATH: src:pydeps
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: >-
+      sh -c 'while true; do python3 -m amicus.jobs.tick; sleep 300; done'
