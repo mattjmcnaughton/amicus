@@ -1,9 +1,13 @@
 """The MCP server at /mcp, reached the way outside agents reach it."""
 
 import base64
+import io
 import json
 import uuid
 from pathlib import Path
+
+import pytest
+from PIL import Image
 
 from amicus.config import settings
 from amicus.seed import seed_id
@@ -278,17 +282,37 @@ def test_summaries_reads_figures_only_and_full_access_reads_records(
     assert "Lakeview Pediatric Dental" in claim["label"]
 
 
-def test_a_document_comes_back_with_its_file_as_a_resource(client, monkeypatch):
+def screenshot(fmt: str) -> bytes:
+    """A synthetic screenshot, drawn here: a grey card with a teal bar."""
+    image = Image.new("RGB", (64, 40), "lightgrey")
+    image.paste("teal", (4, 4, 60, 12))
+    out = io.BytesIO()
+    image.save(out, fmt)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("data", "content_type"),
+    [
+        pytest.param(
+            (FIXTURES / "eob-harborline-counseling.pdf").read_bytes(),
+            "application/pdf",
+            id="pdf",
+        ),
+        pytest.param(screenshot("PNG"), "image/png", id="png"),
+        pytest.param(screenshot("JPEG"), "image/jpeg", id="jpeg"),
+    ],
+)
+def test_a_document_comes_back_with_its_file(client, monkeypatch, data, content_type):
     allow(monkeypatch)
     key = new_key(client)
-    pdf = (FIXTURES / "eob-harborline-counseling.pdf").read_bytes()
     chat = client.post(f"/api/entities/{HOUSEHOLD}/conversations").json()["id"]
     sent = client.post(
         f"/api/entities/{HOUSEHOLD}/conversations/{chat}/messages",
         data={"text": ""},
-        files={"file": ("eob.pdf", pdf, "application/pdf")},
+        files={"file": ("upload", data, content_type)},
     )
-    document = sent.json()["messages"][-1]["proposal"]["document_id"]
+    document = sent.json()["messages"][0]["document"]["id"]
     args = {"id": document, "include_file": True}
     assert read(client, key, "read_document", **args).startswith("summaries_only:")
 
@@ -300,6 +324,12 @@ def test_a_document_comes_back_with_its_file_as_a_resource(client, monkeypatch):
     assert "file" not in reply["structuredContent"]["document"]
     text_block, file_block = reply["content"]
     assert json.loads(text_block["text"]) == reply["structuredContent"]
-    resource = file_block["resource"]
-    assert (file_block["type"], resource["mimeType"]) == ("resource", "application/pdf")
-    assert base64.b64decode(resource["blob"]) == pdf
+    if content_type == "application/pdf":
+        assert file_block["type"] == "resource"
+        file_block = file_block["resource"]
+        sent_back = file_block["blob"]
+    else:
+        assert file_block["type"] == "image"
+        sent_back = file_block["data"]
+    assert file_block["mimeType"] == content_type
+    assert base64.b64decode(sent_back) == data
