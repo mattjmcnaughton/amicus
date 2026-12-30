@@ -280,6 +280,39 @@ def test_export_holds_every_record_and_the_uploaded_file(client):
     assert client.get(f"{ENTITY}/export").status_code == 404
 
 
+def test_a_repeat_import_warns_on_the_card_and_can_still_be_confirmed(client):
+    pdf = "eob-harborline-counseling.pdf"
+    first = send(client, conversation(client), pdf=pdf)["proposal"]
+    assert first["duplicate"] is None
+    client.post(f"{ENTITY}/proposals/{first['id']}/confirm", json={})
+
+    again = send(client, conversation(client), pdf=pdf)
+    repeat = again["proposal"]["duplicate"]
+    assert (repeat["reason"], repeat["expense_id"]) == ("same_file", str(HARBORLINE))
+    assert dt.date.fromisoformat(repeat["date"])  # when it was first uploaded
+    assert "imported this before" in again["text"]
+    done = client.post(f"{ENTITY}/proposals/{again['proposal']['id']}/confirm", json={})
+    assert done.status_code == 200, done.json()
+
+    # Another file naming the same claim number (a copy saved from the portal).
+    copy = (FIXTURES / pdf).read_bytes() + b"\n% saved again\n"
+    response = client.post(
+        f"{ENTITY}/conversations/{conversation(client)}/messages",
+        data={"text": ""},
+        files={"file": ("copy.pdf", copy, "application/pdf")},
+    )
+    duplicate = response.json()["proposals"][0]["duplicate"]
+    assert duplicate["reason"] == "same_claim_number"
+    assert duplicate["expense_id"] == str(HARBORLINE)
+
+
+def test_a_dismissed_upload_is_not_a_repeat(client):
+    pdf = "receipt-cedar-hollow-pharmacy.pdf"
+    first = send(client, conversation(client), pdf=pdf)["proposal"]
+    client.post(f"{ENTITY}/proposals/{first['id']}/discard")
+    assert send(client, conversation(client), pdf=pdf)["proposal"]["duplicate"] is None
+
+
 def test_files_that_are_not_documents_are_refused(client):
     c = conversation(client)
     response = client.post(

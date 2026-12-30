@@ -13,7 +13,7 @@ from typing import Any
 
 import structlog
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus import audit, dtos
@@ -108,6 +108,7 @@ def proposal_out(p: Proposal) -> dict:
         "document_id": str(p.document_id) if p.document_id else None,
         "payload": p.payload,
         "provenance": p.provenance,
+        "duplicate": p.duplicate,
     }
 
 
@@ -368,9 +369,16 @@ async def _read_document(
     if not extraction.expenses:
         return "nothing_extracted"
     matched = []
+    same_file = await _same_file(session, document)
+    repeats = 0
     for position, found in enumerate(extraction.expenses):
         expense = await _match(session, entity, found)
         matched.append((found, expense))
+        number = found.claim.claim_number if found.claim else None
+        duplicate = same_file or (
+            await _same_claim_number(session, entity, number) if number else None
+        )
+        repeats += duplicate is not None
         session.add(
             Proposal(
                 entity_id=entity.id,
@@ -381,7 +389,14 @@ async def _read_document(
                 payload=_payload(found),
                 provenance=_found_provenance(found, document.id),
                 position=position,
+                duplicate=duplicate,
             )
+        )
+    if repeats:
+        reply.text += (
+            " You may have imported this before; check before confirming."
+            if repeats == len(matched)
+            else f" {repeats} of its claims may already be in your Log."
         )
     if len(matched) == 1:
         expense = matched[0][1]
@@ -441,6 +456,56 @@ def _found_provenance(found: ExtractedExpense, document_id: uuid.UUID) -> dict:
         for name, entry in plans._provenance(line.evidence, document_id).items():
             provenance[f"service_lines.{n}.{name}"] = entry
     return provenance
+
+
+async def _same_file(session: AsyncSession, document: Document) -> dict | None:
+    """The first earlier upload of the same file that something kept: a saved
+    expense, or a proposal not dismissed. None for a new file."""
+    earlier = await session.execute(
+        select(Document.created_at, Document.expense_id)
+        .where(
+            Document.entity_id == document.entity_id,
+            Document.sha256 == document.sha256,
+            Document.id != document.id,
+            or_(
+                Document.expense_id.is_not(None),
+                exists().where(
+                    Proposal.document_id == Document.id,
+                    Proposal.status != "discarded",
+                ),
+            ),
+        )
+        .order_by(Document.created_at)
+        .limit(1)
+    )
+    row = earlier.first()
+    if row is None:
+        return None
+    return {
+        "reason": "same_file",
+        "date": row.created_at.date().isoformat(),
+        "expense_id": str(row.expense_id) if row.expense_id else None,
+    }
+
+
+async def _same_claim_number(
+    session: AsyncSession, entity: Entity, number: str
+) -> dict | None:
+    """The logged expense whose claim has this number, if any."""
+    logged = await session.scalar(
+        select(Expense)
+        .join(Claim, Claim.expense_id == Expense.id)
+        .where(Expense.entity_id == entity.id, Claim.claim_number == number.strip())
+        .order_by(Expense.date)
+        .limit(1)
+    )
+    if logged is None:
+        return None
+    return {
+        "reason": "same_claim_number",
+        "date": logged.date.isoformat(),
+        "expense_id": str(logged.id),
+    }
 
 
 async def _match(

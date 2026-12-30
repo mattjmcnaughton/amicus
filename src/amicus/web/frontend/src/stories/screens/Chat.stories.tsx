@@ -62,6 +62,29 @@ export const ProposalConfirmed: Story = {
     })),
   },
 };
+/** The same claim number is already in the Log: the card warns, and Confirm still works. */
+export const ImportedBefore: Story = {
+  args: {
+    conversations: conversations.map((c) => ({
+      ...c,
+      messages: c.messages.map((m) =>
+        m.proposal
+          ? {
+              ...m,
+              proposal: {
+                ...m.proposal,
+                duplicate: {
+                  reason: "same_claim_number" as const,
+                  date: "2026-09-03",
+                  expense_id: "v06",
+                },
+              },
+            }
+          : m,
+      ),
+    })),
+  },
+};
 export const Empty: Story = { args: { conversations: [] } };
 /** The conversations have arrived and the open one has not yet. */
 export const Loading: Story = {

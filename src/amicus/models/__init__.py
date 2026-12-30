@@ -740,6 +740,9 @@ class Proposal(Base):
     provenance: Mapped[Provenance] = mapped_column(SealedJSON, default=dict)
     # Order among one reply's proposals: an EOB's claims, as the document lists them.
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # An earlier import this may repeat, to warn about (never to refuse):
+    # {reason: same_file | same_claim_number, date, expense_id}. IDs and dates only.
+    duplicate: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class Plan(Base):

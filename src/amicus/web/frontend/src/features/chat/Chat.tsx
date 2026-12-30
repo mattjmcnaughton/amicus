@@ -292,6 +292,23 @@ function ProposalCard({
           {doubts.map((f) => `${LABELS[f]}: ${show(f, values[f])}`).join(" · ")}
         </p>
       )}
+      {pending && proposal.duplicate && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <Pill tone="honey">Imported before?</Pill>
+          {proposal.duplicate.reason === "same_file"
+            ? `You uploaded this file on ${shortDate(proposal.duplicate.date)}.`
+            : `This claim number is already in your Log, on the ${shortDate(proposal.duplicate.date)} claim.`}{" "}
+          Confirm only if it's new.
+          {proposal.duplicate.expense_id && onOpen && (
+            <Button
+              variant="ghost"
+              onClick={() => onOpen({ kind: "claim", id: proposal.duplicate?.expense_id ?? "" })}
+            >
+              Open it
+            </Button>
+          )}
+        </p>
+      )}
       {why && (
         <div className="space-y-2 border-t border-plum/20 pt-3">
           <dl className="space-y-2 text-sm">

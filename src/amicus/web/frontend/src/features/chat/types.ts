@@ -18,6 +18,15 @@ export interface Proposal {
   document_id: string | null;
   payload: Record<string, unknown>;
   provenance: Record<string, Provenance>;
+  /** An earlier import this may repeat: the card warns, and Confirm still works. */
+  duplicate?: Duplicate | null;
+}
+
+export interface Duplicate {
+  reason: "same_file" | "same_claim_number";
+  /** When the file was first uploaded, or the logged claim's date of service. */
+  date: string;
+  expense_id: string | null;
 }
 
 /** A proposal still waiting for a yes or no, and the conversation it is in. */
