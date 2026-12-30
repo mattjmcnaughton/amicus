@@ -22,6 +22,7 @@ import {
   removeModelKey,
   saveModelKey,
 } from "./api";
+import { LiveBugReports } from "./bugReport/BugReports";
 import { LiveReportBug } from "./bugReport/ReportBug";
 import { Chat } from "./chat/Chat";
 import { Landing } from "./landing/Landing";
@@ -198,7 +199,7 @@ export function LiveApp() {
             />
           }
           // More sections, one per feature, each a kit Section.
-          extra={null}
+          extra={session.data.admin && <LiveBugReports />}
         />
       )}
     </AppShell>

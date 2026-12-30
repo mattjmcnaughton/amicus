@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Empty, Notice, Pill, Skeleton, sectionLabel, type Tone } from "../../kit";
+import { Empty, Notice, Pill, rowClass, rowsClass, Section, Skeleton, type Tone } from "../../kit";
 import { type BugReport, getReports, type ReportStatus, setReportStatus } from "../api";
 
 const KIND: Record<BugReport["kind"], string> = { bug: "Bug", idea: "Idea", fix: "Wording" };
@@ -24,29 +24,29 @@ export function BugReports({
 }) {
   const [error, setError] = useState<string>();
   return (
-    <section aria-labelledby="bug-reports" className="space-y-3">
-      <h2 id="bug-reports" className={sectionLabel}>
-        Bug reports
-      </h2>
+    <Section
+      title="Bug reports"
+      note="Only you see these. They stay in Amicus; nothing is sent anywhere."
+    >
       {error && <Notice>{error}</Notice>}
       {reports.length === 0 ? (
         <Empty icon="bug" title="No reports yet">
           Press Ctrl . or the bug button on any screen to note a bug, an idea or a wording fix.
         </Empty>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className={rowsClass}>
           {reports.map((r) => {
             const [, label, tone] = STATUS.find(([s]) => s === r.status) ?? STATUS[0];
             return (
-              <li key={r.id} className="space-y-2 py-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <li key={r.id} className={`${rowClass} py-3`}>
+                <div className="flex w-full flex-wrap items-center gap-2 text-xs text-muted">
                   <Pill tone={tone}>{label}</Pill>
                   <span className="font-semibold text-ink">{KIND[r.kind]}</span>
                   <span>
                     {day(r.created_at)} · {SCREEN[r.context.screen] ?? r.context.screen}
                   </span>
                 </div>
-                <p className="whitespace-pre-wrap break-words text-sm">{r.note}</p>
+                <p className="w-full whitespace-pre-wrap break-words text-sm">{r.note}</p>
                 <label className="flex items-center gap-2 text-xs text-muted">
                   Status
                   <select
@@ -73,7 +73,7 @@ export function BugReports({
           })}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }
 
