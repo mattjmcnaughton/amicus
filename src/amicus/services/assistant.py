@@ -431,6 +431,7 @@ async def answer(
     history: list[Message],
     question: str,
     key: SecretStr | None,
+    think_harder: bool = False,
 ) -> Answer:
     ctx = tools.ReadContext(session, user, entity)
     access = (
@@ -454,7 +455,11 @@ async def answer(
     text = ""
     for round_ in range(MAX_ROUNDS):
         turn = await llm.chat_turn(
-            key, messages, schemas, final=round_ == MAX_ROUNDS - 1
+            key,
+            messages,
+            schemas,
+            final=round_ == MAX_ROUNDS - 1,
+            think_harder=think_harder,
         )
         if not turn["tool_calls"]:
             text = turn["content"]

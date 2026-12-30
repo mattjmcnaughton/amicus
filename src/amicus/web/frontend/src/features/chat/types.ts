@@ -82,6 +82,8 @@ export interface Message {
   proposals?: Proposal[];
   citations?: Citation[];
   actions?: ChatAction[];
+  /** The answer came from the stronger, costlier model ("Think harder"). */
+  thought_harder?: boolean;
 }
 
 /** Every proposal a reply carries, in the order they were read. */
@@ -101,7 +103,7 @@ export interface Conversation extends ConversationSummary {
 export interface ChatActions {
   newConversation(): Promise<string>;
   /** Each file becomes its own message, read into its own proposal; the first carries the text. */
-  send(conversationId: string, text: string, files?: File[]): Promise<void>;
+  send(conversationId: string, text: string, files?: File[], thinkHarder?: boolean): Promise<void>;
   confirm(proposalId: string, edits: Record<string, unknown>): Promise<void>;
   discard(proposalId: string): Promise<void>;
 }
@@ -190,6 +192,8 @@ export interface ModelKey {
   hint: string | null;
   model: string;
   provider: string;
+  /** The OpenRouter model "Think harder" asks instead. */
+  think_harder_model?: string;
 }
 
 export const CATEGORY_LABELS: Record<string, string> = {

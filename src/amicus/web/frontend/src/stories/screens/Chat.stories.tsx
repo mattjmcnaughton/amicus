@@ -46,6 +46,7 @@ const meta = {
   args: {
     conversations,
     modelLabel: "openai/gpt-6-luna through OpenRouter, zero data retention, your key",
+    thinkHarderModel: "anthropic/claude-sonnet-5.6",
   },
 } satisfies Meta<typeof Stateful>;
 export default meta;
@@ -190,4 +191,18 @@ export const CitedAnswerPanel: Story = {
 /** With Summaries access, a record-level question points to the setting. */
 export const NeedsFullAccess: Story = {
   args: { conversations: [needsFullAccessConversation], onOpen() {} },
+};
+/** "Think harder": an answer from the stronger model says it cost more. Press the bulb to switch it on. */
+export const ThoughtHarder: Story = {
+  args: {
+    conversations: [
+      {
+        ...explainClaimConversation,
+        messages: explainClaimConversation.messages.map((m) =>
+          m.role === "assistant" ? { ...m, thought_harder: true } : m,
+        ),
+      },
+    ],
+    onOpen() {},
+  },
 };

@@ -270,7 +270,7 @@ export function localChatActions(
       setConversations((cs) => [{ id, title: "New conversation", messages: [] }, ...cs]);
       return id;
     },
-    async send(conversationId, text, files = []) {
+    async send(conversationId, text, files = [], thinkHarder = false) {
       // As the API does it: each file is its own message with its own reply.
       const turn = (words: string, file?: File): Message[] => [
         {
@@ -280,7 +280,15 @@ export function localChatActions(
           document: file ? { id: newId("d"), type: "other", label: file.name, pages: 1 } : null,
           proposal: null,
         },
-        { id: newId("m"), role: "assistant", text: STUB_REPLY, document: null, proposal: null },
+        {
+          id: newId("m"),
+          role: "assistant",
+          text: STUB_REPLY,
+          document: null,
+          proposal: null,
+          // Documents are always read by the everyday model.
+          thought_harder: thinkHarder && !file,
+        },
       ];
       const added =
         files.length > 0 ? files.flatMap((f, i) => turn(i === 0 ? text : "", f)) : turn(text);

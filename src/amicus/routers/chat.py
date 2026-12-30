@@ -121,11 +121,12 @@ async def post_message(
     text: Annotated[str, Form(max_length=4000)] = "",
     file: Annotated[UploadFile | None, File()] = None,
     files: Annotated[list[UploadFile] | None, File()] = None,
+    think_harder: Annotated[bool, Form()] = False,
 ) -> dict:
     """Posts text and up to 10 files: `file` (one) and/or repeated `files`.
 
     Each file becomes its own document and proposal; see chat.post for the
-    reply shape.
+    reply shape. `think_harder` answers a question with the stronger model.
     """
     entity = await entity_for(session, user, entity_id)
     uploads = ([file] if file is not None else []) + (files or [])
@@ -139,7 +140,9 @@ async def post_message(
         if len(content) > settings.max_upload_bytes:
             raise RejectionError("file_too_large", "Files can be up to 10 MB.", 413)
         data.append(content)
-    return await chat.post(session, entity, user, conversation_id, text, data)
+    return await chat.post(
+        session, entity, user, conversation_id, text, data, think_harder=think_harder
+    )
 
 
 # --- Proposals ----------------------------------------------------------------

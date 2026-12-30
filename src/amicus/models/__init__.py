@@ -734,6 +734,8 @@ class Message(Base):
     )
     # The answer needed a record-level tool that Summaries access refused.
     access_needed: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # The answer came from the stronger, costlier model ("Think harder").
+    thought_harder: Mapped[bool] = mapped_column(default=False, server_default="false")
     # clock_timestamp, not now(): a question and its reply share a transaction,
     # and now() would give both the same time and no reliable order.
     created_at: Mapped[datetime] = mapped_column(

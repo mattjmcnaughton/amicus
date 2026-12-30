@@ -191,6 +191,7 @@ export function LiveApp() {
           onSelect={setConversationId}
           actions={chatActions}
           modelLabel={modelKey.data?.provider ?? "your model"}
+          thinkHarderModel={modelKey.data?.think_harder_model}
           onReviewPlan={() => setScreen("settings")}
           suggestions={suggestions.data?.suggestions}
           onOpen={(target) => {

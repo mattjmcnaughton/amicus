@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # else is an OpenRouter model id, called on the User's own key and routed
     # only to zero-data-retention endpoints.
     model: str = "stub"
+    # The stronger model a person can switch on in chat ("Think harder") for one
+    # question or the rest of a conversation, with the same key and routing.
+    think_harder_model: str = "anthropic/claude-sonnet-5.6"
     openrouter_api_url: str = "https://openrouter.ai/api/v1"
     # Tests set this to false so no request reaches a model provider by accident.
     allow_model_requests: bool = True

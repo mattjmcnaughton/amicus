@@ -442,3 +442,75 @@ it("fills in a missing amount in Edit, in dollars, before saving", async () => {
   // Cents, and a blank amount is not known yet; untouched values are not sent.
   await waitFor(() => expect(saved).toEqual([{ billed_amount: 125050, plan_paid: null }]));
 });
+
+it("thinks harder for one question, or for the rest of the chat, and says it costs more", async () => {
+  const sent: [string, boolean | undefined][] = [];
+  const actions: ChatActions = {
+    newConversation: async () => "c1",
+    send: async (_id, text, _files, thinkHarder) => {
+      sent.push([text, thinkHarder]);
+    },
+    confirm: async () => {},
+    discard: async () => {},
+  };
+  const conversation = (id: string) => ({
+    id,
+    title: "Costs",
+    messages: [
+      { id: "m1", role: "user" as const, text: "Hi", document: null, proposal: null },
+      {
+        id: "m2",
+        role: "assistant" as const,
+        text: "A synthetic answer.",
+        document: null,
+        proposal: null,
+        thought_harder: true,
+      },
+    ],
+  });
+  const props = {
+    conversations: [],
+    onSelect: () => {},
+    actions,
+    modelLabel: "a synthetic model",
+    thinkHarderModel: "example/stronger-model-2",
+  };
+  const { rerender } = render(<Chat {...props} conversation={conversation("c1")} />);
+  expect(screen.getByText("Thought harder · cost more")).toBeTruthy();
+  const box = screen.getByRole("textbox", { name: "Message" });
+  const ask = async (text: string, count: number) => {
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(sent).toHaveLength(count));
+  };
+  const toggle = screen.getByRole("button", { name: "Think harder" });
+
+  fireEvent.click(toggle);
+  const panel = screen.getByRole("region", { name: "Think harder" });
+  expect(within(panel).getByText(/Thinking harder with Stronger Model 2/)).toBeTruthy();
+  expect(within(panel).getByText(/cost much more/)).toBeTruthy();
+  await ask("Once", 1);
+  // One question only: it drops back for the next.
+  await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
+  await ask("Back to usual", 2);
+
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("radio", { name: "Rest of this chat" }));
+  await ask("First of many", 3);
+  await ask("Second of many", 4);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  // Another conversation starts at the usual model.
+  rerender(<Chat {...props} conversation={conversation("c2")} />);
+  await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "Stop thinking harder" }));
+  await ask("Usual again", 5);
+
+  expect(sent).toEqual([
+    ["Once", true],
+    ["Back to usual", false],
+    ["First of many", true],
+    ["Second of many", true],
+    ["Usual again", false],
+  ]);
+});

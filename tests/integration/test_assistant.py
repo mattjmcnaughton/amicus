@@ -188,9 +188,9 @@ def test_follow_up_questions_see_the_conversation(client, monkeypatch):
     seen = []
     real = llm.chat_turn
 
-    async def spy(key, messages, schemas, final=False):
+    async def spy(key, messages, schemas, final=False, **kwargs):
         seen.append([m["role"] for m in messages])
-        return await real(key, messages, schemas, final)
+        return await real(key, messages, schemas, final, **kwargs)
 
     monkeypatch.setattr(llm, "chat_turn", spy)
     first = client.post(f"{ENTITY}/conversations").json()["id"]
@@ -286,6 +286,47 @@ def test_a_real_model_calls_tools_over_openrouter_and_cites_only_real_refs(
     assert [c["id"] for c in reply["citations"]] == [LAB]
 
 
+def test_think_harder_asks_the_stronger_model_for_one_answer_then_drops_back(
+    client, monkeypatch
+):
+    bodies = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/key"):
+            return httpx.Response(200, json={"data": {}})
+        bodies.append(json.loads(request.content))
+        message = {"content": "Synthetic answer.", "tool_calls": []}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    monkeypatch.setattr(llm, "transport", httpx.MockTransport(handle))
+    monkeypatch.setattr(llm.settings, "model", "example/everyday")
+    monkeypatch.setattr(llm.settings, "think_harder_model", "example/stronger")
+    client.put(
+        "/api/model-key", json={"key": "sk-or-v1-" + "0" * 40 + "abcd"}
+    )  # privacy-scan: allow
+    conversation = client.post(f"{ENTITY}/conversations").json()["id"]
+    path = f"{ENTITY}/conversations/{conversation}/messages"
+
+    harder = client.post(path, data={"text": "What's due?", "think_harder": "true"})
+    after = client.post(path, data={"text": "And for Robin?"})
+
+    stronger, everyday = bodies
+    assert stronger["model"] == "example/stronger"
+    # Zero-data-retention routing holds for the stronger model too.
+    assert stronger["provider"] == {"zdr": True, "data_collection": "deny"}
+    assert stronger["tool_choice"] == "auto"
+    assert everyday["model"] == "example/everyday"
+    assert harder.json()["messages"][-1]["thought_harder"] is True
+    assert after.json()["messages"][-1]["thought_harder"] is False
+    shown = client.get(f"{ENTITY}/conversations/{conversation}").json()
+    assert [m["thought_harder"] for m in shown["messages"]] == [
+        False,
+        True,
+        False,
+        False,
+    ]
+
+
 def test_a_document_shows_what_was_read_from_it_and_its_file_on_request(client):
     pdf = (FIXTURES / "bill-willowbrook-dermatology.pdf").read_bytes()
     conversation = client.post(f"{ENTITY}/conversations").json()["id"]
@@ -321,9 +362,9 @@ def test_a_document_just_uploaded_reaches_the_next_question(client, monkeypatch)
     seen = []
     real = llm.chat_turn
 
-    async def spy(key, messages, schemas, final=False):
+    async def spy(key, messages, schemas, final=False, **kwargs):
         seen.append(json.dumps(messages))
-        return await real(key, messages, schemas, final)
+        return await real(key, messages, schemas, final, **kwargs)
 
     monkeypatch.setattr(llm, "chat_turn", spy)
     conversation = client.post(f"{ENTITY}/conversations").json()["id"]

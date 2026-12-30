@@ -8,6 +8,7 @@ import {
   Markdown,
   Notice,
   Pill,
+  Segmented,
   Sheet,
   Skeleton,
   inputClass,
@@ -54,6 +55,8 @@ interface Props {
   waiting?: WaitingProposal[];
   /** Which model reads documents, shown with a proposal's sources. */
   modelLabel: string;
+  /** The stronger OpenRouter model "Think harder" asks; without one the switch is hidden. */
+  thinkHarderModel?: string;
   /** Opens a proposed plan's review screen. */
   onReviewPlan?: (planId: string) => void;
   /** Questions for an empty conversation, from the household's records. */
@@ -676,6 +679,7 @@ export function Chat({
   actions,
   waiting = [],
   modelLabel,
+  thinkHarderModel,
   onReviewPlan,
   onOpen,
   suggestions,
@@ -683,6 +687,8 @@ export function Chat({
   place,
 }: Props) {
   const [draft, setDraft] = useState("");
+  // "Think harder": off, for the next question only, or for the rest of this conversation.
+  const [harder, setHarder] = useState<"off" | "once" | "chat">("off");
   const [files, setFiles] = useState<File[]>([]);
   // What could not be attached, such as an eleventh file.
   const [problem, setProblem] = useState("");
@@ -726,6 +732,8 @@ export function Chat({
     if (conversation?.id && conversation.id === started.current) return;
     setError("");
     setProblem("");
+    // Thinking harder costs more, so it never follows a person into another conversation.
+    setHarder("off");
   }, [conversation?.id]);
 
   // Picked, dropped, pasted or photographed: they all land in the same place.
@@ -746,9 +754,10 @@ export function Chat({
         started.current = id;
         onSelect(id);
       }
-      await actions.send(id, text.trim(), attached);
+      await actions.send(id, text.trim(), attached, harder !== "off");
       setDraft("");
       setFiles([]);
+      if (harder === "once") setHarder("off");
     } catch (e) {
       // Nothing was stored, so the text and files stay in the box to send again.
       setError(failure(e));
@@ -946,6 +955,11 @@ export function Chat({
                         <Markdown text={m.text} />
                       </div>
                     )}
+                    {m.thought_harder && (
+                      <Pill tone="plum" icon="bulb">
+                        Thought harder · cost more
+                      </Pill>
+                    )}
                     <Sources
                       citations={m.citations}
                       // Next steps are each record's status now, so only the newest answer lists them.
@@ -1062,6 +1076,39 @@ export function Chat({
               {problem && (
                 <output className="block px-3 pt-1.5 text-xs text-honey">{problem}</output>
               )}
+              {thinkHarderModel && harder !== "off" && (
+                <section
+                  aria-label="Think harder"
+                  className="m-1 space-y-2 rounded-[1.25rem] bg-plum-soft p-2 pl-3 text-plum"
+                >
+                  <div className="flex items-start gap-2">
+                    <Icon name="bulb" className="mt-0.5 size-5 shrink-0" />
+                    <p className="min-w-0 flex-1 text-sm">
+                      <span className="font-semibold">
+                        Thinking harder with {modelName(thinkHarderModel)}.
+                      </span>{" "}
+                      Answers cost much more on your OpenRouter key and take a little longer.
+                      {files.length > 0 && " Documents are still read by the usual model."}
+                    </p>
+                    <IconButton
+                      icon="close"
+                      label="Stop thinking harder"
+                      className="-my-2 -mr-1 text-plum"
+                      onClick={() => setHarder("off")}
+                    />
+                  </div>
+                  <Segmented
+                    legend="Think harder for"
+                    hideLegend
+                    value={harder}
+                    options={[
+                      ["once", "Next question"],
+                      ["chat", "Rest of this chat"],
+                    ]}
+                    onChange={setHarder}
+                  />
+                </section>
+              )}
               <div className="flex items-end gap-1">
                 <input
                   ref={picker}
@@ -1092,6 +1139,16 @@ export function Chat({
                   label="Attach a bill, receipt, EOB or plan document"
                   onClick={() => picker.current?.click()}
                 />
+                {thinkHarderModel && (
+                  <IconButton
+                    icon="bulb"
+                    label="Think harder"
+                    title="Think harder: a stronger model that costs more"
+                    aria-pressed={harder !== "off"}
+                    className={`-ml-1 ${harder !== "off" ? "bg-plum-soft text-plum hover:bg-plum-soft hover:text-plum" : ""}`}
+                    onClick={() => setHarder(harder === "off" ? "once" : "off")}
+                  />
+                )}
                 <IconButton
                   icon="camera"
                   label="Take a photo of a bill, receipt or EOB"
@@ -1140,6 +1197,13 @@ export function Chat({
     </div>
   );
 }
+
+/** "anthropic/claude-sonnet-5.6" as people say it: "Claude Sonnet 5.6". */
+const modelName = (id: string) =>
+  (id.split("/").pop() ?? id)
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
 
 /** A document sent with a message. */
 function Attached({ label, pages }: { label: string; pages: number | null }) {

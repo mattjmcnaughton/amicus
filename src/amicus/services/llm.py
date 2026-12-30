@@ -148,13 +148,17 @@ async def check_key(key: SecretStr) -> None:
         raise _failed(response.status_code)
 
 
-async def _complete(key: SecretStr, body: dict) -> dict:
+async def _complete(key: SecretStr, body: dict, model: str | None = None) -> dict:
     start = time.perf_counter()
     try:
         async with _client() as client:
             response = await client.post(
                 "/chat/completions",
-                json={**body, "model": settings.model, "provider": PROVIDER},
+                json={
+                    **body,
+                    "model": model or settings.model,
+                    "provider": PROVIDER,
+                },
                 headers={"Authorization": f"Bearer {key.get_secret_value()}"},
             )
     except httpx.HTTPError:
@@ -422,9 +426,13 @@ async def chat_turn(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]],
     final: bool = False,
+    think_harder: bool = False,
 ) -> dict[str, Any]:
     """One assistant turn: either tool calls or the reply. `final` forbids tools,
-    so the model must answer with what it has read."""
+    so the model must answer with what it has read. `think_harder` asks the
+    stronger model, on the same key and zero-data-retention routing. Its
+    endpoints (Vertex and Bedrock for Claude) accept tool_choice none and auto
+    only."""
     if settings.model == STUB:
         return stub_model.chat_turn(messages)
     assert key is not None
@@ -436,6 +444,7 @@ async def chat_turn(
             "tool_choice": "none" if final else "auto",
             "max_tokens": 1200,
         },
+        settings.think_harder_model if think_harder else None,
     )
     try:
         message = reply["choices"][0]["message"]

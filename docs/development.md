@@ -141,7 +141,13 @@ covers the flow.
 synthetic PDFs; nothing leaves Amicus, and the app refuses to start with it in
 production. Any other value is an OpenRouter model id, called on each User's own
 key with `provider: {zdr: true, data_collection: "deny"}`. Saving a key needs
-`KEY_ENCRYPTION_KEY`, a Fernet key:
+`KEY_ENCRYPTION_KEY`, a Fernet key. `THINK_HARDER_MODEL` (default
+`anthropic/claude-sonnet-5.6`) is the stronger model a person can switch on in
+chat with "Think harder", for one question or the rest of a conversation, on the
+same key and routing. It answers questions only; documents are always read by
+`MODEL`. Its replies are marked `thought_harder` and cost about 60 times more
+than `openai/gpt-6-luna`'s. Claude's zero-retention endpoints (Vertex and
+Bedrock) accept only `tool_choice` `auto` and `none`.
 
 ```sh
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

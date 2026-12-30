@@ -35,6 +35,8 @@ const ICONS = {
   expand: "M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6",
   panel: "M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM14 5v14",
   chart: "M5 20V11M12 20V5M19 20v-6M3 20h18",
+  // A lit bulb: the assistant thinking harder, with a stronger model.
+  bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
 };
 
 export type IconName = keyof typeof ICONS;

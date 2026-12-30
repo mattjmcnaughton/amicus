@@ -209,6 +209,7 @@ async def conversation_out(
                 "id": str(m.id),
                 "role": m.role,
                 "text": m.text,
+                "thought_harder": m.thought_harder,
                 "document": _document_out(documents.get(m.document_id))
                 if m.document_id
                 else None,
@@ -241,6 +242,7 @@ async def post(
     conversation_id: uuid.UUID,
     text: str,
     uploads: list[bytes] | None = None,
+    think_harder: bool = False,
 ) -> dict:
     """Adds a message, with up to MAX_FILES documents, and the replies to it.
 
@@ -253,7 +255,9 @@ async def post(
     `proposal`, the first), and a several-file upload is a run of (document,
     reply) pairs. The response is conversation_out plus `proposals`: those this
     post made, in upload order. All files are checked before any is read; one
-    refused file refuses the whole message.
+    refused file refuses the whole message. `think_harder` answers a question
+    with the stronger model (settings.think_harder_model); documents are always
+    read by the default model.
     """
     conversation = await _conversation(session, entity, user, conversation_id)
     text = text.strip()[:4000]
@@ -338,7 +342,9 @@ async def post(
                     ],
                     text,
                     key,
+                    think_harder=think_harder,
                 )
+                reply.thought_harder = think_harder
                 reply.text = answered.text
                 reply.citations = answered.citations
                 reply.access_needed = answered.access_needed
@@ -356,6 +362,7 @@ async def post(
         outcomes=outcomes,
         has_document=bool(documents),
         documents=len(documents),
+        think_harder=think_harder and not documents,
         ms=round((time.perf_counter() - start) * 1000),
     )
     await session.commit()

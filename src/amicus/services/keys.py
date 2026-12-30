@@ -37,6 +37,7 @@ async def read(session: AsyncSession, user: User) -> dict:
         "hint": row.hint if row else None,
         "model": settings.model,
         "provider": llm.provider_label(),
+        "think_harder_model": settings.think_harder_model,
     }
 
 

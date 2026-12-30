@@ -337,6 +337,7 @@ export function Shell({
           onSelect={setCurrent}
           actions={localChatActions(setConversations, confirmEob)}
           modelLabel="openai/gpt-6-luna through OpenRouter, zero data retention, your key"
+          thinkHarderModel="anthropic/claude-sonnet-5.6"
           onReviewPlan={() => setScreen("settings")}
           place={place}
         />
