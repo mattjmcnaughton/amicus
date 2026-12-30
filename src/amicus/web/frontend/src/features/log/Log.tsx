@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Avatar,
   Button,
   Card,
   buttonClass,
@@ -12,7 +13,6 @@ import {
   inputClass,
   screenTitle,
   sectionLabel,
-  rowsClass,
 } from "../../kit";
 import type { Actions } from "../actions";
 import type { Coverage } from "../chat/types";
@@ -357,11 +357,12 @@ export function Log({
               )}
 
               {shownRows.length > 0 ? (
-                <ul className={rowsClass} aria-label="Visits">
+                <ul className="space-y-2" aria-label="Visits">
                   {shownRows.map((r) => (
                     <VisitItem
                       key={r.visit.id}
                       row={r}
+                      person={people.indexOf(r.visit.patient)}
                       found={r.claims.filter((c) => found.has(c.id))}
                       onOpen={() => open({ visit: r.visit.id })}
                     />
@@ -525,24 +526,31 @@ function Unlinked({
   );
 }
 
-/** A visit: one row that opens its detail. Claims a claim-number search found show under it. */
+/**
+ * A visit: its own card, led by the patient's initial, that opens its detail.
+ * Claims a claim-number search found show under it.
+ */
 function VisitItem({
   row: { visit, claims, pill, nextStep, figure },
+  person,
   found,
   onOpen,
 }: {
   row: VisitRow;
+  /** The patient's place among the Entity's people, which picks the initial's colour. */
+  person: number;
   found: Expense[];
   onOpen: () => void;
 }) {
   return (
-    <li>
+    <li className="rounded-3xl bg-card shadow-soft transition-colors duration-150 has-[>button:hover]:bg-ground-deep/60">
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full flex-wrap items-start gap-x-3 gap-y-2 py-3 text-left transition-colors hover:bg-ground-deep/60"
+        className="flex w-full flex-wrap items-start gap-x-3 gap-y-2 rounded-3xl px-3.5 py-3 text-left"
       >
-        <span className="min-w-[min(100%,14rem)] flex-[1_1_14rem] space-y-0.5">
+        <Avatar name={visit.patient} index={person} className="mt-0.5" />
+        <span className="min-w-[min(100%,12rem)] flex-[1_1_12rem] space-y-0.5">
           <span className="block font-semibold">{visit.summary}</span>
           <span className="block text-xs text-muted">
             {shortDate(visit.date)} · {visit.patient} ·{" "}
@@ -563,7 +571,7 @@ function VisitItem({
         </span>
       </button>
       {found.map((c) => (
-        <p key={c.id} className="flex flex-wrap items-center gap-x-2 pb-3 text-sm">
+        <p key={c.id} className="flex flex-wrap items-center gap-x-2 px-3.5 pb-3 text-sm">
           <span className="font-semibold">{c.provider}</span>
           <ClaimNumber value={c.claim?.claimNumber} />
         </p>

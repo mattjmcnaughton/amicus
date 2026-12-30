@@ -5,11 +5,11 @@
  */
 @import "./tokens.css";
 
-/* Figtree, the face Accanto and Koach use, under the SIL OFL (fonts/OFL.txt). */
+/* Nunito Sans, a rounded face of Amicus's own, under the SIL OFL (fonts/OFL.txt). */
 @font-face {
-  font-family: "Figtree";
-  src: url("./fonts/figtree.woff2") format("woff2");
-  font-weight: 300 900;
+  font-family: "Nunito Sans";
+  src: url("./fonts/nunito-sans.woff2") format("woff2");
+  font-weight: 200 1000;
   font-style: normal;
   font-display: swap;
 }
@@ -180,7 +180,7 @@
 }
 .kit .md-table {
   overflow-x: auto;
-  border-radius: 0.625rem;
+  border-radius: 1rem;
   box-shadow: var(--shadow-soft);
 }
 .kit .md table {

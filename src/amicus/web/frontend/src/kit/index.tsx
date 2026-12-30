@@ -23,7 +23,7 @@ export function Kit({
 }
 
 // Controls are quiet: one filled button per card or sheet, the rest on a tint
-// with no outline, row actions as pine text. Drawn 40 tall; tap-44 keeps the
+// with no outline, row actions as berry text. Drawn 40 tall; tap-44 keeps the
 // hit area. A press settles in 150 ms.
 const press =
   "transition-[background-color,color,transform,filter] duration-150 ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50";
@@ -76,7 +76,7 @@ export function IconButton({
 
 /** Anything typed into: the one place the 3:1 edge is drawn. 16 px, so iOS never zooms. */
 export const inputClass =
-  "block min-h-11 w-full rounded-xl border border-edge bg-card px-3 text-base text-ink transition-colors placeholder:text-faint focus:border-pine aria-[invalid]:border-danger";
+  "block min-h-11 w-full rounded-xl border border-edge bg-card px-4 text-base text-ink transition-colors placeholder:text-faint focus:border-pine aria-[invalid]:border-danger";
 
 /**
  * A label above a control, with a hint or the reason it can't be saved below.
@@ -137,11 +137,11 @@ export function Segmented<T extends string>({
   return (
     <fieldset className="min-w-0">
       <legend className={hideLegend ? "sr-only" : "mb-1.5 text-sm font-semibold"}>{legend}</legend>
-      <div className="grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-0.5 overflow-x-auto rounded-[0.5625rem] bg-ground-deep p-0.5">
+      <div className="grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-0.5 overflow-x-auto rounded-full bg-ground-deep p-1">
         {options.map(([choice, label]) => (
           <label
             key={choice}
-            className={`relative flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[0.4375rem] px-3 text-sm font-semibold transition-[background-color,color,box-shadow] duration-150 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pine ${
+            className={`relative flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-semibold transition-[background-color,color,box-shadow] duration-150 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pine ${
               value === choice
                 ? "bg-raised text-pine-strong shadow-soft"
                 : "text-muted hover:text-ink"
@@ -153,7 +153,7 @@ export function Segmented<T extends string>({
               value={choice}
               checked={value === choice}
               onChange={() => onChange(choice)}
-              className="absolute inset-0 size-full cursor-pointer appearance-none rounded-[0.4375rem] focus-visible:outline-none"
+              className="absolute inset-0 size-full cursor-pointer appearance-none rounded-full focus-visible:outline-none"
             />
             {label}
           </label>
@@ -210,8 +210,8 @@ export function Choice<T extends string>({
 
 const CARDS = {
   plain: "bg-card shadow-soft",
-  // Something the assistant proposes: it waits for a yes.
-  plum: "bg-plum-soft",
+  // Something the assistant proposes: it waits for a yes, so its outline is dashed.
+  plum: "bg-plum-soft outline-dashed outline-1 -outline-offset-1 outline-plum/50",
   // Nothing here yet, or an invitation to start.
   pine: "bg-pine-soft",
   // Set aside: does not apply.
@@ -228,7 +228,7 @@ export function Card({
 }
 
 /** A screen's title. */
-export const screenTitle = "text-title font-semibold tracking-tight md:text-3xl";
+export const screenTitle = "text-title font-bold tracking-tight md:text-3xl";
 
 /** A section's label: semibold, sentence case, never capitals. */
 export const sectionLabel = "text-label font-semibold text-ink";
@@ -288,6 +288,36 @@ export function Pill({
     >
       {icon && <Icon name={icon} className="size-3.5" />}
       {children}
+    </span>
+  );
+}
+
+// [fill, text]: berry first, then peach, then the two quiet tints, so a family
+// of four each keeps a colour of their own.
+const AVATARS = [
+  ["bg-pine-soft", "text-pine-strong"],
+  ["bg-peach-soft", "text-ink"],
+  ["bg-sky-soft", "text-sky"],
+  ["bg-honey-soft", "text-honey"],
+];
+
+/**
+ * A person, as their first initial in a round tint. `index` is their place among
+ * the people of the Entity, so each keeps one colour wherever they appear. The
+ * name is always written beside it; the initial is never the only label.
+ */
+export function Avatar({
+  name,
+  index = 0,
+  className = "",
+}: { name: string; index?: number; className?: string }) {
+  const [fill, text] = AVATARS[Math.max(index, 0) % AVATARS.length];
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid size-[1.875rem] shrink-0 place-items-center rounded-full text-xs font-extrabold ${fill} ${text} ${className}`}
+    >
+      {name.trim().charAt(0).toUpperCase()}
     </span>
   );
 }
@@ -420,28 +450,22 @@ export function Sheet({
   );
 }
 
-/** The mark: a speech bubble with a plus, for talking through health costs. */
+/** The mark: two people on one curved base, the second in peach. */
 export function Logo({
   wordmark = true,
   className = "",
 }: { wordmark?: boolean; className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 text-pine-strong ${className}`}>
-      <svg viewBox="0 0 32 32" aria-hidden="true" className="size-7 shrink-0">
-        <rect width="32" height="32" rx="8" fill="var(--color-pine)" />
-        <path
-          d="M11 7h10a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-6.2L10 25.6V22a5 5 0 0 1-4-4.9V12a5 5 0 0 1 5-5z"
-          fill="var(--color-on-pine)"
-        />
-        <path
-          d="M16 11v7M12.5 14.5h7"
-          stroke="var(--color-pine)"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
+      <svg viewBox="0 0 32 32" aria-hidden="true" className="size-7 shrink-0" fill="currentColor">
+        <circle cx="10" cy="9" r="6" />
+        <circle cx="24" cy="12" r="4.5" fill="var(--color-peach)" />
+        <path d="M1 17Q12 13 19 23Q25 17 31 19Q26 31 14 29Q4 28 1 17" />
       </svg>
       {wordmark ? (
-        <span className="text-lg font-bold tracking-tight">Amicus</span>
+        <span aria-label="Amicus" className="text-xl font-black leading-none tracking-tight">
+          amicus
+        </span>
       ) : (
         <span className="sr-only">Amicus</span>
       )}

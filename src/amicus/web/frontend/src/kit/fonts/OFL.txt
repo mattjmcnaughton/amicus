@@ -1,6 +1,6 @@
-figtree.woff2 is Figtree (variable, weights 300 to 900), subset to Latin: the same file
-Accanto and Koach ship. Copyright 2022 The Figtree Project Authors
-(https://github.com/erikdkennedy/figtree).
+nunito-sans.woff2 is Nunito Sans (variable, weights 200 to 1000), subset to Latin, as
+published in @fontsource-variable/nunito-sans 6.0.1. Copyright 2016 The Nunito Sans
+Project Authors (https://github.com/Fonthausen/NunitoSans).
 
 It is licensed under the SIL Open Font License, Version 1.1, copied below and
 available with a FAQ at https://openfontlicense.org

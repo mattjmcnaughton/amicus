@@ -20,6 +20,8 @@ const colors = [
   "pine-strong",
   "pine-soft",
   "on-pine",
+  "peach",
+  "peach-soft",
   "honey",
   "honey-soft",
   "danger",
@@ -56,12 +58,15 @@ export default {
       // The fallback keeps screens that do not load the kit yet on a sans face.
       fontFamily: { sans: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)" },
       fontSize,
-      // 14 for a card, 10 for a button or inset, 8 for an input, 20 for a sheet.
+      // Nunito Sans draws lighter than its number, so semibold sits at 650.
+      fontWeight: { semibold: "650" },
+      // Round, never square: 23 for a card, 26 for a button or inset (a pill at a
+      // button's height), 22 for an input, 30 for a sheet.
       borderRadius: {
-        xl: "0.5rem",
-        "2xl": "0.625rem",
-        "3xl": "0.875rem",
-        sheet: "1.25rem",
+        xl: "1.375rem",
+        "2xl": "1.625rem",
+        "3xl": "1.4375rem",
+        sheet: "1.875rem",
       },
       boxShadow: {
         soft: "var(--shadow-soft)",

@@ -1,21 +1,24 @@
 # Design direction
 
-Status: the foundation is built (tokens, typeface, kit, logo) and no screen uses
-it yet. Chat, the Log and Settings still run on `src/ui/amicus.css` and move over
-one at a time; "Build order" at the end says how. Terms follow
-[docs/glossary.md](../glossary.md). Every example here is synthetic.
+Status: every screen is on the kit (tokens, typeface, components, logo) in the
+Circle identity described here. Three Storybook stories still read
+`src/ui/amicus.css`. Terms follow [docs/glossary.md](../glossary.md). Every
+example here is synthetic.
 
 ## Feel
 
-**Calm, plain and exact.** Amicus reads like a well-kept folder of medical
-paperwork: a paper ground, ink text, one green accent, and numbers that line up.
-Health bills are stressful and the vocabulary is hostile, so the interface says
-one thing at a time, uses the plan's own words, and always says whose move it is.
+**Warm, plain and exact.** Amicus is where a family keeps its medical
+paperwork: a soft paper ground, plum ink, one berry accent with peach as its
+detail, round corners, and numbers that line up. Health bills are stressful and
+the vocabulary is hostile, so the interface says one thing at a time, uses the
+plan's own words, and always says whose move it is.
 
-Amicus belongs to the same family as Koach and Accanto: the same typeface, the
-same paper and green, the same small kit used everywhere, and every state
-designed. Its own mark is a speech bubble with a plus, because you settle health
-costs here by talking them through.
+Amicus has its own identity, called Circle, so it is not mistaken for Koach or
+Accanto: berry and peach in place of their green, Nunito Sans in place of
+Figtree, and people shown by their initials. Its mark is two people on one
+curved base, the second in peach, because Amicus looks after a family's costs
+together. It keeps what those apps do well: one small kit used everywhere, and
+every state designed.
 
 **Phone and desktop are both first-class.** A bill is photographed on a phone
 and reconciled at a desk. Each layout is designed, neither is the other stretched.
@@ -23,7 +26,7 @@ and reconciled at a desk. Each layout is designed, neither is the other stretche
 ## What the design must make obvious
 
 - **Proposed or confirmed.** What the assistant read from a document is not
-  saved. A proposal carries the plum edge, says what it would change in plain
+  saved. A proposal carries a dashed blue edge, says what it would change in plain
   lines, and waits for a yes. Nothing in the Log shows it as if it had happened.
 - **Whose move it is.** Every expense has one next step. It is yours (pay,
   submit, attach a document, take a reimbursement), someone else's (the plan is
@@ -47,43 +50,53 @@ Contrast is against the light ground and a card, in that order.
 
 | Token | Light | Role | Contrast |
 | --- | --- | --- | --- |
-| `ground` | `#f6f5f1` | The page; insets inside a card | |
-| `ground-deep` | `#eceae3` | Tracks, the secondary button, hover on an inset | |
+| `ground` | `#f9f2f7` | The page; insets inside a card | |
+| `ground-deep` | `#eae1e8` | Tracks, the secondary button, hover on an inset | |
 | `card` | `#ffffff` | Cards, sheets, inputs | |
-| `ink` | `#1d2321` | Text and figures | 14.6, 16.0 |
-| `muted` | `#535d59` | Secondary text | 6.3, 6.8 |
-| `faint` | `#66706c` | Placeholders, "Not known yet" | 4.7, 5.1 |
-| `line` / `line-strong` | `#e3e1da` / `#c6c5bc` | Dividers; a sheet's grabber | |
-| `edge` | `#868b83` | The edge of anything typed into | 3.2, 3.5 |
-| `pine` | `#1f6f5c` | The one accent: the primary action, the current tab | white on it: 6.0 |
-| `pine-strong` / `pine-soft` | `#17574a` / `#e3f1ec` | Pine as text; settled in your favour | 7.7, 8.4 |
-| `honey` / `honey-soft` | `#855000` / `#fbf0dc` | Waiting on someone else; due soon | 6.1, 6.7 |
-| `danger` / `danger-soft` | `#a23a2a` / `#f8e3df` | Money at risk; something Amicus failed to do; deleting | 6.1, 6.6 |
-| `sky` / `sky-soft` | `#2c5d9e` / `#e4ecf7` | For your information; nothing to do | 6.1, 6.6 |
-| `plum` / `plum-soft` | `#5f4b9b` / `#efe9f8` | The assistant: its mark and what it proposes | 6.5, 7.1 |
-| `stone-soft` | `#ecebe5` | Does not apply | muted on it: 5.7 |
+| `ink` | `#382339` | Text and figures | 13.0, 14.3 |
+| `muted` | `#645365` | Secondary text | 6.4, 7.1 |
+| `faint` | `#6f606f` | Placeholders, "Not known yet" | 5.3, 5.9 |
+| `line` / `line-strong` | `#e9e7e9` / `#cfcacf` | Dividers; a sheet's grabber | |
+| `edge` | `#8e828e` | The edge of anything typed into | 3.3, 3.7 |
+| `pine` | `#793963` | Berry, the one accent: the primary action, the current tab | 7.4, 8.1; white on it: 8.1 |
+| `pine-soft` | `#f2dfec` | Berry tint; settled in your favour | berry on it: 6.4 |
+| `peach` / `peach-soft` | `#d37356` / `#f9dfd5` | The detail: the second person in the mark, a second initial, a share of a chart. Never text | 3.0, 3.3; ink on the tint: 11.3 |
+| `honey` / `honey-soft` | `#865300` / `#fbeed8` | Waiting on someone else; due soon | 5.9, 6.5 |
+| `danger` / `danger-soft` | `#a13933` / `#f9e3e0` | Money at risk; something Amicus failed to do; deleting | 6.1, 6.7 |
+| `sky` / `sky-soft` | `#17616b` / `#def0f1` | Teal. For your information; nothing to do | 6.5, 7.1 |
+| `plum` / `plum-soft` | `#284d95` / `#e6ecf8` | Blue. The assistant: its mark and what it proposes | 7.4, 8.1 |
+| `stone-soft` | `#f0eaef` | Does not apply | muted on it: 6.0 |
+
+`pine`, `sky` and `plum` are the names the first palette gave these roles. The
+names stayed when Circle changed the values, so `pine` is berry, `sky` is teal
+and `plum` is blue. `pine-strong` is the same berry, kept for text.
 
 Rules:
 
-- **One accent.** Pine is the only colour that means "act" or "done". Every
+- **One accent.** Berry is the only colour that means "act" or "done". Every
   other hue means one thing and appears as a tint with its own text colour.
-- **Each status has one tone.** Pine: processed, paid, received, ready to
+  Peach is decoration and never the only sign of anything.
+- **Each status has one tone.** Berry: processed, paid, received, ready to
   reimburse. Honey: submitted, appealed, wait for EOB. Danger: denied, not
-  submitted, missing document, balance due. Sky: insurance first, eligible once
-  paid, partly received. Stone: no claim, not eligible. Plum, dashed: proposed.
+  submitted, missing document, balance due. Teal: insurance first, eligible once
+  paid, partly received. Stone: no claim, not eligible. Blue, dashed: proposed.
+- **A person keeps one colour.** Initials and the Spending chart take berry,
+  peach, teal and honey in the order of the Entity's people.
 - **Red means money is at risk or something failed.** It is never decoration and
   never a count of what you spent.
 - **Colour is never alone.** Every coloured state also has a word or an icon.
-- **Dark is the same names with night values** (ground `#121715`, card
-  `#1a211e`, ink `#e7ece8`, pine `#2a7f69` fills and `#8fd9bd` text). Each colour
+- **Dark is the same names with night values** (ground `#211924`, card
+  `#322538`, ink `#fff1fb`, berry `#f1afd4` with the ground colour as the text
+  on it, peach `#ffac92`). Every text colour is at least 4.5:1 on the ground,
+  a card and its own tint in both themes. Each colour
   is `light-dark(day, night)`, so the nearest `.kit` element's `color-scheme`
   decides: the system's, unless `data-theme` pins light or dark.
 
 ### Type
 
-One family, embedded: **Figtree** (variable, 300 to 900, SIL Open Font License,
-`src/kit/fonts/`), the face Accanto and Koach use. Figures are tabular, so
-amounts line up down a column.
+One family, embedded: **Nunito Sans** (variable, 200 to 1000, SIL Open Font
+License, `src/kit/fonts/`), a rounded face of Amicus's own. Figures are tabular,
+so amounts line up down a column.
 
 | Step | Size / line | Used for |
 | --- | --- | --- |
@@ -97,15 +110,19 @@ amounts line up down a column.
 | `xs` | 13 / 18 | Secondary lines and hints |
 | `2xs` | 12 / 16 | The floor: pill and tab labels |
 
-Weights are 400 for reading and 600 for names, amounts and buttons. Nothing is
-set in capitals; labels are sentence case.
+Weights are 400 for reading, 650 for names, amounts and buttons (Nunito Sans
+draws lighter than its number), 700 for a screen title, 800 for an initial and
+900 for the wordmark, which is lowercase. Nothing is set in capitals; labels are
+sentence case.
 
 ### Space, radius, elevation and motion
 
 - **Rhythm.** A 4-point grid: 16 between cards and inside one, 8 between related
   controls, 12 inside an inset.
-- **Radius.** 14 for a card, 10 for a button, 8 for an input, 20 for a sheet,
-  full for pills. Nested corners step down.
+- **Radius.** Round, never square: 23 for a card, 26 for a button or inset (a
+  pill at a button's height), 22 for an input, 30 for a sheet, full for pills
+  and the segmented control. A chat bubble has one 3-point corner, toward its
+  speaker.
 - **Elevation.** A card sits on the ground with a 1-point hairline and no shadow.
   Only a sheet, a menu and the chat dock float.
 - **Tap targets.** Every control answers a tap of at least 44 by 44 points. One
@@ -139,8 +156,8 @@ shell owns the switch, so screens never build their own navigation.
 One of each, in `src/amicus/web/frontend/src/kit/`, shown in Storybook under
 Foundation in both themes and at 390 px.
 
-- **Button.** Primary (pine fill, one per card or sheet), secondary
-  (`ground-deep` fill, no outline), ghost (pine text, for row actions), danger
+- **Button.** Primary (berry fill, one per card or sheet), secondary
+  (`ground-deep` fill, no outline), ghost (berry text, for row actions), danger
   (red text). Only what is typed into has an outline.
 - **Icon button.** 44 points, no border, always with a spoken label.
 - **Field.** A label above the control, a hint below, and the reason it can't be
@@ -150,8 +167,10 @@ Foundation in both themes and at 390 px.
 - **Pill.** Where something stands, in words, in its one tone. Dashed for
   proposed and not known yet.
 - **Card.** Kept for what you act on. Lists sit on the ground as ruled rows.
-  Tones are states: plain, plum (a proposal), pine (empty, an invitation), stone
-  (does not apply).
+  Tones are states: plain, plum (a proposal: blue tint with a dashed outline
+  until it is confirmed), pine (empty, an invitation), stone (does not apply).
+- **Avatar.** A person as their first initial in a round tint, in their own
+  colour. The name is always written beside it.
 - **Notice.** One sentence about what happened or what to do next.
 - **Sheet.** Title, Close at the top right, the body scrolling, the actions in
   reach at the foot.
@@ -182,7 +201,9 @@ Chat carries over what works in Koach and Accanto.
   its own. A saved card opens its expense in the Log.
 - **Replies are Markdown**: bold figures, lists and tables, since answers about
   costs are mostly numbers.
-- **A proposal is a short card** with the plum edge: one title line that says
+- **What you said is a berry bubble at the right; a reply is a card-coloured
+  bubble at the left**, beside the assistant's mark.
+- **A proposal is a short card** with a dashed blue edge: one title line that says
   what changes, the three or four figures that matter, then Confirm and Dismiss.
   Edit opens the full fields in a sheet.
 - **"Why?" shows the source** (Koach's "Looked at…", Palinsesto's "Why?"): the
@@ -205,8 +226,8 @@ line** (working names; the glossary decides them): a visit rolls up the claims
 each provider sent for it, and a claim rolls up its service lines. If the roll-up
 is not adopted, a row is one expense and the rest holds.
 
-- **A row is a visit.** Line one is the provider or a summary and the date and
-  patient. Line two is the next step as a sentence. At the right is the amount
+- **A row is a visit**, drawn as its own round card led by the patient's
+  initial. Line one is the provider or a summary and the date and patient. Line two is the next step as a sentence. At the right is the amount
   that matters now and one pill, in the tone of whose move it is.
 - **Open a visit to see its claims**, one row each with the provider, the claim
   number (copyable), and what the plan decided. Open a claim to see its service
@@ -237,7 +258,7 @@ in `docs/screenshots/`, captured from a seeded workspace and never a real one.
 
 ## Build order
 
-1. **Foundation** (done): this document, tokens, Figtree, the kit and its
+1. **Foundation** (done): this document, tokens, the typeface, the kit and its
    stories, the logo, favicon and page title.
 2. **Shell**: sidebar and bottom tabs, the Entity switcher, the theme choice,
    and the kit's root on the app.

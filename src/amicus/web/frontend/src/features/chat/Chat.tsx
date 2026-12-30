@@ -623,7 +623,7 @@ function Conversations({
 
 /** What the person said, at the right. */
 const BUBBLE =
-  "max-w-[85%] space-y-2 self-end whitespace-pre-wrap rounded-3xl rounded-br-md bg-pine px-3.5 py-2 text-on-pine [overflow-wrap:anywhere]";
+  "max-w-[85%] space-y-2 self-end whitespace-pre-wrap rounded-3xl rounded-br-[3px] bg-pine px-4 py-2 text-on-pine [overflow-wrap:anywhere]";
 
 /** A file waiting in the composer: a thumbnail when the browser can draw one. */
 function Chip({ file, onRemove }: { file: File; onRemove: () => void }) {
@@ -941,7 +941,11 @@ export function Chat({
                 <div key={m.id} className="flex gap-3">
                   <Mark />
                   <div className="min-w-0 flex-1 space-y-3 pt-0.5">
-                    {m.text && <Markdown text={m.text} />}
+                    {m.text && (
+                      <div className="w-fit max-w-full rounded-[1.25rem] rounded-tl-[3px] bg-card px-4 py-2.5 shadow-soft">
+                        <Markdown text={m.text} />
+                      </div>
+                    )}
                     <Sources
                       citations={m.citations}
                       // Next steps are each record's status now, so only the newest answer lists them.

@@ -8,7 +8,8 @@ workspace.
 
 Captures are 1280 × 800 (phone 390 × 844) at 2x, with metadata stripped and colors
 reduced to 256. The development-only "synthetic data only" strip at the top of the
-app was removed from the page before capture; nothing else was changed.
+app was removed from the page before capture, and the Log in `log-light.png` is
+scrolled down to its visits; nothing else was changed.
 
 | File | What it shows |
 | --- | --- |

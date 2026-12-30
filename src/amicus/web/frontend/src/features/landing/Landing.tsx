@@ -199,7 +199,7 @@ function Preview() {
       aria-label="Example: Amicus reading an EOB"
       className="space-y-3 rounded-sheet bg-card p-4 shadow-pop sm:p-5"
     >
-      <div className="ml-auto w-fit max-w-[85%] space-y-2 rounded-3xl rounded-br-md bg-pine px-3.5 py-2.5 text-on-pine">
+      <div className="ml-auto w-fit max-w-[85%] space-y-2 rounded-3xl rounded-br-[3px] bg-pine px-4 py-2.5 text-on-pine">
         <span className="flex items-center gap-1.5 text-xs opacity-90">
           <Icon name="document" /> eob-willowbrook-dermatology.pdf
         </span>
@@ -214,7 +214,7 @@ function Preview() {
           owes <b>$78.20</b>. Here's the expense:
         </p>
       </div>
-      <div className="space-y-3 rounded-3xl bg-plum-soft p-3.5">
+      <div className="space-y-3 rounded-3xl bg-plum-soft p-3.5 outline-dashed outline-1 -outline-offset-1 outline-plum/50">
         <div className="flex items-start justify-between gap-2">
           <span>
             <span className="block text-sm font-semibold">Add an expense to the Log</span>
@@ -404,7 +404,10 @@ export function Landing({
 
       <section aria-labelledby="ld-end" className="border-t border-line bg-pine-soft px-5 py-16">
         <div className="mx-auto max-w-xl space-y-4 text-center">
-          <h2 id="ld-end" className="text-title font-bold tracking-tight md:text-[2.5rem]">
+          <h2
+            id="ld-end"
+            className="text-title font-bold tracking-tight md:text-[2.5rem] md:leading-[1.1]"
+          >
             Know what you owe, and what you're owed.
           </h2>
           <p className="text-muted">Amicus is in a private beta. Leave your email to join.</p>

@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import {
+  Avatar,
   Button,
   Empty,
   Field,
@@ -276,6 +277,7 @@ export function People({ people, actions }: { people: string[]; actions: Actions
             </li>
           ) : (
             <li key={p} className={rowClass}>
+              <Avatar name={p} index={people.indexOf(p)} />
               <span className="min-w-0 flex-1 truncate">{p}</span>
               <Button
                 variant="ghost"

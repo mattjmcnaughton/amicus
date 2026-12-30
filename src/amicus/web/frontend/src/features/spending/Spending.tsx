@@ -27,11 +27,11 @@ import {
 import type { Benchmark, Measure, SpendingSeries, SpendingSummary } from "./types";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-// One colour per person, in order; the family is ink.
+// One colour per person, in the order their initials take (kit Avatar); the family is ink.
 const COLOURS = [
   "var(--color-pine)",
+  "var(--color-peach)",
   "var(--color-sky)",
-  "var(--color-plum)",
   "var(--color-honey)",
 ];
 const colour = (i: number) => COLOURS[i % COLOURS.length];

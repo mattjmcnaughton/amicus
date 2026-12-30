@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
 import { CLAIM_LABELS, REIMBURSEMENT_LABELS } from "../../features/domain";
 import {
+  Avatar,
   Button,
   Card,
   Empty,
@@ -65,16 +66,18 @@ const COLOURS: [string, string, string][] = [
   ["faint", "bg-faint", "Placeholders, not known yet"],
   ["line", "bg-line", "Dividers"],
   ["edge", "bg-edge", "The edge of anything typed into"],
-  ["pine", "bg-pine", "Act; settled in your favour"],
-  ["pine-soft", "bg-pine-soft", "Pine tint"],
+  ["pine", "bg-pine", "Berry. Act; settled in your favour"],
+  ["pine-soft", "bg-pine-soft", "Berry tint"],
+  ["peach", "bg-peach", "Detail: the mark, a second person. Never text"],
+  ["peach-soft", "bg-peach-soft", "Peach tint"],
   ["honey", "bg-honey", "Waiting on someone else; due soon"],
   ["honey-soft", "bg-honey-soft", "Honey tint"],
   ["danger", "bg-danger", "Money at risk; failed; delete"],
   ["danger-soft", "bg-danger-soft", "Danger tint"],
-  ["sky", "bg-sky", "For your information"],
-  ["sky-soft", "bg-sky-soft", "Sky tint"],
-  ["plum", "bg-plum", "The assistant; proposed, not confirmed"],
-  ["plum-soft", "bg-plum-soft", "Plum tint"],
+  ["sky", "bg-sky", "Teal. For your information"],
+  ["sky-soft", "bg-sky-soft", "Teal tint"],
+  ["plum", "bg-plum", "Blue. The assistant; proposed, not confirmed"],
+  ["plum-soft", "bg-plum-soft", "Blue tint"],
   ["stone-soft", "bg-stone-soft", "Does not apply"],
 ];
 
@@ -357,6 +360,16 @@ export const Identity: Story = {
           <Logo />
           <Logo wordmark={false} />
         </div>
+      </Section>
+      <Section title="People">
+        <ul className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {["Jordan", "Casey", "Robin", "Avery"].map((name, i) => (
+            <li key={name} className="flex items-center gap-2 text-sm">
+              <Avatar name={name} index={i} />
+              {name}
+            </li>
+          ))}
+        </ul>
       </Section>
       <Section title="Icons">
         <ul className="grid grid-cols-4 gap-3 md:grid-cols-8">
