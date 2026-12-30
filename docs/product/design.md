@@ -120,12 +120,14 @@ Two layouts, one app: the same routes and content order at every width. The
 shell owns the switch, so screens never build their own navigation.
 
 - **Phone, below 768 wide.** One column with four tabs fixed to the bottom
-  edge: Log, Chat, Spending, Settings. Content clears the notch and the tabs
-  clear the home indicator.
-- **Wide, from 768.** A sidebar holds the logo, the Entity switcher and the
-  tabs as rows. The Log is the home screen, at most 768 wide so lines stay
-  readable. From 1100 Chat is a panel beside it, so a confirmed proposal visibly
-  updates the Log next to it; below 1100 it opens over the window.
+  edge: Log, Chat, Spending, Settings. Four is the most a phone holds; a new
+  screen opens from one of these, as the glossary does from Settings. Content
+  clears the notch and the tabs clear the home indicator.
+- **Wide, from 768.** A sidebar holds the logo, the Entity switcher, the tabs
+  as rows, and the glossary below them. The Log is the home screen, at most 768
+  wide so lines stay readable. From 1100 Chat is a panel beside it, so a
+  confirmed proposal visibly updates the Log next to it; below 1100 it opens
+  over the window.
 - **Detail** is a pane beside the list from 1024 and a sheet on a phone.
 - **Sheets** are bottom sheets on a phone and centred dialogs from 768.
 - Features that are not built are never tabs. They are listed once, quietly, as
@@ -164,7 +166,7 @@ Chat carries over what works in Koach and Accanto.
 - **It sits beside what it changes** (Accanto). On a wide screen the panel is
   next to the Log and Settings, opened with "Ask Amicus" and put away with Close,
   and can fill the window with the conversation list beside it. On a phone it is
-  the centre tab and opens full screen. It is one chat shown two ways, so what
+  the tab beside the Log and opens full screen. It is one chat shown two ways, so what
   is typed survives the switch.
 - **The composer is always one tap away** (Koach's "Tell Koach"). It is quiet:
   attach at the left, send at the right, "Enter to send" as a hint. Attach takes
