@@ -22,6 +22,7 @@ import {
   removeModelKey,
   saveModelKey,
 } from "./api";
+import { LiveReportBug } from "./bugReport/ReportBug";
 import { Chat } from "./chat/Chat";
 import { Log } from "./log/Log";
 import { LiveOutsideAgents } from "./settings/OutsideAgents";
@@ -146,6 +147,7 @@ export function LiveApp() {
       }}
       screen={screen}
       onScreen={setScreen}
+      tools={session.data.admin && <LiveReportBug screen={screen} />}
       waiting={waiting.data?.length}
       chat={(place) => (
         <Chat

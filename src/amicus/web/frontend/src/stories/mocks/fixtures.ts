@@ -1,5 +1,11 @@
 // Synthetic data only. Every person, provider, insurer, amount and ID here is invented.
-import type { AgentKey, AgentWrite, EntitySummary, OAuthRequest } from "../../features/api";
+import type {
+  AgentKey,
+  AgentWrite,
+  BugReport,
+  EntitySummary,
+  OAuthRequest,
+} from "../../features/api";
 import type { Conversation, Coverage, Plan, Provenance } from "../../features/chat/types";
 import type { Expense, Lifecycle, Member } from "../../features/domain";
 
@@ -569,5 +575,44 @@ export const agentWrites: AgentWrite[] = [
     },
     status: "open",
     created_at: "2026-12-29T16:00:00Z",
+  },
+];
+
+const reportContext = {
+  build: "dev",
+  viewport: { width: 390, height: 844, pixel_ratio: 3 },
+  user_agent: "Mozilla/5.0 (synthetic Storybook browser)",
+  api: [],
+  errors: [],
+};
+
+/** An admin's bug reports, newest first. Invented, like everything here. */
+export const bugReports: BugReport[] = [
+  {
+    id: "br3",
+    kind: "bug",
+    note: "The Save button on the reimbursement form sits under the keyboard on a phone.",
+    context: { ...reportContext, screen: "log" },
+    status: "open",
+    created_at: "2026-12-29T21:10:00Z",
+    resolved_at: null,
+  },
+  {
+    id: "br2",
+    kind: "fix",
+    note: "Settings says 'Remove person' where the glossary term is patient.",
+    context: { ...reportContext, screen: "settings" },
+    status: "done",
+    created_at: "2026-12-27T14:00:00Z",
+    resolved_at: "2026-12-28T09:00:00Z",
+  },
+  {
+    id: "br1",
+    kind: "idea",
+    note: "Let Chat suggest which plan year an old receipt belongs to.",
+    context: { ...reportContext, screen: "chat" },
+    status: "wont_do",
+    created_at: "2026-12-20T18:30:00Z",
+    resolved_at: "2026-12-21T10:00:00Z",
   },
 ];
