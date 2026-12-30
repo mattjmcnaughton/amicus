@@ -1,10 +1,11 @@
 import { type ReactNode, useState } from "react";
 import { Icon, type IconName, Kit, Logo } from "../kit";
 import { localActions, localChatActions } from "./actions";
-import type { Conversation, Coverage, Plan } from "./chat/types";
-import { Chat } from "./chat/Chat";
+import type { Conversation, Coverage, Plan, WaitingProposal } from "./chat/types";
+import { Chat, type ChatPlace } from "./chat/Chat";
 import type { Member, Expense } from "./domain";
 import { Log } from "./log/Log";
+import { COMING_SOON } from "./roadmap";
 import { Settings } from "./settings/Settings";
 
 /** The app's screens, in the order of the tabs: the Log is home, Chat sits in the centre. */
@@ -45,10 +46,16 @@ function EntitySwitch({
   );
 }
 
+const PANEL_KEY = "amicus.chatPanel";
+
 /**
  * The one navigation for every width (docs/product/design.md, Layout): tabs along
  * the bottom edge on a phone, and from md up a sidebar with the logo, the Entity
  * and the same tabs as rows. The window never scrolls; the screen inside does.
+ *
+ * Chat is mounted once and shown two ways, so what is typed survives the switch:
+ * filling the window on its own tab, and from 1100 px as a panel beside the Log
+ * and Settings, where a confirmed proposal visibly changes the screen next to it.
  */
 export function AppShell({
   screen,
@@ -58,6 +65,9 @@ export function AppShell({
   onEntity,
   notice,
   email,
+  waiting = 0,
+  tools,
+  chat,
   children,
 }: {
   screen: Screen;
@@ -69,64 +79,156 @@ export function AppShell({
   notice?: string;
   /** Who is signed in, at the sidebar's foot. */
   email?: string;
+  /** How many proposals wait for a yes, on the Chat tab. */
+  waiting?: number;
+  /**
+   * Icon buttons for every screen, such as reporting a bug: beside the email at
+   * the sidebar's foot, and at the top right of a phone. Mounted once.
+   */
+  tools?: ReactNode;
+  chat: (place: ChatPlace) => ReactNode;
+  /** The Log or Settings. It stays mounted, hidden, while Chat fills the window. */
   children: ReactNode;
 }) {
+  // Put away until someone opens it: the Log's table needs the width. Once the Log
+  // is rows that fit a narrow column, the panel can start open.
+  const [panel, setPanel] = useState(() => localStorage.getItem(PANEL_KEY) === "shown");
+  const showPanel = (open: boolean) => {
+    setPanel(open);
+    localStorage.setItem(PANEL_KEY, open ? "shown" : "hidden");
+  };
+  const full = screen === "chat";
   const switcher = <EntitySwitch entities={entities} entity={entity} onEntity={onEntity} />;
   return (
     // Light until every screen is on the kit: the ones on ui/amicus.css have no dark theme.
-    <Kit theme="light" className="flex h-dvh flex-col overflow-hidden md:flex-row">
-      <nav
-        aria-label="Main"
-        className="order-last shrink-0 border-t border-line bg-card pb-[var(--safe-bottom)] md:order-none md:flex md:w-[13.75rem] md:flex-col md:border-t-0 md:border-r md:px-3 md:pt-6 md:pb-0"
-      >
-        <div className="hidden space-y-5 px-3 pb-6 md:block">
-          <Logo />
-          {switcher}
+    <Kit theme="light" className="flex h-dvh flex-col overflow-hidden">
+      {notice && (
+        <p className="h-6 shrink-0 truncate bg-honey-soft px-4 text-center text-2xs leading-6 font-semibold text-honey">
+          {notice}
+        </p>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <nav
+          aria-label="Main"
+          className="order-last shrink-0 border-t border-line bg-card pb-[var(--safe-bottom)] md:order-none md:flex md:w-[13.75rem] md:flex-col md:border-t-0 md:border-r md:px-3 md:pt-6 md:pb-0"
+        >
+          <div className="hidden space-y-5 px-3 pb-6 md:block">
+            <Logo />
+            {switcher}
+          </div>
+          <ul className="mx-auto grid max-w-lg grid-cols-3 px-2 md:mx-0 md:flex md:max-w-none md:flex-col md:gap-1 md:px-0">
+            {SCREENS.map((s) => {
+              const [label, icon] = TABS[s];
+              return (
+                <li key={s}>
+                  {/* On a phone the current tab is its colour alone; in the sidebar the row is tinted. */}
+                  <button
+                    type="button"
+                    aria-current={screen === s ? "page" : undefined}
+                    onClick={() => onScreen(s)}
+                    className={`relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold transition-colors duration-150 md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-3 md:text-sm ${
+                      screen === s
+                        ? "text-pine-strong md:bg-pine-soft"
+                        : "text-muted hover:text-ink md:hover:bg-ground-deep"
+                    }`}
+                  >
+                    <Icon name={icon} className="size-[1.375rem] md:size-5" />
+                    {label}
+                    {s === "chat" && waiting > 0 && (
+                      <span className="absolute top-1.5 left-1/2 ml-2 grid h-4 min-w-4 place-items-center rounded-full bg-plum px-1 text-[0.625rem] leading-none font-bold text-card md:static md:ml-auto md:h-5 md:min-w-5 md:text-2xs">
+                        {waiting}
+                        <span className="sr-only"> to confirm</span>
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden px-3 pt-8 md:block">
+            <p className="text-2xs font-semibold text-faint">Coming soon</p>
+            <ul className="mt-2 space-y-2 text-sm text-faint">
+              {COMING_SOON.map((feature) => (
+                <li key={feature}>{feature}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="md:mt-auto md:flex md:min-h-14 md:items-center md:gap-1 md:border-t md:border-line md:pl-3">
+            <p className="hidden min-w-0 flex-1 truncate text-xs text-muted md:block">{email}</p>
+            {tools && (
+              // One node at every width: fixed over the phone's top bar, in the row from md.
+              <div
+                className={`fixed right-2 z-10 flex md:static ${
+                  notice ? "top-[1.875rem]" : "top-[max(var(--safe-top),0.375rem)]"
+                }`}
+              >
+                {tools}
+              </div>
+            )}
+          </div>
+        </nav>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header
+            className={`flex shrink-0 items-center justify-between gap-4 pt-[max(var(--safe-top),0.625rem)] pb-2 pl-4 md:hidden ${
+              tools ? "pr-14" : "pr-4"
+            }`}
+          >
+            <Logo />
+            <div className="min-w-0 max-w-[55%]">{switcher}</div>
+          </header>
+          <div className="flex min-h-0 flex-1">
+            <main
+              hidden={full}
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+            >
+              {children}
+            </main>
+            <section
+              aria-label="Chat"
+              className={
+                full
+                  ? "flex min-w-0 flex-1"
+                  : panel
+                    ? "hidden w-[26rem] shrink-0 border-l border-line min-[1100px]:flex"
+                    : "hidden"
+              }
+            >
+              {chat({
+                compact: !full,
+                onExpand: () => onScreen("chat"),
+                onHide: () => showPanel(false),
+                onDock: () => {
+                  showPanel(true);
+                  onScreen("log");
+                },
+              })}
+            </section>
+            {!full && !panel && (
+              <button
+                type="button"
+                onClick={() => showPanel(true)}
+                className="fixed right-6 bottom-6 hidden min-h-11 items-center gap-2 rounded-full bg-card pr-4 pl-3 text-sm font-semibold text-plum shadow-dock transition-transform duration-150 active:scale-[0.97] min-[1100px]:inline-flex"
+              >
+                <Icon name="spark" className="size-5" />
+                Ask Amicus
+              </button>
+            )}
+          </div>
         </div>
-        <ul className="mx-auto grid max-w-lg grid-cols-3 px-2 md:mx-0 md:flex md:max-w-none md:flex-col md:gap-1 md:px-0">
-          {SCREENS.map((s) => {
-            const [label, icon] = TABS[s];
-            return (
-              <li key={s}>
-                {/* On a phone the current tab is its colour alone; in the sidebar the row is tinted. */}
-                <button
-                  type="button"
-                  aria-current={screen === s ? "page" : undefined}
-                  onClick={() => onScreen(s)}
-                  className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-2xs font-semibold transition-colors duration-150 md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-2xl md:px-3 md:text-sm ${
-                    screen === s
-                      ? "text-pine-strong md:bg-pine-soft"
-                      : "text-muted hover:text-ink md:hover:bg-ground-deep"
-                  }`}
-                >
-                  <Icon name={icon} className="size-[1.375rem] md:size-5" />
-                  {label}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        {email && (
-          <p className="mt-auto hidden truncate border-t border-line px-3 py-4 text-xs text-muted md:block">
-            {email}
-          </p>
-        )}
-      </nav>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {notice && (
-          <p className="shrink-0 bg-honey-soft px-4 py-1 text-center text-2xs font-semibold text-honey">
-            {notice}
-          </p>
-        )}
-        <header className="flex shrink-0 items-center justify-between gap-4 px-4 pt-[max(var(--safe-top),0.625rem)] pb-2 md:hidden">
-          <Logo />
-          <div className="min-w-0 max-w-[55%]">{switcher}</div>
-        </header>
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</main>
       </div>
     </Kit>
   );
 }
+
+/** The proposals still waiting in conversations held in memory, as the API lists them. */
+export const waitingIn = (conversations: Conversation[]): WaitingProposal[] =>
+  conversations.flatMap((c) =>
+    c.messages.flatMap((m) =>
+      m.proposal?.status === "proposed"
+        ? [{ id: m.proposal.id, kind: m.proposal.kind, conversation_id: c.id }]
+        : [],
+    ),
+  );
 
 /** A screen still on ui/amicus.css, set inside the shell until it moves to the kit. */
 export function Legacy({ children }: { children: ReactNode }) {
@@ -164,6 +266,8 @@ export function Shell({
   const actions = localActions(setExpenses, setMembers);
   const [conversations, setConversations] = useState(initialConversations);
   const [current, setCurrent] = useState(initialConversations[0]?.id);
+  const conversation = conversations.find((c) => c.id === current);
+  const waiting = waitingIn(conversations);
 
   const confirmEob = () =>
     setExpenses((vs) =>
@@ -191,27 +295,30 @@ export function Shell({
 
   return (
     <AppShell
-      notice="Mockup only · every name, provider, amount and ID here is invented"
+      notice="Mockup · every name, provider and amount is invented"
       entities={entities.map((name) => ({ id: name, name }))}
       entity={entity}
       onEntity={setEntity}
       screen={screen}
       onScreen={setScreen}
       email={members[0]?.email}
+      waiting={waiting.length}
+      chat={(place) => (
+        <Chat
+          conversations={conversations}
+          conversation={conversation}
+          waiting={waiting}
+          onSelect={setCurrent}
+          actions={localChatActions(setConversations, confirmEob)}
+          modelLabel="openai/gpt-6-luna through OpenRouter, zero data retention, your key"
+          onReviewPlan={() => setScreen("settings")}
+          place={place}
+        />
+      )}
     >
       <Legacy>
-        {/* Keep screens mounted so chat and log state survive switching tabs. */}
-        <div hidden={screen !== "chat"}>
-          <Chat
-            conversations={conversations}
-            conversation={conversations.find((c) => c.id === current)}
-            onSelect={setCurrent}
-            actions={localChatActions(setConversations, confirmEob)}
-            modelLabel="openai/gpt-6-luna through OpenRouter, zero data retention, your key"
-            onReviewPlan={() => setScreen("settings")}
-          />
-        </div>
-        <div hidden={screen !== "log"}>
+        {/* Keep both mounted so the Log's state survives a visit to Settings. */}
+        <div hidden={screen === "settings"}>
           <Log
             expenses={expenses}
             people={people}

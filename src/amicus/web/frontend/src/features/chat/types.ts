@@ -20,6 +20,13 @@ export interface Proposal {
   provenance: Record<string, Provenance>;
 }
 
+/** A proposal still waiting for a yes or no, and the conversation it is in. */
+export interface WaitingProposal {
+  id: string;
+  kind: Proposal["kind"];
+  conversation_id: string;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant";

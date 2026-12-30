@@ -60,3 +60,50 @@ it("sends nothing for a composing Enter or for return on a touch screen", () => 
   expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
   expect(sent).toEqual([]);
 });
+
+it("saves a proposal only on Confirm, as it was read, and Dismiss saves nothing", async () => {
+  const calls: unknown[][] = [];
+  const actions: ChatActions = {
+    newConversation: async () => "c1",
+    send: async () => {},
+    confirm: async (...args) => void calls.push(["confirm", ...args]),
+    discard: async (...args) => void calls.push(["discard", ...args]),
+  };
+  const proposal = (id: string) => ({
+    id,
+    kind: "expense_new" as const,
+    status: "proposed" as const,
+    expense_id: null,
+    plan_id: null,
+    document_id: null,
+    payload: { provider: "Willowbrook Dermatology", amount_paid: 10500 },
+    provenance: {},
+  });
+  const message = (id: string) => ({
+    id: `m-${id}`,
+    role: "assistant" as const,
+    text: "",
+    document: null,
+    proposal: proposal(id),
+  });
+  render(
+    <Chat
+      conversations={[]}
+      conversation={{ id: "c1", title: "Bills", messages: [message("p1"), message("p2")] }}
+      onSelect={() => {}}
+      actions={actions}
+      modelLabel="a synthetic model"
+    />,
+  );
+  // The amount is shown as dollars before anything is saved.
+  expect(screen.getAllByText("$105.00")).toHaveLength(2);
+  expect(calls).toEqual([]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[1]);
+  await waitFor(() =>
+    expect(calls).toEqual([
+      ["confirm", "p1", {}],
+      ["discard", "p2"],
+    ]),
+  );
+});

@@ -3,7 +3,7 @@ import { type ComponentProps, useState } from "react";
 import { localChatActions } from "../../features/actions";
 import { Chat } from "../../features/chat/Chat";
 import type { Conversation } from "../../features/chat/types";
-import { Frame } from "../../ui";
+import { Kit } from "../../kit";
 import {
   askAcrossExpensesConversation,
   conversations,
@@ -34,12 +34,10 @@ const meta = {
   title: "Screens/Chat",
   component: Stateful,
   decorators: [
-    (Story, { args }) => (
-      <Frame highlightSoon={args.attachOpen}>
-        <main>
-          <Story />
-        </main>
-      </Frame>
+    (Story) => (
+      <Kit className="flex h-dvh">
+        <Story />
+      </Kit>
     ),
   ],
   args: {
@@ -62,15 +60,25 @@ export const ProposalConfirmed: Story = {
   },
 };
 export const Empty: Story = { args: { conversations: [] } };
-/** The attach menu: documents and plans are live; email forwarding is coming soon. */
-export const AttachMenu: Story = { args: { attachOpen: true } };
+/** Chat as the panel beside the Log: narrow, with the conversations behind a button. */
+export const Panel: Story = {
+  args: { place: { compact: true, onExpand() {}, onHide() {}, onDock() {} } },
+  decorators: [
+    (Story) => (
+      <div className="ml-auto flex w-[26rem] border-l border-line">
+        <Story />
+      </div>
+    ),
+  ],
+};
 /** A phone-camera photo of a receipt (JPEG) read into a proposed new expense; confirm or edit it. */
 export const ExpenseFromPhoto: Story = {
   args: { conversations: [photoReceiptConversation, ...conversations] },
 };
 /**
- * Target behavior, not built yet: a question answered across every logged expense.
- * Chat on main answers deductible and cost-estimate questions only.
+ * A reply in Markdown: bold figures, a table and a list. The question is target
+ * behavior, not built yet: Chat on main answers deductible and cost-estimate
+ * questions only.
  */
 export const AskAcrossExpenses: Story = {
   args: { conversations: [askAcrossExpensesConversation, ...conversations] },

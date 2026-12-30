@@ -3,6 +3,7 @@ import { Icon, type IconName } from "./Icon";
 import "./kit.css";
 
 export { Icon, type IconName, iconNames } from "./Icon";
+export { Markdown } from "./Markdown";
 
 // Amicus's shared pieces (docs/product/design.md, Components): one of each, on the
 // tokens in tokens.css, so a change to how Amicus looks lands here once. They

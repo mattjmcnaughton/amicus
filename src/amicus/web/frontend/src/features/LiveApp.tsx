@@ -15,6 +15,7 @@ import {
   getModelKey,
   getPlans,
   getSession,
+  getWaitingProposals,
   signOut,
   getExpenses,
   removeModelKey,
@@ -59,6 +60,7 @@ export function LiveApp() {
   const plans = useEntityQuery("plans", id, () => getPlans(id));
   const coverage = useEntityQuery("coverage", id, () => getCoverage(id));
   const conversations = useEntityQuery("conversations", id, () => getConversations(id));
+  const waiting = useEntityQuery("proposals", id, () => getWaitingProposals(id));
   const current = conversationId ?? conversations.data?.[0]?.id;
   const conversation = useQuery({
     queryKey: ["conversation", id, current],
@@ -135,20 +137,23 @@ export function LiveApp() {
       }}
       screen={screen}
       onScreen={setScreen}
+      waiting={waiting.data?.length}
+      chat={(place) => (
+        <Chat
+          conversations={conversations.data ?? []}
+          conversation={conversation.data}
+          waiting={waiting.data}
+          onSelect={setConversationId}
+          actions={chatActions}
+          modelLabel={modelKey.data?.provider ?? "your model"}
+          onReviewPlan={() => setScreen("settings")}
+          place={place}
+        />
+      )}
     >
       <Legacy>
         {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
-        {screen === "chat" && (
-          <Chat
-            conversations={conversations.data ?? []}
-            conversation={conversation.data}
-            onSelect={setConversationId}
-            actions={chatActions}
-            modelLabel={modelKey.data?.provider ?? "your model"}
-            onReviewPlan={() => setScreen("settings")}
-          />
-        )}
-        {screen === "log" && expenses.data && (
+        {screen !== "settings" && expenses.data && (
           <Log
             expenses={expenses.data}
             people={entity.people}

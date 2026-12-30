@@ -128,7 +128,9 @@ shell owns the switch, so screens never build their own navigation.
   updates the Log next to it; below 1100 it opens over the window.
 - **Detail** is a pane beside the list from 1024 and a sheet on a phone.
 - **Sheets** are bottom sheets on a phone and centred dialogs from 768.
-- Features that are not built stay out of the navigation. The roadmap lists them.
+- Features that are not built are never tabs. They are listed once, quietly, as
+  "Coming soon": under the tabs in the sidebar, and at the foot of Settings on a
+  phone.
 
 ## Components
 
@@ -160,8 +162,10 @@ Foundation in both themes and at 390 px.
 Chat carries over what works in Koach and Accanto.
 
 - **It sits beside what it changes** (Accanto). On a wide screen the panel is
-  next to the Log, resizable, and can fill the window with the conversation list
-  beside it. On a phone it is the centre tab and opens full screen.
+  next to the Log and Settings, opened with "Ask Amicus" and put away with Close,
+  and can fill the window with the conversation list beside it. On a phone it is
+  the centre tab and opens full screen. It is one chat shown two ways, so what
+  is typed survives the switch.
 - **The composer is always one tap away** (Koach's "Tell Koach"). It is quiet:
   attach at the left, send at the right, "Enter to send" as a hint. Attach takes
   a PDF or a photo, and several at once.
@@ -173,8 +177,9 @@ Chat carries over what works in Koach and Accanto.
 - **"Why?" shows the source** (Koach's "Looked at…", Palinsesto's "Why?"): the
   page and quoted line each figure was read from, and which records the
   assistant read to answer.
-- **Pending changes have their own tab** with a count (Accanto), so a proposal
-  never scrolls out of reach, and the Log's tab shows the same count.
+- **Proposals that wait are counted** on the Chat tab and in the chat's header,
+  across every conversation (Accanto), and the count goes to the proposal, so
+  one never scrolls out of reach.
 - **Suggestions appear only in an empty conversation**, as prompts you can send.
 - **States**: an empty conversation says what to attach or ask, a reply in
   progress shows the assistant's mark, and a failed send keeps what you typed.

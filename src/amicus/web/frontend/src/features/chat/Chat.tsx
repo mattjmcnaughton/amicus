@@ -1,19 +1,54 @@
-import { Fragment, useRef, useState } from "react";
-import { Chip, Soon } from "../../ui";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Button,
+  Card,
+  Field,
+  Icon,
+  IconButton,
+  Markdown,
+  Notice,
+  Pill,
+  Sheet,
+  inputClass,
+  sectionLabel,
+} from "../../kit";
 import { sendOnEnter } from "../../lib/composerKeys";
+import { Chip } from "../../ui";
 import { money, shortDate } from "../domain";
-import type { ChatActions, Conversation, ConversationSummary, Proposal, Provenance } from "./types";
+import {
+  CATEGORY_LABELS,
+  type ChatActions,
+  type Conversation,
+  type ConversationSummary,
+  type Proposal,
+  type Provenance,
+  type WaitingProposal,
+} from "./types";
+
+/** How the shell is showing Chat: filling the window, or as a panel beside another screen. */
+export interface ChatPlace {
+  /** A panel: narrow, with the conversations behind a button. */
+  compact: boolean;
+  /** Fills the window with Chat. */
+  onExpand: () => void;
+  /** Puts the panel away. */
+  onHide: () => void;
+  /** Goes back to the Log with Chat beside it. */
+  onDock: () => void;
+}
 
 interface Props {
   conversations: ConversationSummary[];
   conversation?: Conversation;
   onSelect: (id: string) => void;
   actions: ChatActions;
-  /** Which model reads documents, shown on each proposal. */
+  /** Proposals still waiting for a yes, in any of the User's conversations. */
+  waiting?: WaitingProposal[];
+  /** Which model reads documents, shown with a proposal's sources. */
   modelLabel: string;
   /** Opens a proposed plan's review screen. */
   onReviewPlan?: (planId: string) => void;
-  attachOpen?: boolean;
+  place?: ChatPlace;
 }
 
 const HINTS = [
@@ -38,20 +73,24 @@ const LABELS: Record<string, string> = {
   amount_paid: "Amount paid",
   payment_method: "Payment method",
 };
-const MONEY = new Set([
-  "billed_amount",
-  "allowed_amount",
-  "plan_paid",
-  "deductible_applied",
+/** The amounts a proposal can carry, the ones that matter most first. */
+const MONEY = [
   "patient_responsibility",
+  "plan_paid",
+  "allowed_amount",
+  "billed_amount",
   "amount_paid",
-]);
+  "deductible_applied",
+];
 const TEXT = ["date", "patient", "provider", "type", "payment_method"];
 
 function show(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "unknown";
-  if (MONEY.has(field) && typeof value === "number") return money(value);
+  if (MONEY.includes(field) && typeof value === "number") return money(value);
   if (field === "date" && typeof value === "string") return shortDate(value);
+  if (field === "category") return CATEGORY_LABELS[String(value)] ?? String(value);
+  if (field === "network_status" && (value === "in" || value === "out"))
+    return value === "in" ? "In-network" : "Out-of-network";
   return String(value).replace(/_/g, " ");
 }
 
@@ -68,6 +107,18 @@ export function Source({ p }: { p?: Provenance }) {
   );
 }
 
+/** A reimbursement's source as written: HSA and FSA are initialisms, insurance is a word. */
+const payer = (source: string) =>
+  source.length <= 3 ? source.toUpperCase() : source[0].toUpperCase() + source.slice(1);
+
+const failure = (e: unknown) =>
+  e instanceof Error ? e.message : "Something went wrong. Try again.";
+
+/**
+ * What the assistant proposes, short enough to judge at a glance: what changes,
+ * the amounts that matter, then Confirm and Dismiss. "Why?" lists every value
+ * with the line it was read from; Edit opens the fields in a sheet.
+ */
 function ProposalCard({
   proposal,
   actions,
@@ -81,6 +132,7 @@ function ProposalCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [edits, setEdits] = useState<Record<string, unknown>>({});
+  const [why, setWhy] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const run = async (write: () => Promise<void>) => {
@@ -88,106 +140,262 @@ function ProposalCard({
     setError("");
     try {
       await write();
+      setEditing(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
   };
   const pending = proposal.status === "proposed";
-  const state = pending ? "" : proposal.status === "confirmed" ? " done" : " discarded";
+  const status = pending ? (
+    <Pill tone="plum" dashed>
+      Proposed
+    </Pill>
+  ) : proposal.status === "confirmed" ? (
+    <Pill tone="pine" icon="check">
+      Saved
+    </Pill>
+  ) : (
+    <Pill>Dismissed</Pill>
+  );
 
   if (proposal.kind === "plan") {
     return (
-      <div className={`prop${state}`}>
-        <h3>{pending ? "Proposed plan · review before confirming" : "Plan"}</h3>
-        <p className="muted">
+      <Card tone={pending ? "plum" : "plain"} className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="font-semibold">{pending ? "Proposed plan" : "Plan"}</h3>
+          {status}
+        </div>
+        <p className="text-sm text-muted">
           Deductibles, out-of-pocket limits and cost sharing, each with the page it came from.
+          {pending && " Review it before confirming."}
         </p>
         {proposal.plan_id && onReviewPlan && (
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant={pending ? "primary" : "secondary"}
             onClick={() => onReviewPlan(proposal.plan_id ?? "")}
           >
             Review plan
-          </button>
+          </Button>
         )}
-      </div>
+      </Card>
     );
   }
 
-  const values = { ...proposal.payload, ...edits };
-  const fields = Object.keys(LABELS).filter((f) => f in values || (editing && TEXT.includes(f)));
-  const reimbursement = proposal.payload.reimbursement as
+  const values = proposal.payload;
+  const fields = Object.keys(LABELS).filter((f) => f in values);
+  const figures = MONEY.filter((f) => f in values).slice(0, 4);
+  const facts = ["patient", "provider", "date"]
+    .filter((f) => values[f])
+    .map((f) => show(f, values[f]));
+  const reimbursement = values.reimbursement as
     | { source: string; amount: number; pending?: boolean }
     | undefined;
   return (
-    <div className={`prop${state}`}>
-      <h3>
-        {pending &&
-          (proposal.kind === "expense_update"
-            ? "Proposed changes to a logged expense · check before saving"
-            : "Proposed new expense · check before saving")}
-        {proposal.status === "confirmed" && "Saved to the Log ✓"}
-        {proposal.status === "discarded" && "Discarded · nothing was saved"}
-      </h3>
-      <div className="kv">
-        {fields.map((f) => (
-          <Fragment key={f}>
-            <div>{LABELS[f]}</div>
-            <div>
-              {editing && TEXT.includes(f) ? (
-                <input
-                  aria-label={LABELS[f]}
-                  value={String(values[f] ?? "")}
-                  onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
-                />
-              ) : (
-                show(f, values[f])
-              )}{" "}
-              {!editing && <Source p={proposal.provenance[f]} />}
-            </div>
-          </Fragment>
-        ))}
-        {reimbursement && (
-          <>
-            <div>New reimbursement</div>
-            <div>
-              {reimbursement.source.toUpperCase()} {money(reimbursement.amount)}
-              {reimbursement.pending !== false && ", pending"}
-            </div>
-          </>
-        )}
+    <Card tone={pending ? "plum" : "plain"} className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-semibold">
+            {proposal.status === "discarded"
+              ? "Nothing was saved"
+              : proposal.kind === "expense_update"
+                ? pending
+                  ? "Update an expense in the Log"
+                  : "Updated in the Log"
+                : pending
+                  ? "Add an expense to the Log"
+                  : "Added to the Log"}
+          </h3>
+          {facts.length > 0 && <p className="text-sm text-muted">{facts.join(" · ")}</p>}
+        </div>
+        {status}
       </div>
-      {pending && (
-        <div className="toolbar" style={{ marginTop: 10 }}>
-          <span className="grow muted" style={{ fontSize: 12 }}>
-            Read by {modelLabel}
-          </span>
-          <button type="button" className="btn ghost" onClick={() => setEditing(!editing)}>
-            {editing ? "Done editing" : "Edit"}
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => run(() => actions.discard(proposal.id))}
-          >
-            Discard
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => run(() => actions.confirm(proposal.id, edits))}
-          >
-            Confirm
-          </button>
+      {(figures.length > 0 || reimbursement) && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+          {figures.map((f) => (
+            <div key={f}>
+              <dt className="text-2xs text-muted">{LABELS[f]}</dt>
+              <dd className="font-semibold">{show(f, values[f])}</dd>
+            </div>
+          ))}
+          {reimbursement && (
+            <div className="col-span-2">
+              <dt className="text-2xs text-muted">New reimbursement</dt>
+              <dd className="font-semibold">
+                {payer(reimbursement.source)} {money(reimbursement.amount)}
+                {reimbursement.pending !== false && ", pending"}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {why && (
+        <div className="space-y-2 border-t border-plum/20 pt-3">
+          <dl className="space-y-2 text-sm">
+            {fields.map((f) => {
+              const p = proposal.provenance[f];
+              return (
+                <div key={f}>
+                  <dt className="text-2xs text-muted">{LABELS[f]}</dt>
+                  <dd>
+                    {show(f, values[f])}
+                    {p?.quote && (
+                      <span className="block text-xs text-muted">
+                        “{p.quote}”{p.page ? `, page ${p.page}` : ""}
+                        {p.status !== "proposed" && ` · ${p.status}`}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          <p className="text-2xs text-muted">Read by {modelLabel}.</p>
         </div>
       )}
-      {error && <p className="err">{error}</p>}
+      <div className="-mx-1.5 flex flex-wrap items-center gap-1">
+        {pending && (
+          <>
+            <Button
+              variant="primary"
+              className="mx-1.5"
+              disabled={busy}
+              onClick={() => run(() => actions.confirm(proposal.id, {}))}
+            >
+              Confirm
+            </Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => run(() => actions.discard(proposal.id))}
+            >
+              Dismiss
+            </Button>
+          </>
+        )}
+        <Button
+          variant="ghost"
+          className={pending ? "ml-auto" : ""}
+          aria-expanded={why}
+          onClick={() => setWhy(!why)}
+        >
+          Why?
+        </Button>
+      </div>
+      {error && !editing && <Notice>{error}</Notice>}
+      {editing && (
+        <Sheet
+          title="Edit before saving"
+          busy={busy}
+          onClose={() => {
+            setEditing(false);
+            setEdits({});
+            setError("");
+          }}
+          footer={
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => run(() => actions.confirm(proposal.id, edits))}
+            >
+              Confirm
+            </Button>
+          }
+        >
+          {TEXT.map((f) => (
+            <Field key={f} label={LABELS[f]}>
+              {(control) => (
+                <input
+                  {...control}
+                  className={inputClass}
+                  value={String(edits[f] ?? values[f] ?? "")}
+                  onChange={(e) => setEdits({ ...edits, [f]: e.target.value })}
+                />
+              )}
+            </Field>
+          ))}
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+            {fields
+              .filter((f) => !TEXT.includes(f))
+              .map((f) => (
+                <div key={f}>
+                  <dt className="text-2xs text-muted">{LABELS[f]}</dt>
+                  <dd className="font-semibold">{show(f, values[f])}</dd>
+                </div>
+              ))}
+          </dl>
+          {error && <Notice>{error}</Notice>}
+        </Sheet>
+      )}
+    </Card>
+  );
+}
+
+/** The Entity's conversations, newest first, and the way to start another. */
+function Conversations({
+  conversations,
+  current,
+  waiting,
+  onSelect,
+  onNew,
+}: {
+  conversations: ConversationSummary[];
+  current?: string;
+  waiting: WaitingProposal[];
+  onSelect: (id: string) => void;
+  onNew: () => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <Button icon="plus" className="w-full" onClick={onNew}>
+        New conversation
+      </Button>
+      {conversations.length === 0 ? (
+        <p className="px-1 text-sm text-muted">No conversations yet.</p>
+      ) : (
+        <ul className="space-y-0.5">
+          {conversations.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                aria-current={c.id === current ? "true" : undefined}
+                onClick={() => onSelect(c.id)}
+                className={`flex min-h-10 w-full items-center gap-2 rounded-2xl px-3 text-left text-sm transition-colors duration-150 ${
+                  c.id === current
+                    ? "bg-pine-soft font-semibold text-pine-strong"
+                    : "text-ink hover:bg-ground-deep"
+                }`}
+              >
+                <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                {waiting.some((w) => w.conversation_id === c.id) && (
+                  <span className="size-2 shrink-0 rounded-full bg-plum">
+                    <span className="sr-only">Has a proposal to confirm</span>
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+/** The assistant's mark, beside what it says. */
+function Mark({ pulse }: { pulse?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid size-7 shrink-0 place-items-center rounded-full bg-plum-soft text-plum ${
+        pulse ? "animate-pulse" : ""
+      }`}
+    >
+      <Icon name="spark" />
+    </span>
   );
 }
 
@@ -196,16 +404,36 @@ export function Chat({
   conversation,
   onSelect,
   actions,
+  waiting = [],
   modelLabel,
   onReviewPlan,
-  attachOpen = false,
+  place,
 }: Props) {
-  const [attach, setAttach] = useState(attachOpen);
   const [draft, setDraft] = useState("");
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [history, setHistory] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const compact = place?.compact ?? false;
+  const messages = conversation?.messages ?? [];
+
+  // The box grows with what is typed, up to about six lines.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again whenever the text changes
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el?.scrollHeight) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [draft]);
+
+  // Stay on the newest message as the conversation grows or changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when these change
+  useEffect(() => {
+    log.current?.scrollTo?.({ top: log.current.scrollHeight });
+  }, [conversation?.id, messages.length, busy]);
 
   const send = async (text: string, f = file) => {
     if (!text.trim() && !f) return;
@@ -218,133 +446,225 @@ export function Chat({
       setDraft("");
       setFile(undefined);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
   };
+  const list = (
+    <Conversations
+      conversations={conversations}
+      current={conversation?.id}
+      waiting={waiting}
+      onSelect={(id) => {
+        setHistory(false);
+        onSelect(id);
+      }}
+      onNew={async () => {
+        setHistory(false);
+        onSelect(await actions.newConversation());
+      }}
+    />
+  );
 
   return (
-    <div className="chatwrap">
-      <aside className="convs card">
-        <div className="toolbar" style={{ marginBottom: 8 }}>
-          <b className="grow">Conversations</b>
-          <button
-            type="button"
-            className="btn ghost"
-            style={{ padding: "3px 9px" }}
-            onClick={async () => onSelect(await actions.newConversation())}
-          >
-            + New
-          </button>
-        </div>
-        <ul>
-          {conversations.map((c) => (
-            <li key={c.id} className={c.id === conversation?.id ? "on" : ""}>
-              <button type="button" onClick={() => onSelect(c.id)}>
-                {c.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
-      <div className="chat">
-        {!conversation?.messages.length && (
-          <p className="sub">
-            Attach a bill, receipt, EOB or your plan's Summary of Benefits and Coverage, or ask
-            about your costs. Nothing is saved until you confirm.
-          </p>
-        )}
-        {conversation?.messages.map((m) => (
-          <div key={m.id} className={`msg ${m.role === "user" ? "me" : "ai"}`}>
-            {m.text}
-            {m.document && (
-              <>
-                {m.text && <br />}
-                <span className="file">
-                  📄 <b>{m.document.label}</b>
-                  {m.document.pages ? ` · ${m.document.pages} page(s)` : ""}
-                </span>
-              </>
-            )}
-            {m.proposal && (
-              <ProposalCard
-                proposal={m.proposal}
-                actions={actions}
-                modelLabel={modelLabel}
-                onReviewPlan={onReviewPlan}
-              />
-            )}
-          </div>
-        ))}
-        {busy && <div className="msg ai muted">Reading…</div>}
-        {error && <p className="err">{error}</p>}
-        <div className="hints">
-          {HINTS.map((h) => (
-            <button key={h} type="button" disabled={busy} onClick={() => send(h, undefined)}>
-              {h}
+    <div className="flex min-h-0 min-w-0 flex-1">
+      {!compact && (
+        <aside
+          aria-label="Conversations"
+          className="hidden w-64 shrink-0 overflow-y-auto border-r border-line p-3 md:block"
+        >
+          {list}
+        </aside>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-4">
+          <h2 className={`min-w-0 flex-1 truncate ${sectionLabel}`}>
+            {conversation?.title ?? "Chat"}
+          </h2>
+          {waiting.length > 0 && (
+            // Goes to the proposal: in this conversation if it has one, else the one that does.
+            <button
+              type="button"
+              className="tap-44 rounded-full"
+              onClick={() => {
+                const here = log.current?.querySelector("[data-proposal=proposed]");
+                if (here) here.scrollIntoView({ block: "center", behavior: "smooth" });
+                else onSelect(waiting[0].conversation_id);
+              }}
+            >
+              <Pill tone="plum">{waiting.length} to confirm</Pill>
             </button>
-          ))}
-          <button type="button" className="soon-item" disabled>
-            Draft an appeal for a denial <Soon />
-          </button>
-        </div>
-        <div className="composer">
-          {attach && (
-            <div className="attach">
-              <button
-                type="button"
-                onClick={() => {
-                  setAttach(false);
-                  picker.current?.click();
-                }}
-              >
-                📄 Bill, receipt, EOB or plan document (PDF or photo)
-              </button>
-              <button type="button" className="soon-item" disabled>
-                ✉️ Forward by email to your Amicus address <Soon label="coming soon" />
-              </button>
-            </div>
           )}
-          <input
-            ref={picker}
-            type="file"
-            hidden
-            aria-label="Attach a file"
-            accept="application/pdf,image/png,image/jpeg"
-            onChange={(e) => setFile(e.target.files?.[0])}
+          <IconButton
+            icon="history"
+            label="Conversations"
+            className={compact ? "" : "md:hidden"}
+            onClick={() => setHistory(true)}
           />
-          <button
-            type="button"
-            className="btn ghost"
-            title="Attach"
-            onClick={() => setAttach(!attach)}
-          >
-            ＋
-          </button>
-          <div className="grow" style={{ display: "flex", flexDirection: "column" }}>
-            {file && (
-              <span className="muted" style={{ fontSize: 12 }}>
-                📄 {file.name}{" "}
-                <button type="button" className="linkish" onClick={() => setFile(undefined)}>
-                  remove
-                </button>
-              </span>
+          {place &&
+            (compact ? (
+              <>
+                <IconButton
+                  icon="expand"
+                  label="Fill the window with Chat"
+                  onClick={place.onExpand}
+                />
+                <IconButton icon="close" label="Hide Chat" onClick={place.onHide} />
+              </>
+            ) : (
+              <IconButton
+                icon="panel"
+                label="Show Chat beside the Log"
+                className="hidden min-[1100px]:grid"
+                onClick={place.onDock}
+              />
+            ))}
+        </header>
+        <div ref={log} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+          <div className="mx-auto flex max-w-2xl flex-col gap-4">
+            {messages.length === 0 && !busy && (
+              <div className="space-y-4 pt-2">
+                <div className="flex gap-3">
+                  <Mark />
+                  <div className="space-y-1">
+                    <p className={sectionLabel}>Attach a document or ask about your costs</p>
+                    <p className="text-sm text-muted">
+                      A bill, receipt, EOB or your plan's Summary of Benefits and Coverage. Nothing
+                      is saved until you confirm.
+                    </p>
+                  </div>
+                </div>
+                <ul className="flex flex-col items-start gap-2 pl-10">
+                  {HINTS.map((h) => (
+                    <li key={h}>
+                      <button
+                        type="button"
+                        onClick={() => send(h, undefined)}
+                        className="min-h-10 rounded-2xl bg-card px-3 py-2 text-left text-sm shadow-soft transition-colors duration-150 hover:bg-ground-deep"
+                      >
+                        {h}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
-            <textarea
-              aria-label="Message"
-              rows={1}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => sendOnEnter(e, () => void (busy || send(draft)))}
-              placeholder="Ask about your costs or attach a bill, EOB or plan document…"
-            />
+            {messages.map((m) =>
+              m.role === "user" ? (
+                <div
+                  key={m.id}
+                  className="max-w-[85%] space-y-2 self-end whitespace-pre-wrap rounded-3xl rounded-br-md bg-pine px-3.5 py-2 text-on-pine [overflow-wrap:anywhere]"
+                >
+                  {m.text && <p>{m.text}</p>}
+                  {m.document && <Attached label={m.document.label} pages={m.document.pages} />}
+                </div>
+              ) : (
+                <div key={m.id} className="flex gap-3">
+                  <Mark />
+                  <div className="min-w-0 flex-1 space-y-3 pt-0.5">
+                    {m.text && <Markdown text={m.text} />}
+                    {m.document && <Attached label={m.document.label} pages={m.document.pages} />}
+                    {m.proposal && (
+                      <div data-proposal={m.proposal.status}>
+                        <ProposalCard
+                          proposal={m.proposal}
+                          actions={actions}
+                          modelLabel={modelLabel}
+                          onReviewPlan={onReviewPlan}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ),
+            )}
+            {busy && (
+              <output className="flex items-center gap-3 text-sm text-muted">
+                <Mark pulse />
+                Reading…
+              </output>
+            )}
+            {error && <Notice>{error}</Notice>}
           </div>
-          <button type="button" className="btn" disabled={busy} onClick={() => send(draft)}>
-            Send
-          </button>
+        </div>
+        <div className="shrink-0 px-3 pt-1 pb-3">
+          <div className="mx-auto max-w-2xl">
+            <div className="rounded-3xl bg-card p-1 shadow-soft focus-within:shadow-[0_0_0_1.5px_var(--color-pine)]">
+              {file && (
+                <p className="flex items-center gap-2 pt-1 pr-1 pl-3 text-sm">
+                  <Icon name="document" className="size-4 text-muted" />
+                  <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                  <IconButton
+                    icon="close"
+                    label={`Remove ${file.name}`}
+                    className="!size-8"
+                    onClick={() => setFile(undefined)}
+                  />
+                </p>
+              )}
+              <div className="flex items-end gap-1">
+                <input
+                  ref={picker}
+                  type="file"
+                  hidden
+                  aria-label="Attach a file"
+                  accept="application/pdf,image/png,image/jpeg"
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <IconButton
+                  icon="attach"
+                  label="Attach a bill, receipt, EOB or plan document"
+                  onClick={() => picker.current?.click()}
+                />
+                <textarea
+                  ref={box}
+                  aria-label="Message"
+                  rows={1}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => sendOnEnter(e, () => void (busy || send(draft)))}
+                  placeholder="Ask, or attach a document"
+                  className="min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-base placeholder:text-faint focus:outline-none focus-visible:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Send"
+                  disabled={busy || (!draft.trim() && !file)}
+                  onClick={() => send(draft)}
+                  className="grid size-11 shrink-0 place-items-center rounded-full bg-pine text-on-pine transition-[background-color,transform,filter] duration-150 active:scale-95 disabled:bg-ground-deep disabled:text-faint hover:brightness-110"
+                >
+                  <Icon name="send" className="size-5" />
+                </button>
+              </div>
+            </div>
+            <p className="pt-1.5 text-center text-2xs text-faint [@media(pointer:coarse)]:hidden">
+              Enter to send · Shift+Enter for a new line
+            </p>
+          </div>
         </div>
       </div>
+      {history && (
+        <Sheet title="Conversations" onClose={() => setHistory(false)}>
+          {list}
+        </Sheet>
+      )}
     </div>
+  );
+}
+
+/** A document sent with a message. */
+function Attached({ label, pages }: { label: string; pages: number | null }) {
+  return (
+    <p className="flex items-center gap-2 text-sm">
+      <Icon name="document" className="size-4" />
+      <span className="min-w-0 truncate font-semibold">{label}</span>
+      {pages ? (
+        <span className="shrink-0 opacity-80">{pages === 1 ? "1 page" : `${pages} pages`}</span>
+      ) : null}
+    </p>
   );
 }

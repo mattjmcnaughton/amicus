@@ -9,6 +9,7 @@ import type {
   ModelKey,
   Plan,
   PlanActions,
+  WaitingProposal,
 } from "./chat/types";
 import type {
   DocumentType,
@@ -192,6 +193,9 @@ export const getConversations = (entityId: string) =>
 
 export const getConversation = (entityId: string, id: string) =>
   call<Conversation>(`/api/entities/${entityId}/conversations/${id}`);
+
+export const getWaitingProposals = (entityId: string) =>
+  call<WaitingProposal[]>(`/api/entities/${entityId}/proposals`);
 
 export const getPlans = (entityId: string) => call<Plan[]>(`/api/entities/${entityId}/plans`);
 
