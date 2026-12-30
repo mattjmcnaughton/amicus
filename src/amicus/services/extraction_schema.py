@@ -75,7 +75,13 @@ class ExtractedExpense(BaseModel):
     date: dt.date | None = None
     patient: str | None = Field(default=None, description="First name of the patient")
     provider: str | None = None
-    type: str | None = Field(default=None, description="Short kind of expense")
+    type: str | None = Field(
+        default=None,
+        description=(
+            "Short name of the care received, such as 'Office visit and flu"
+            " shot'; never the document's kind, such as 'Itemized bill'"
+        ),
+    )
     category: Category | None = None
     network_status: Literal["in", "out"] | None = None
     coverage: Literal["covered", "self_pay", "excluded"] | None = None

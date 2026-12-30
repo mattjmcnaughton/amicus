@@ -118,6 +118,45 @@ def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
     assert len(client.get(f"{ENTITY}/expenses").json()) == 13
 
 
+def test_a_receipt_for_a_logged_expense_records_the_payment_with_proof(client):
+    logged = client.post(
+        f"{ENTITY}/expenses",
+        json={
+            "date": "2026-12-01",
+            "patient": "Jordan",
+            "provider": "Cedar Hollow Pharmacy",
+            "type": "Prescription",
+            "billed_amount": 4800,
+            "plan_paid": 3800,
+            "patient_responsibility": 1000,
+            "amount_paid": 0,
+            "payment_method": "card",
+        },
+    ).json()
+    assert logged["lifecycle"]["payment"] == "balance_due"
+    proposal = send(
+        client, conversation(client), pdf="receipt-cedar-hollow-pharmacy.pdf"
+    )["proposal"]
+    assert proposal["kind"] == "expense_update"
+    assert proposal["payload"]["amount_paid"] == 1000
+    done = client.post(f"{ENTITY}/proposals/{proposal['id']}/confirm", json={})
+    assert done.status_code == 200, done.json()
+
+    after = expense(client, logged["id"])
+    assert (after["amount_paid"], after["payment_method"]) == (1000, "cash")
+    assert [(p["amount"], p["proven"]) for p in after["payments"]] == [(1000, True)]
+    assert after["lifecycle"]["payment"] == "paid"
+    assert after["lifecycle"]["proof"] == "confirmed"
+    receipt = next(d for d in after["documents"] if d["type"] == "receipt")
+    (payment,) = [
+        p
+        for p in client.get(f"{ENTITY}/payments").json()
+        if p["proof_document_id"] == receipt["id"]
+    ]
+    assert payment["allocations"] == [{"expense_id": logged["id"], "amount": 1000}]
+    assert payment["date"] == proposal["payload"]["date"]  # as the receipt prints
+
+
 def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypatch):
     monkeypatch.setattr(ledger, "today", lambda: dt.date(2026, 12, 7))
     c = conversation(client)
@@ -167,6 +206,34 @@ def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypat
     reply = send(client, c, "How close is Robin to the deductible?")
     assert "$80.00 counted of $2,000.00" in reply["text"]
     assert "$1,920.00 left" in reply["text"]
+
+
+def test_an_sbc_proposes_the_entitys_own_names_and_a_repeat_changes_nothing(client):
+    # People entered with full names, as a new account does; the SBC prints
+    # "Jordan Example, Casey Example, Robin Example" and the model may answer
+    # with first names only.
+    for name in ("Jordan", "Robin"):
+        renamed = client.put(
+            f"{ENTITY}/people/{name}", json={"name": f"{name} Example"}
+        )
+        assert renamed.status_code == 200
+    c = conversation(client)
+    plan_id = send(client, c, pdf="sbc-example-mutual-ppo.pdf")["proposal"]["plan_id"]
+    (plan,) = client.get(f"{ENTITY}/plans").json()
+    assert sorted(plan["covered_members"]) == [
+        "Casey",
+        "Jordan Example",
+        "Robin Example",
+    ]
+    assert client.post(f"{ENTITY}/plans/{plan_id}/confirm").status_code == 200
+
+    # The same SBC again adds nothing: the plan stays confirmed, nothing waits.
+    again = send(client, c, pdf="sbc-example-mutual-ppo.pdf")
+    assert again["proposal"]["status"] == "confirmed"
+    assert "adds nothing new" in again["text"]
+    (plan,) = client.get(f"{ENTITY}/plans").json()
+    assert plan["status"] == "confirmed"
+    assert client.get(f"{ENTITY}/proposals").json() == []
 
 
 def test_another_users_chat_documents_and_proposals_are_unreachable(client):
@@ -540,6 +607,12 @@ def test_an_eob_listing_three_claims_makes_a_proposal_for_each(client):
     assert third["network_status"] == "out"
     assert client.get(f"{ENTITY}/proposals").json() == []
     assert len(client.get(f"{ENTITY}/expenses").json()) == 15
+    # Each claim keeps the EOB as its document, so none shows Missing document.
+    for claim in (first, second, third):
+        (document,) = expense(client, claim["id"])["documents"]
+        assert document["type"] == "eob"
+        file = client.get(f"{ENTITY}/documents/{document['id']}/file")
+        assert file.content == (FIXTURES / MULTI_CLAIM_EOB).read_bytes()
 
 
 def test_each_pdf_pages_text_is_stored_sealed(client):

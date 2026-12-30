@@ -25,6 +25,8 @@ from amicus.models import (
     Entity,
     Expense,
     Message,
+    Payment,
+    PaymentAllocation,
     Proposal,
     Reimbursement,
     ServiceLine,
@@ -40,7 +42,7 @@ log = structlog.get_logger()
 
 # Fields an EOB or second document may update on a logged expense. What was
 # paid and how stay as entered: an EOB's patient responsibility is what you
-# owe, not a payment.
+# owe, not a payment. A receipt records a payment instead (see confirm).
 UPDATABLE = (
     "billed_amount",
     "allowed_amount",
@@ -333,10 +335,19 @@ async def _read_document(
     document.type = extraction.document_type
     document.label = f"{extraction.document_type}-{document.label[4:]}"
     reply.text = extraction.summary
+    # Documents name people as they print them ("Robin", "ROBIN EXAMPLE"); the
+    # proposal uses the Entity's own names so it can be confirmed as read.
+    if extraction.plan is not None:
+        known = (_person(entity.people, n) for n in extraction.plan.covered_members)
+        extraction.plan.covered_members = list(dict.fromkeys(filter(None, known)))
+    for found in extraction.expenses:
+        if found.patient:
+            found.patient = _person(entity.people, found.patient) or found.patient
     if extraction.plan is not None and extraction.document_type in ("sbc", "eoc"):
         plan = await plans.from_extraction(
             session, entity, document.id, extraction.plan
         )
+        unchanged = plan.status == "confirmed"
         session.add(
             Proposal(
                 entity_id=entity.id,
@@ -346,8 +357,12 @@ async def _read_document(
                 plan_id=plan.id,
                 payload={},
                 provenance={},
+                status="confirmed" if unchanged else "proposed",
             )
         )
+        if unchanged:
+            reply.text += " It adds nothing new to your confirmed plan."
+            return "plan_unchanged"
         reply.text += " Review the proposed plan, then confirm it."
         return "plan_proposed"
     if not extraction.expenses:
@@ -392,6 +407,20 @@ async def _read_document(
     if len(updates) < len(matched):
         reply.text += " Check each proposed expense before saving it."
     return "visits_proposed"
+
+
+def _person(people: list[str], name: str) -> str | None:
+    """The Entity's person a document's `name` means: the same name in any
+    case, else the only person with that first name. None when unsure."""
+    folded = " ".join(name.split()).casefold()
+    if not folded:
+        return None
+    for p in people:
+        if " ".join(p.split()).casefold() == folded:
+            return p
+    first = folded.split()[0]
+    same = [p for p in people if p.split() and p.split()[0].casefold() == first]
+    return same[0] if len(same) == 1 else None
 
 
 def _payload(found: ExtractedExpense) -> dict:
@@ -529,7 +558,39 @@ async def confirm(
             )
         )
     if document is not None:
+        if document.expense_id not in (None, expense.id):
+            # An EOB listing several claims belongs to each claim's expense; a
+            # document has one expense, so the next claim gets its own copy.
+            document = await _copy_document(session, document)
         document.expense_id = expense.id
+    paid = values.get("amount_paid") or 0
+    if (
+        proposal.kind == "expense_update"
+        and document is not None
+        and document.type == "receipt"
+        and paid > expense.amount_paid
+    ):
+        # A receipt for a logged expense is a payment, with itself as proof, as
+        # the Log's Record payment would save it.
+        method = values.get("payment_method") or expense.payment_method
+        printed = values.get("date")
+        paid_on = dt.date.fromisoformat(printed) if printed else dt.date.today()
+        await session.refresh(expense, ["allocations"])
+        expense.allocations.append(
+            PaymentAllocation(
+                amount=paid - expense.amount_paid,
+                payment=Payment(
+                    entity_id=entity.id,
+                    date=paid_on,
+                    amount=paid - expense.amount_paid,
+                    payment_method=method,
+                    proof_document_id=document.id,
+                ),
+            )
+        )
+        if expense.amount_paid == 0:
+            expense.payment_method = method
+        expense.amount_paid = paid
     if claim or (document is not None and document.type == "eob"):
         # An EOB means the plan processed (adjudicated) the claim.
         await session.refresh(expense, ["claim"])
@@ -556,6 +617,25 @@ async def confirm(
     proposal.expense_id = expense.id
     await session.commit()
     return proposal_out(proposal)
+
+
+async def _copy_document(session: AsyncSession, document: Document) -> Document:
+    copied = Document(
+        id=uuid.uuid4(),
+        entity_id=document.entity_id,
+        type=document.type,
+        label=document.label,
+        content_type=document.content_type,
+        size_bytes=document.size_bytes,
+        pages=document.pages,
+        sha256=document.sha256,
+        uploaded_by=document.uploaded_by,
+    )
+    session.add(copied)
+    await session.flush()
+    if document.content_type is not None:  # seeded documents have no file
+        await storage.copy(session, document.id, copied.id)
+    return copied
 
 
 def _service_lines(found: list) -> list[dtos.ServiceLineIn]:

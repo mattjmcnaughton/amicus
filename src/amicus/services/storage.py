@@ -174,6 +174,22 @@ def save(session: AsyncSession, document_id: uuid.UUID, data: bytes) -> Stored:
     )
 
 
+async def copy(
+    session: AsyncSession, source_id: uuid.UUID, document_id: uuid.UUID
+) -> None:
+    """Adds the source document's file, as stored, sealed for another document."""
+    data = await read(session, source_id)
+    version, wrapped, ciphertext = crypto.seal_file(data, document_id.bytes)
+    session.add(
+        DocumentFile(
+            document_id=document_id,
+            key_version=version,
+            wrapped_key=wrapped,
+            ciphertext=ciphertext,
+        )
+    )
+
+
 async def read(session: AsyncSession, document_id: uuid.UUID) -> bytes:
     """The document's file. Check the caller may reach the document first."""
     stored = await session.get(DocumentFile, document_id)

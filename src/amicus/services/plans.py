@@ -117,6 +117,7 @@ async def from_extraction(
         ):
             plan = candidate
             break
+    changed = plan is None
     if plan is None:
         plan = Plan(entity_id=entity.id, document_id=document_id, provenance={})
         session.add(plan)
@@ -130,10 +131,10 @@ async def from_extraction(
         ):
             continue
         setattr(plan, name, value)
+        changed = True
         if name in new:
             provenance[name] = new[name]
     plan.provenance = provenance
-    plan.status = "proposed"
     existing = {
         "accumulator": {(a.tier, a.kind, a.scope) for a in plan.accumulators},
         "cost_share": {(c.tier, c.category) for c in plan.cost_shares},
@@ -141,6 +142,7 @@ async def from_extraction(
     }
     for a in found.accumulators:
         if (a.tier, a.kind, a.scope) not in existing["accumulator"]:
+            changed = True
             plan.accumulators.append(
                 Accumulator(
                     **a.model_dump(exclude={"evidence"}),
@@ -149,6 +151,7 @@ async def from_extraction(
             )
     for c in found.cost_shares:
         if (c.tier, c.category) not in existing["cost_share"]:
+            changed = True
             plan.cost_shares.append(
                 CostShare(
                     **c.model_dump(exclude={"evidence"}),
@@ -157,6 +160,7 @@ async def from_extraction(
             )
     for d in found.deadlines:
         if d.kind not in existing["deadline"]:
+            changed = True
             plan.deadlines.append(
                 PlanDeadline(
                     **d.model_dump(exclude={"evidence"}),
@@ -169,6 +173,10 @@ async def from_extraction(
     ):
         if key not in tiers:
             plan.tiers.append(NetworkTier(key=key, label=TIER_LABELS[key]))
+    if changed:
+        # A document that adds nothing (the same SBC again) leaves a confirmed
+        # plan confirmed.
+        plan.status = "proposed"
     await session.flush()
     return plan
 
