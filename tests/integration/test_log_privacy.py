@@ -4,6 +4,7 @@ Synthetic canaries go through every write path, including rejected and
 malformed requests, and must not appear in anything the server prints.
 """
 
+import re
 from pathlib import Path
 
 from amicus.seed import seed_id
@@ -87,7 +88,8 @@ def test_chat_uploads_and_questions_stay_out_of_logs(client, capsys):
     client.post(f"{entity}/proposals/{proposal['id']}/confirm", json={})
 
     printed = capsys.readouterr()
-    output = printed.out + printed.err
+    # Timestamps can carry digits such as ".150008Z", so they are left out.
+    output = re.sub(r'"timestamp": "[^"]*"', "", printed.out + printed.err)
     assert '"event": "chat_message"' in output
     # The document's provider, person and amounts, and what was typed.
     for value in ("Harborline", "Casey", "15000", "$150", CANARY_NOTE, CANARY_PERSON):
