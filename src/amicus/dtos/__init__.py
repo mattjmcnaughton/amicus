@@ -341,38 +341,20 @@ class _Strict(BaseModel):
 
 
 # Bug reports: admin-only notes about Amicus itself. The note is the only free
-# text. Every context field is a constant, a bounded number or a
-# pattern-checked token, so a stored context cannot carry amounts, names,
+# text. Every other context field is a constant, a bounded number or a
+# pattern-checked token, and each API path is replaced by its route template
+# before anything is stored, so a stored context cannot carry amounts, names,
 # providers, document text or identifiers even if a client tried to send them.
 ReportKind = Literal["bug", "idea", "fix"]
 ReportStatus = Literal["open", "done", "wont_do"]
-# Screen in the frontend's Shell.tsx.
-ReportScreen = Literal["chat", "log", "settings"]
-# The fixed words of API routes, as in the frontend's bugReport/diagnostics.ts.
-# A collection's next segment is always a placeholder, so a person's name in
-# /people/{name} can never pass, even when it equals a route word.
-REPORT_COLLECTIONS = (
-    "agent-keys|agent-writes|bug-reports|conversations|documents|entities|expenses"
-    "|members"
-    "|payments|people|plans|proposals|providers|reimbursements|requests|visits"
-)
-REPORT_WORDS = (
-    "access-requests|agent-settings|apply|approve|auth|callback|checkin-schedule"
-    "|chat-settings|claim|decline"
-    "|confirm|coverage|deny|discard|file|login|logout|messages|model-key|oauth"
-    "|onboarding|service-lines|session"
-)
-REPORT_PATH = (
-    rf"^/api(/({REPORT_WORDS})|/({REPORT_COLLECTIONS})/(:id|:value))*"
-    rf"(/({REPORT_COLLECTIONS}))?$"
-)
-_PathTemplate = Annotated[str, StringConstraints(pattern=REPORT_PATH, max_length=200)]
 _Pixels = Annotated[int, Field(strict=True, ge=0, le=20_000)]
 
 
 class ReportApiCall(_Strict):
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
-    path: _PathTemplate
+    # The path as called, without a query string. It reaches only Amicus, which
+    # keeps its route template (services/bug_reports) and drops the path itself.
+    path: str = Field(max_length=500, pattern=r"^/api/[^?#\s]*$")
     # None when the request never reached the server.
     status: Annotated[int, Field(strict=True, ge=100, le=599)] | None
     ms: Annotated[int, Field(strict=True, ge=0, le=600_000)]
@@ -390,7 +372,9 @@ class ReportViewport(_Strict):
 
 
 class ReportContext(_Strict):
-    screen: ReportScreen
+    # A screen in the frontend's Shell.tsx. services/bug_reports keeps only
+    # names it knows and stores "other" for the rest.
+    screen: str = Field(max_length=40, pattern=r"^[a-z][a-z-]*$")
     build: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$|^dev$")]
     viewport: ReportViewport
     # The browser's own product and platform string; no page content.

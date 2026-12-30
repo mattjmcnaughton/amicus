@@ -8,7 +8,7 @@ is validated, so the feature reveals nothing.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from amicus import dtos
 from amicus.auth import CurrentUser, Session
@@ -35,9 +35,10 @@ async def list_reports(session: Session, user: Admin) -> list[dtos.ReportOut]:
 
 @router.post("", status_code=201)
 async def file_report(
-    user: Admin, body: dtos.ReportIn, session: Session
+    user: Admin, body: dtos.ReportIn, session: Session, request: Request
 ) -> dtos.ReportOut:
-    return await bug_reports.create(session, user, body)
+    routes = bug_reports.api_routes(request.app.openapi()["paths"])
+    return await bug_reports.create(session, user, body, routes)
 
 
 @router.patch("/{report_id}")

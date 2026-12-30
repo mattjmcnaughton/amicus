@@ -3,14 +3,11 @@
 All examples are synthetic.
 """
 
-import re
-
 import pytest
 
-from amicus import dtos
 from amicus.config import settings
 
-from .conftest import CASEY, JORDAN
+from .conftest import CASEY, HOUSEHOLD, JORDAN
 
 REPORTS = "/api/bug-reports"
 CANARY = "canary-report-Willowbrook-Rr58"
@@ -22,7 +19,7 @@ CONTEXT = {
     "api": [
         {
             "method": "PUT",
-            "path": "/api/entities/:id/people/:value",
+            "path": "/api/entities/{entity_id}/people/{name}",
             "status": 422,
             "ms": 41,
         },
@@ -88,17 +85,13 @@ def test_an_admin_files_lists_and_closes_their_own_reports(client, monkeypatch):
 @pytest.mark.parametrize(
     "context",
     [
-        # A patient's name in /people/{name}, also when it equals a route word.
-        {"api": [{**CONTEXT["api"][0], "path": "/api/entities/:id/people/robin"}]},
-        {"api": [{**CONTEXT["api"][0], "path": "/api/entities/:id/people/claim"}]},
-        # A raw ID or a query string.
-        {"api": [{**CONTEXT["api"][0], "path": f"/api/entities/{'a' * 8}"}]},
+        # A query string can carry a code or a search.
         {"api": [{**CONTEXT["api"][0], "path": "/api/session?code=EX-123"}]},
         # An error message instead of a class name.
         {"errors": [{"name": "Invalid amount 8765431"}]},
         # Page content in an extra field, or an unknown screen.
         {"page_text": "Willowbrook Dermatology $240.00"},
-        {"screen": "Willowbrook"},
+        {"screen": "Willowbrook Dermatology"},
         {"build": "Robin Example"},
     ],
 )
@@ -116,8 +109,23 @@ def test_the_note_never_reaches_logs(client, capsys):
     assert CANARY not in out.out + out.err
 
 
-def test_every_api_route_passes_with_its_values_replaced(client):
-    """A new route word must join the allowlist, or its calls leave reports."""
-    paths = client.app.openapi()["paths"]
-    templates = [re.sub(r"\{[^}]+\}", ":id", p) for p in paths if p.startswith("/api/")]
-    assert [p for p in templates if not re.match(dtos.REPORT_PATH, p)] == []
+def test_paths_are_stored_as_route_templates_and_unknown_screens_as_other(client):
+    """The browser sends paths as called; only the route template is kept."""
+    calls = [
+        f"/api/entities/{HOUSEHOLD}/people/Robin%20Example",
+        f"/api/entities/{HOUSEHOLD}/people/claim",
+        f"/api/entities/{HOUSEHOLD}/expenses/{HOUSEHOLD}/claim",
+        "/api/willowbrook-dermatology/8765431",
+    ]
+    api = [{"method": "GET", "path": p, "status": 200, "ms": 1} for p in calls]
+    filed = client.post(REPORTS, json=report(api=api, screen="glossary"))
+    assert filed.status_code == 201
+    context = client.get(REPORTS).json()[0]["context"]
+    assert [c["path"] for c in context["api"]] == [
+        "/api/entities/{entity_id}/people/{name}",
+        "/api/entities/{entity_id}/people/{name}",
+        "/api/entities/{entity_id}/expenses/{expense_id}/claim",
+    ]
+    assert context["screen"] == "other"
+    for leak in ["Robin", "8765431", "willowbrook", str(HOUSEHOLD)]:
+        assert leak not in filed.text

@@ -72,11 +72,14 @@ even for a malformed body. Browser only: no agent tool reaches them.
 
 The note (up to 2000 characters) is the only free text, and it can hold
 whatever the admin types, including health details. `context` takes only
-`screen` (chat, log or settings), `build`, `viewport`, `user_agent`, the last 20
-API calls as method, path template, status and `ms`, and the class names of the
-last 10 uncaught errors. A path template keeps only route words: each ID or other
-value, such as a name in `/people/{name}`, becomes `:id` or `:value`. Any other
-field or value is a 422 and nothing is kept.
+`screen`, `build`, `viewport`, `user_agent`, the last 20 API calls as method,
+path (no query string), status and `ms`, and the class names of the last 10
+uncaught errors. Any other field is a 422 and nothing is kept. Before storing,
+Amicus replaces each path with the template of the route it matched, such as
+`/api/entities/{entity_id}/people/{name}`, from its own routes, and drops a path
+no route matches; a screen it doesn't know is stored as `other`. A stored report
+holds no IDs, names or amounts outside the note, and a new route or screen needs
+no change here.
 
 ## Outside agents
 
