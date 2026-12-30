@@ -30,6 +30,7 @@ const ICONS = {
   // Chat filling the window, and chat as a panel beside the screen.
   expand: "M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6",
   panel: "M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM14 5v14",
+  chart: "M5 20V11M12 20V5M19 20v-6M3 20h18",
 };
 
 export type IconName = keyof typeof ICONS;

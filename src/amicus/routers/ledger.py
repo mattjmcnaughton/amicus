@@ -2,12 +2,12 @@
 
 import uuid
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 
 from amicus import dtos
 from amicus.auth import CurrentUser, Session, session_token
 from amicus.config import settings
-from amicus.services import auth, ledger
+from amicus.services import auth, ledger, spending
 
 router = APIRouter(prefix="/api", tags=["ledger"])
 ENTITY = "/entities/{entity_id}"
@@ -33,6 +33,20 @@ async def list_visits(
 ) -> list[dtos.ExpenseOut]:
     """Every expense, or only those whose claim number contains `claim_number`."""
     return await ledger.list_visits(session, user, entity_id, claim_number[:50])
+
+
+@router.get(ENTITY + "/spending")
+async def get_spending(
+    entity_id: uuid.UUID,
+    session: Session,
+    user: CurrentUser,
+    year: int | None = Query(default=None, ge=2000, le=2100),
+) -> dtos.SpendingOut:
+    """Spending by person and month for a year, beside national percentiles."""
+    today = ledger.today()
+    return await spending.spending_for(
+        session, user, entity_id, year or today.year, today
+    )
 
 
 @router.post(ENTITY + "/expenses", status_code=201)

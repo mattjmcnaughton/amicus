@@ -29,6 +29,7 @@ import { Landing } from "./landing/Landing";
 import { Log } from "./log/Log";
 import { LiveOutsideAgents } from "./settings/OutsideAgents";
 import { Settings } from "./settings/Settings";
+import { LiveSpending } from "./spending/Spending";
 
 /** One query per Entity, keyed so a write can refetch everything for that Entity. */
 function useEntityQuery<T>(name: string, id: string, fn: () => Promise<T>) {
@@ -46,7 +47,7 @@ function Front({ children }: { children: ReactNode }) {
   );
 }
 
-/** The app on the API: the Log, Chat and Settings for the User's Entities. */
+/** The app on the API: the Log, Chat, Spending and Settings for the User's Entities. */
 export function LiveApp() {
   const queryClient = useQueryClient();
   // The screen is in the address (/?tab=chat), so Back and a reload keep it.
@@ -147,7 +148,8 @@ export function LiveApp() {
         />
       )}
     >
-      {screen !== "settings" && (
+      {screen === "spending" && <LiveSpending entityId={id} expenses={expenses.data ?? []} />}
+      {(screen === "log" || screen === "chat") && (
         <Legacy>
           {agentWaiting > 0 && (
             <p className="next-step">

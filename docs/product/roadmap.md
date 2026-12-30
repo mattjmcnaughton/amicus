@@ -23,6 +23,24 @@ immunizations and counseling. Support could mean:
   Deductible progress should leave these expenses out, and the cost Q&A should
   say that a preventive visit costs nothing even when the deductible is unmet.
 
+## Ways to save
+
+The Spending screen shows these as "coming soon" under More ways to save.
+Negotiation scripts (Lower a bill) are built.
+
+- **Prescription prices.** For a prescription in the Log, compare what the
+  plan charged with Cost Plus Drugs, whose price API is public and needs no
+  key, and link to GoodRx for coupon prices. GoodRx's own API needs an approved
+  partnership, pre-approved designs and no stored prices, so Amicus links out
+  instead. A drug name is health detail: look it up only when the User asks.
+  Example: Casey's generic refill at Cedar Hollow Pharmacy cost $38.00 through
+  the plan; Amicus shows the same drug's listed cash price beside it.
+- **HSA: reimburse now or later.** For a qualified medical expense paid out of
+  pocket, show the choice between an HSA distribution now and leaving the money
+  invested to reimburse later (IRS 969 sets no deadline, as long as the expense
+  came after the HSA was opened and the receipt is kept). Needs the HSA's
+  opening date and an assumed return the User sets.
+
 ## Other planned features
 
 - Denials and appeals: draft an appeal for a denied claim.

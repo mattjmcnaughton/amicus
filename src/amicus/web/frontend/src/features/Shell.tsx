@@ -7,14 +7,17 @@ import type { Member, Expense } from "./domain";
 import { Log } from "./log/Log";
 import { COMING_SOON } from "./roadmap";
 import { Settings } from "./settings/Settings";
+import { Spending } from "./spending/Spending";
+import type { SpendingSummary } from "./spending/types";
 
-/** The app's screens, in the order of the tabs: the Log is home, Chat sits in the centre. */
-export const SCREENS = ["log", "chat", "settings"] as const;
+/** The app's screens, in the order of the tabs: the Log is home. */
+export const SCREENS = ["log", "chat", "spending", "settings"] as const;
 export type Screen = (typeof SCREENS)[number];
 
 const TABS: Record<Screen, [label: string, icon: IconName]> = {
   log: ["Log", "log"],
   chat: ["Chat", "chat"],
+  spending: ["Spending", "chart"],
   settings: ["Settings", "settings"],
 };
 
@@ -116,7 +119,7 @@ export function AppShell({
             <Logo />
             {switcher}
           </div>
-          <ul className="mx-auto grid max-w-lg grid-cols-3 px-2 md:mx-0 md:flex md:max-w-none md:flex-col md:gap-1 md:px-0">
+          <ul className="mx-auto grid max-w-lg grid-cols-4 px-2 md:mx-0 md:flex md:max-w-none md:flex-col md:gap-1 md:px-0">
             {SCREENS.map((s) => {
               const [label, icon] = TABS[s];
               return (
@@ -253,6 +256,7 @@ interface Props {
   plans: Plan[];
   coverage: Coverage[];
   screen?: Screen;
+  spending: SpendingSummary;
 }
 
 /** The clickable mockup: confirming the EOB in Chat updates the matching expense in the Log. */
@@ -265,6 +269,7 @@ export function Shell({
   plans,
   coverage,
   screen: s0 = "log",
+  spending,
 }: Props) {
   const [screen, setScreen] = useState<Screen>(s0);
   const [expenses, setExpenses] = useState(initialExpenses);
@@ -324,7 +329,7 @@ export function Shell({
       )}
     >
       {/* Keep both mounted so the Log's state survives a visit to Settings. */}
-      <div hidden={screen === "settings"}>
+      <div hidden={screen === "settings" || screen === "spending"}>
         <Legacy>
           <Log
             expenses={expenses}
@@ -334,6 +339,9 @@ export function Shell({
             onAddFromDocument={() => setScreen("chat")}
           />
         </Legacy>
+      </div>
+      <div hidden={screen !== "spending"}>
+        <Spending summary={spending} onYear={() => {}} expenses={expenses} />
       </div>
       <div hidden={screen !== "settings"}>
         <Settings

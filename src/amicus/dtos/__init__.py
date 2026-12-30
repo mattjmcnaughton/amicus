@@ -416,3 +416,44 @@ class AgentWriteOut(BaseModel):
     arguments: dict[str, Any]
     status: Literal["open", "applied", "declined"]
     created_at: datetime
+
+
+class SpendingSeriesOut(BaseModel):
+    """One person's, or the family's, spending in each month of the year."""
+
+    name: str
+    out_of_pocket: list[int]
+    total: list[int]
+    # Roughly what share of people (or families this size) spent less in a year;
+    # None when nothing was spent.
+    out_of_pocket_rank: int | None
+    total_rank: int | None
+
+
+class DistributionOut(BaseModel):
+    mean: int
+    share_zero: float
+    # Percentile (10 to 99) to the yearly amount at it.
+    percentiles: dict[int, int]
+
+
+class BenchmarkOut(BaseModel):
+    label: str
+    out_of_pocket: DistributionOut
+    total: DistributionOut
+
+
+class SpendingOut(BaseModel):
+    year: int
+    years: list[int]
+    # Months of `year` that have started, so an average month leaves out the future.
+    months_elapsed: int
+    people: list[SpendingSeriesOut]
+    family: SpendingSeriesOut | None
+    person_benchmark: BenchmarkOut
+    family_benchmark: BenchmarkOut | None
+    # Covered expenses in the year with no plan paid figure yet: total undercounts them.
+    waiting_for_eob: int
+    source: str
+    source_url: str
+    source_year: int

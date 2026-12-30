@@ -209,3 +209,25 @@ def test_onboarding_reports_which_setup_steps_are_done(client):
     }
     client.act_as(OUTSIDER)
     assert client.get(f"/api/entities/{HOUSEHOLD}/onboarding").status_code == 404
+
+
+def test_spending_by_person_and_month_with_national_ranks(client):
+    spending = client.get(f"/api/entities/{HOUSEHOLD}/spending?year=2026").json()
+    people = {p["name"]: p for p in spending["people"]}
+    # Jordan: $255.00 + $212.30 + $272.00 + $95.00; HSA money counts as his own.
+    assert sum(people["Jordan"]["out_of_pocket"]) == 83430
+    assert people["Jordan"]["out_of_pocket"][8] == 21230  # September
+    assert sum(people["Jordan"]["total"]) == 83430 + 16500 + 22600
+    assert sum(spending["family"]["out_of_pocket"]) == 83430 + 44600 + 20420
+    assert spending["family_benchmark"]["label"] == "families of 3"
+    assert 0 < people["Jordan"]["out_of_pocket_rank"] < 99
+    assert spending["waiting_for_eob"] == 1  # Casey's September claim
+
+    empty = client.get(f"/api/entities/{HOUSEHOLD}/spending?year=2019").json()
+    assert empty["family"]["out_of_pocket_rank"] is None
+    assert 2026 in empty["years"]
+
+
+def test_spending_is_only_for_the_entitys_users(client):
+    client.act_as(OUTSIDER)
+    assert client.get(f"/api/entities/{HOUSEHOLD}/spending").status_code == 404

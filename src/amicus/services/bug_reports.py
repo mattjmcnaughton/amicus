@@ -26,7 +26,7 @@ from amicus.models import BugReport, User
 from amicus.services.errors import NotFoundError
 
 LISTED = 200
-SCREENS = {"chat", "log", "settings"}
+SCREENS = {"chat", "log", "spending", "settings"}
 
 Routes = list[tuple[re.Pattern[str], str]]
 

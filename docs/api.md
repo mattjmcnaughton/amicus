@@ -38,6 +38,7 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | POST | `/api/entities/{id}/proposals/{pid}/confirm` | `{edits}`; creates or updates the expense, attaches the document, adds any reimbursement. 409 `already_decided` |
 | POST | `/api/entities/{id}/proposals/{pid}/discard` | Saves nothing |
 | GET | `/api/entities/{id}/documents/{did}/file` | The stored file, `Cache-Control: private, no-store` |
+| GET | `/api/entities/{id}/spending?year=` | Out of pocket (amount paid less insurance reimbursements received) and total (plus plan paid) for each person and month of the year by date of service, the family's sum, `months_elapsed`, `waiting_for_eob`, and each yearly figure's rank against national MEPS percentiles (people, or families of the same size); `year` defaults to this year |
 | GET | `/api/entities/{id}/plans` | Plans with accumulators, cost shares, deadlines and provenance |
 | PATCH | `/api/entities/{id}/plans/{plan_id}` | `{target: plan\|accumulator\|cost_share\|deadline, target_id, field, value}`; marks the field edited. The health FSA dates `fsa_plan_year_end`, `fsa_grace_period_end` and `fsa_run_out_date` are entered here, never extracted |
 | POST | `/api/entities/{id}/plans/{plan_id}/confirm` | Needs the plan year and covered people on the Entity |

@@ -119,8 +119,8 @@ set in capitals; labels are sentence case.
 Two layouts, one app: the same routes and content order at every width. The
 shell owns the switch, so screens never build their own navigation.
 
-- **Phone, below 768 wide.** One column with three tabs fixed to the bottom
-  edge: Log, Chat in the centre, Settings. Content clears the notch and the tabs
+- **Phone, below 768 wide.** One column with four tabs fixed to the bottom
+  edge: Log, Chat, Spending, Settings. Content clears the notch and the tabs
   clear the home indicator.
 - **Wide, from 768.** A sidebar holds the logo, the Entity switcher and the
   tabs as rows. The Log is the home screen, at most 768 wide so lines stay

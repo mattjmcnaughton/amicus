@@ -23,6 +23,7 @@ import type {
   ExpenseInput,
   Lifecycle,
 } from "./domain";
+import type { SpendingSummary } from "./spending/types";
 
 export interface EntitySummary {
   id: string;
@@ -203,6 +204,9 @@ export const getPlans = (entityId: string) => call<Plan[]>(`/api/entities/${enti
 
 export const getCoverage = (entityId: string) =>
   call<Coverage[]>(`/api/entities/${entityId}/coverage`);
+
+export const getSpending = (entityId: string, year?: number) =>
+  call<SpendingSummary>(`/api/entities/${entityId}/spending${year ? `?year=${year}` : ""}`);
 
 export const getModelKey = () => call<ModelKey>("/api/model-key");
 
