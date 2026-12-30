@@ -178,6 +178,15 @@ def claim_record(e: Expense, all_plans: list[Plan]) -> dict[str, Any]:
         "reimbursement_status": stage.reimbursement,
         "proof": stage.proof,
         "owed": stage.owed,
+        # Why owed is None, in words the reply can use.
+        "owed_note": None
+        if stage.owed is not None
+        else (
+            "Not known yet: submit the claim; the plan's EOB will then show what "
+            "you owe."
+            if stage.claim == "not_submitted"
+            else "Not known yet: the plan's EOB will show what you owe."
+        ),
         "status_amount": stage.amount,
         "next_step": stage.next_step,
         "due": stage.due.isoformat() if stage.due else None,

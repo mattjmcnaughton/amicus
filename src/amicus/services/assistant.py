@@ -57,8 +57,8 @@ How to answer:
 status.
 - Use figures exactly as the tools return them. Don't add, subtract or estimate \
 yourself: totals, deductible progress and cost estimates have their own tools. \
-Amounts are integer cents; write them as dollars. null means not known yet, so \
-say it isn't known.
+Amounts in tool results are already in dollars; amounts you pass to tools are \
+integer cents ($30.00 is 3000). null means not known yet, so say it isn't known.
 - Cite each record you rely on by its ref in square brackets, such as [R2], \
 right after the sentence that uses it. Cite only refs that appear in tool results.
 - Explain insurance terms in plain words the first time you use them. For a \
@@ -133,6 +133,34 @@ class Refs:
         cited = REF.sub(number, text)
         cited = re.sub(r"[ \t]+([.,;:])", r"\1", cited)  # "owed [R9]." without a ref
         return cited.strip(), [self.by_ref[r] for r in order]
+
+
+# Fields the read tools return in integer cents. The chat model gets them as
+# dollars, since converting cents itself is where it slips ($75.00 read as $7.50).
+CENTS = frozenset(
+    {
+        "billed_amount", "allowed_amount", "plan_paid", "deductible_applied",
+        "patient_responsibility", "amount_paid", "reimbursed", "owed",
+        "status_amount", "copayment", "coinsurance", "amount", "total",
+        "deductible_part", "cost_share_part", "individual", "family", "applied",
+        "remaining", "family_applied", "family_remaining", "net_out_of_pocket",
+        "price",
+    }
+)  # fmt: skip
+
+
+def dollars(value: Any) -> Any:
+    """A tool result with its cent amounts written as dollars."""
+    if isinstance(value, list):
+        return [dollars(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        k: tools.money(v)
+        if k in CENTS and isinstance(v, int) and not isinstance(v, bool)
+        else dollars(v)
+        for k, v in value.items()
+    }
 
 
 def _schemas() -> list[dict[str, Any]]:
@@ -283,7 +311,7 @@ async def answer(
                 records=count,
                 ms=round((time.perf_counter() - start) * 1000),
             )
-            content = json.dumps(result)
+            content = json.dumps(dollars(result))
             if len(content) > RESULT_CHARS:
                 content = json.dumps(
                     {

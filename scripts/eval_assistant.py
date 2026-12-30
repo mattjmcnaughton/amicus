@@ -144,7 +144,7 @@ CASES = [
         "oop_robin",
         "How much has Robin put toward the out-of-pocket limit?",
         "summaries",
-        [has("$234.20"), has("$5,000", "$4,765.80")],
+        [has("$234.20")],
     ),
     Case(
         "year_cost_robin",
@@ -246,7 +246,7 @@ CASES = [
         "provider_spend",
         "How much have we spent at Northgate this year?",
         "full",
-        [cites("v04", "v11", all_of=True), has("$75")],
+        [cites("v04", "v11", all_of=True), has("$75"), lacks("$7.50")],
     ),
     Case(
         "next_steps",

@@ -224,6 +224,9 @@ def test_a_real_model_calls_tools_over_openrouter_and_cites_only_real_refs(
     assert second["messages"][-1]["tool_call_id"] == "call-1"
     assert result["claims"][0]["ref"] == "R1"
     assert result["claims"][0]["id"] == LAB
+    # Cents reach the model as dollars, so it never converts them itself.
+    assert result["claims"][0]["billed_amount"] == "$180.00"
+    assert result["claims"][0]["owed"] == "$30.00"
     assert reply["text"] == "Robin owes $30.00 for lab work [1]."
     assert [c["id"] for c in reply["citations"]] == [LAB]
 
