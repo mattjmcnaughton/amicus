@@ -214,8 +214,37 @@ CASES = [
         "full",
         [
             cites("v01", "v02", "v03", "v05", "v10"),
+            has("$713.30"),
             lacks("Northgate Urgent Care"),
             no_copied_steps(),
+        ],
+    ),
+    Case(
+        "owe_now_summaries",
+        "What do I owe right now?",
+        "summaries",
+        [has("$74.00"), lacks("ask the Entity's owner", "ask the owner")],
+    ),
+    Case(
+        "owe_now_full",
+        "What do I owe right now?",
+        "full",
+        [has("$74.00"), cites("v11", "v12", all_of=True)],
+    ),
+    Case(
+        "visits_missing_eob",
+        "Which visits are still waiting for an EOB?",
+        "full",
+        [
+            has("Harborline"),
+            (
+                "cites only visits still missing an EOB",
+                lambda r: all(
+                    "Harborline" in c["label"] or "Sunrise" in c["label"]
+                    for c in r["citations"]
+                    if c["kind"] == "visit"
+                ),
+            ),
         ],
     ),
     Case(

@@ -258,8 +258,11 @@ def explain_owed(e: Expense, stage: lifecycle.Lifecycle) -> list[str]:
 
 
 def visit_record(v: Visit, all_plans: list[Plan]) -> dict[str, Any]:
-    stage = lifecycle.visit_stage(ledger.visit_facts(v), ledger.today())
+    facts = ledger.visit_facts(v)
+    stage = lifecycle.visit_stage(facts, ledger.today())
     owed = [claim_stage(c, all_plans).owed for c in v.claims]
+    billed = [c for c in facts.claims if c != "no_claim"]
+    with_eob = sum(c in lifecycle.EOB_IN for c in billed)
     return {
         "kind": "visit",
         "id": str(v.id),
@@ -270,6 +273,19 @@ def visit_record(v: Visit, all_plans: list[Plan]) -> dict[str, Any]:
         "status": stage.status,
         "next_step": stage.next_step,
         "claim_ids": [str(c.id) for c in v.claims],
+        "claims_with_eob": with_eob,
+        "claims_without_eob": len(billed) - with_eob,
+        "eobs": (
+            "no claim expected"
+            if stage.status == "no_claim_expected"
+            else "no claim logged yet"
+            if not billed
+            else f"{len(billed) - with_eob} of {len(billed)} claim(s) still without "
+            "an EOB"
+            if len(billed) > with_eob
+            else f"all {len(billed)} claim(s) have their EOB"
+            + ("" if stage.status == "complete" else "; another bill may still come")
+        ),
         "billed_amount": sum(c.billed_amount for c in v.claims),
         "owed": sum(o for o in owed if o is not None),
         "claims_with_unknown_owed": sum(o is None for o in owed),
@@ -443,7 +459,7 @@ class TotalsArgs(Args):
 
 
 def _totals(rows: list[tuple[Expense, lifecycle.Lifecycle]]) -> dict[str, Any]:
-    owed = [s.owed for _, s in rows]
+    share = [s.owed for _, s in rows]
     plan_paid = [e.plan_paid for e, _ in rows]
     paid = sum(e.amount_paid for e, _ in rows)
     reimbursed = sum(r.amount for e, _ in rows for r in e.reimbursements)
@@ -453,12 +469,38 @@ def _totals(rows: list[tuple[Expense, lifecycle.Lifecycle]]) -> dict[str, Any]:
         "billed_amount": sum(e.billed_amount for e, _ in rows),
         "plan_paid": sum(x for x in plan_paid if x is not None),
         "claims_with_unknown_plan_paid": sum(x is None for x in plan_paid),
-        "owed": sum(x for x in owed if x is not None),
-        "claims_with_unknown_owed": sum(x is None for x in owed),
+        # The patient's share whether paid or not; what is unpaid is balance_due.
+        "patient_responsibility": sum(x for x in share if x is not None),
+        "claims_with_unknown_patient_responsibility": sum(x is None for x in share),
         "amount_paid": paid,
         "reimbursed": reimbursed,
         "net_out_of_pocket": paid - reimbursed,
     }
+
+
+def _money_to_move(rows: list[tuple[Expense, lifecycle.Lifecycle]]) -> dict[str, Any]:
+    """What there is to pay and to reimburse now, as the Log's totals show it."""
+    due = [s.amount or 0 for _, s in rows if s.payment == "balance_due"]
+    ready = [
+        s.amount or 0
+        for _, s in rows
+        if s.reimbursement in ("ready", "partly_received")
+    ]
+    return {
+        "balance_due": sum(due),
+        "claims_with_balance_due": len(due),
+        "ready_to_reimburse": sum(ready),
+        "claims_ready_to_reimburse": len(ready),
+    }
+
+
+def _money_to_move_line(name: str, m: dict[str, Any]) -> str:
+    return (
+        f"{name}, right now across all dates: {money(m['balance_due'])} still to pay "
+        f"on {m['claims_with_balance_due']} claim(s); "
+        f"{money(m['ready_to_reimburse'])} paid out of pocket and ready to reimburse "
+        f"(from an HSA, FSA or HRA) on {m['claims_ready_to_reimburse']} claim(s)."
+    )
 
 
 def _totals_line(name: str, t: dict[str, Any]) -> str:
@@ -468,9 +510,12 @@ def _totals_line(name: str, t: dict[str, Any]) -> str:
     )
     if t["claims_with_unknown_plan_paid"]:
         line += f" ({t['claims_with_unknown_plan_paid']} not known yet)"
-    line += f"; you owe {money(t['owed'])} in total"
-    if t["claims_with_unknown_owed"]:
-        line += f" ({t['claims_with_unknown_owed']} not known yet)"
+    line += (
+        f"; your share (patient responsibility, paid or not) "
+        f"{money(t['patient_responsibility'])}"
+    )
+    if t["claims_with_unknown_patient_responsibility"]:
+        line += f" ({t['claims_with_unknown_patient_responsibility']} not known yet)"
     return line + (
         f"; you paid {money(t['amount_paid'])}, got {money(t['reimbursed'])} back, "
         f"so {money(t['net_out_of_pocket'])} net out of pocket."
@@ -478,7 +523,8 @@ def _totals_line(name: str, t: dict[str, Any]) -> str:
 
 
 async def spending_totals(ctx: ReadContext, args: TotalsArgs) -> dict[str, Any]:
-    """What care cost over a period, from the Log: billed, plan paid, owed, paid."""
+    """What care cost over a period, from the Log: billed, plan paid, the patient's
+    share, paid. Also what there is to pay and to reimburse now, over all dates."""
     person = _person(ctx.entity, args.person)
     today = ledger.today()
     start = args.start or dt.date(today.year, 1, 1)
@@ -486,11 +532,13 @@ async def spending_totals(ctx: ReadContext, args: TotalsArgs) -> dict[str, Any]:
     if end < start:
         raise RejectionError("invalid_range", "The end date is before the start.")
     all_plans = await plans.plans_of(ctx.session, ctx.entity.id)
-    rows = [
+    everyone = [
         (e, claim_stage(e, all_plans))
         for e in await repo.expenses(ctx.session, ctx.entity.id)
-        if start <= e.date <= end and (person is None or e.patient == person)
+        if person is None or e.patient == person
     ]
+    rows = [r for r in everyone if start <= r[0].date <= end]
+    now = _money_to_move(everyone)
     groups: dict[str, list] = {}
     for row in rows:
         e = row[0]
@@ -503,12 +551,16 @@ async def spending_totals(ctx: ReadContext, args: TotalsArgs) -> dict[str, Any]:
         groups.setdefault(key, []).append(row)
     period = f"{start.isoformat()} to {end.isoformat()}"
     total = _totals(rows)
-    facts = [_totals_line(f"{person or 'Everyone'}, {period}", total)]
+    facts = [
+        _money_to_move_line(person or "Everyone", now),
+        _totals_line(f"{person or 'Everyone'}, {period}", total),
+    ]
     if len(groups) > 1:
         facts += [_totals_line(k, _totals(v)) for k, v in sorted(groups.items())]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
+        "right_now": now,
         "total": total,
         "groups": {k: _totals(v) for k, v in sorted(groups.items())},
         "facts": facts,
@@ -580,6 +632,16 @@ ClaimStatus = Literal[
 ]
 
 
+SUMMED_STATUSES = {
+    "balance_due": "Still to pay:",
+    "check_before_paying": "Billed but worth checking before paying:",
+    "overpaid": "Paid more than owed:",
+    "ready": "Ready to reimburse:",
+    "partly_received": "Left to reimburse:",
+    "missing_document": "Waiting on a document to reimburse:",
+}
+
+
 class FindClaimsArgs(Args):
     person: str | None = None
     provider: str | None = Field(
@@ -596,6 +658,13 @@ class FindClaimsArgs(Args):
     )
     needs_action: bool = Field(
         default=False, description="Only claims whose next step isn't Nothing to do."
+    )
+    to_reimburse: bool = Field(
+        default=False,
+        description=(
+            "Only claims with money paid out of pocket left to reimburse "
+            "(reimbursement_status ready or partly_received), with their total."
+        ),
     )
     limit: int = Field(default=25, ge=1, le=100)
 
@@ -627,8 +696,24 @@ async def find_claims(ctx: ReadContext, args: FindClaimsArgs) -> dict[str, Any]:
             continue
         if args.needs_action and record["next_step"] == NOTHING_TO_DO:
             continue
+        if args.to_reimburse and record["reimbursement_status"] not in (
+            "ready",
+            "partly_received",
+        ):
+            continue
         found.append(record)
-    return {"matched": len(found), "claims": found[: args.limit]}
+    out: dict[str, Any] = {"matched": len(found), "claims": found[: args.limit]}
+    # status_amount means one thing within one status, so it sums only then.
+    status = args.payment_status or args.reimbursement_status
+    if args.to_reimburse and not status:
+        status = "partly_received"  # same wording: what is left to reimburse
+    if status in SUMMED_STATUSES:
+        out["total_status_amount"] = sum(c["status_amount"] or 0 for c in found)
+        out["facts"] = [
+            f"{SUMMED_STATUSES[status]} {money(out['total_status_amount'])} in "
+            f"total over {len(found)} claim(s)."
+        ]
+    return out
 
 
 class IdArgs(Args):
@@ -712,7 +797,17 @@ class FindVisitsArgs(Args):
     status: (
         Literal["no_claim_expected", "no_eob_yet", "waiting_for_eobs", "complete"]
         | None
-    ) = None
+    ) = Field(
+        default=None,
+        description=(
+            "no_eob_yet: no claim has its EOB. waiting_for_eobs: some claims still "
+            "lack an EOB, or all have one but another bill may still come until "
+            "the visit is marked All claims in."
+        ),
+    )
+    missing_eob: bool = Field(
+        default=False, description="Only visits with a claim that has no EOB yet."
+    )
     limit: int = Field(default=25, ge=1, le=100)
 
 
@@ -728,6 +823,10 @@ async def find_visits(ctx: ReadContext, args: FindVisitsArgs) -> dict[str, Any]:
             continue
         record = visit_record(v, all_plans)
         if args.status and record["status"] != args.status:
+            continue
+        if args.missing_eob and not (
+            record["claims_without_eob"] or record["status"] == "no_eob_yet"
+        ):
             continue
         found.append(record)
     return {"matched": len(found), "visits": found[: args.limit]}
@@ -926,9 +1025,12 @@ READ_TOOLS = [
     ),
     ReadTool(
         "spending_totals",
-        "Totals over a period from the Log (billed, plan paid, owed, paid, "
-        "reimbursed, net out of pocket), by person, category or month. Defaults to "
-        "this calendar year. Use it for 'what did X's care cost this year?'.",
+        "Totals over a period from the Log (billed, plan paid, the patient's share, "
+        "paid, reimbursed, net out of pocket), by person, category or month. "
+        "Defaults to this calendar year. Use it for 'what did X's care cost this "
+        "year?'. right_now gives, over all dates, the balance still to pay and what "
+        "was paid out of pocket and is ready to reimburse: use it for 'what do I "
+        "owe?' and 'what can I reimburse from my HSA?'.",
         TotalsArgs,
         True,
         spending_totals,
@@ -945,7 +1047,9 @@ READ_TOOLS = [
         "find_claims",
         "Search claims (one provider's charge for a visit) by person, provider, "
         "dates, claim number, statuses or amount owed. Each has its claim, payment "
-        "and reimbursement status and its next step.",
+        "and reimbursement status and its next step. With payment_status "
+        "balance_due or to_reimburse, it also returns their total, as the Log "
+        "shows it.",
         FindClaimsArgs,
         False,
         find_claims,
@@ -960,8 +1064,10 @@ READ_TOOLS = [
     ),
     ReadTool(
         "find_visits",
-        "Search visits (one patient's care on one occasion), with whether their "
-        "EOBs are in and their claims' totals.",
+        "Search visits (one patient's care on one occasion), with how many of "
+        "their claims have an EOB and their claims' totals. For 'which visits "
+        "wait for an EOB', use missing_eob; waiting_for_eobs also covers visits "
+        "whose EOBs are all in but aren't marked All claims in.",
         FindVisitsArgs,
         False,
         find_visits,

@@ -52,7 +52,7 @@ def full_access(client):
 def test_summaries_by_default_and_the_reply_says_how_to_get_full_access(client):
     assert client.get(f"{ENTITY}/chat-settings").json() == {"chat_access": "summaries"}
     reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
-    assert "Full access" in reply["text"]
+    assert "You, the owner, can turn on Full access" in reply["text"]
     assert "Northgate" not in reply["text"]  # no record reached the model
     assert reply["citations"] == []
     assert reply["actions"][0]["kind"] == "chat_access"
@@ -77,6 +77,58 @@ def test_only_the_owner_turns_on_full_access(client):
     refused = client.put(f"{ENTITY}/chat-settings", json={"chat_access": "full"})
     assert refused.status_code == 403
     assert client.get(f"{ENTITY}/chat-settings").json() == {"chat_access": "summaries"}
+    reply = ask(client, "Why do I owe $30.00 for Robin's lab work?")
+    assert "The Entity's owner can turn on Full access" in reply["text"]
+
+
+def read_as_jordan(name, args):
+    async def read():
+        async with async_session() as session:
+            user = await session.get(User, seed_id("u-jordan"))
+            household = await session.get(Entity, HOUSEHOLD)
+            assert user is not None and household is not None
+            ctx = tools.ReadContext(session, user, household)
+            return await tools.call(tools.BY_NAME[name], ctx, args)
+
+    return asyncio.run(read())
+
+
+def test_what_is_owed_now_is_the_unpaid_balance_with_its_total(client):
+    # Robin in the seed: the lab's $30.00 is unpaid (no payment), and the
+    # dermatology bill's $105.00 card payment can be reimbursed. The urgent care
+    # (HSA) and pharmacy (FSA) visits were paid from the accounts already.
+    totals = read_as_jordan("spending_totals", {"person": "Robin"})
+    assert totals["right_now"] == {
+        "balance_due": 3000,
+        "claims_with_balance_due": 1,
+        "ready_to_reimburse": 10500,
+        "claims_ready_to_reimburse": 1,
+    }
+    assert "$30.00 still to pay on 1 claim(s)" in totals["facts"][0]
+    # A period before the lab still shows what is due now.
+    old = read_as_jordan("spending_totals", {"person": "Robin", "end": "2026-01-31"})
+    assert (old["total"]["claims"], old["right_now"]["balance_due"]) == (0, 3000)
+
+    due = read_as_jordan("find_claims", {"payment_status": "balance_due"})
+    assert due["total_status_amount"] == sum(c["status_amount"] for c in due["claims"])
+    assert any(c["id"] == LAB for c in due["claims"])
+    assert "total_status_amount" not in read_as_jordan("find_claims", {})
+    # The partly reimbursed physical therapy counts too, as in right_now.
+    ready = read_as_jordan("find_claims", {"to_reimburse": True})
+    assert (ready["matched"], ready["total_status_amount"]) == (5, 71330)
+
+
+def test_visits_missing_an_eob_leave_out_visits_whose_eobs_are_in(client):
+    found = read_as_jordan("find_visits", {"missing_eob": True, "limit": 100})
+    labels = {v["label"]: v for v in found["visits"]}
+    # Casey's out-of-network counseling was never submitted, so it has no EOB.
+    assert any("Harborline" in label for label in labels)
+    # Robin's urgent care visit: both claims (visit and lab) are processed.
+    assert not any("Northgate" in label for label in labels)
+    everything = read_as_jordan("find_visits", {"person": "Robin", "limit": 100})
+    urgent = next(v for v in everything["visits"] if "Northgate" in v["label"])
+    assert (urgent["claims_with_eob"], urgent["claims_without_eob"]) == (2, 0)
+    assert urgent["eobs"].startswith("all 2 claim(s) have their EOB")
 
 
 def test_with_full_access_it_explains_a_claim_cites_it_and_suggests_the_next_step(

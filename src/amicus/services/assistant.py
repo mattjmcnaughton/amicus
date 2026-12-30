@@ -51,6 +51,7 @@ with deductibles and out-of-pocket limits.
 Today is {today}.
 People on this Entity: {people}
 Chat access: {access}
+Asking: {asker}
 
 How to answer:
 - Look things up with the tools before answering. Never guess a figure, date or \
@@ -75,8 +76,11 @@ the choice to the person. Don't give medical, legal or tax advice.
 - If the question says "my son" or similar and the people list doesn't settle \
 who that is, ask which person they mean.
 - With Summaries access, record-level tools are refused. Answer with the figures \
-you can read, and say the Entity's owner can turn on Full access for chat in \
-Settings.
+you can read, then say how to get the rest: the owner can turn on Full access for \
+chat in Settings. When the owner is asking, tell them to turn it on themselves.
+- When several amounts answer one question, such as what's due or what's ready \
+to reimburse, give the total a tool returns. With Full access, also list and \
+cite the claims behind it.
 - Earlier messages note attached documents and what Amicus proposed from them. \
 A proposal is not in the Log until the person confirms it, so call its values \
 proposed. When a proposal updates a logged claim, read that claim and cite it.
@@ -146,7 +150,7 @@ CENTS = frozenset(
         "status_amount", "copayment", "coinsurance", "amount", "total",
         "deductible_part", "cost_share_part", "individual", "family", "applied",
         "remaining", "family_applied", "family_remaining", "net_out_of_pocket",
-        "price",
+        "price", "balance_due", "ready_to_reimburse", "total_status_amount",
     }
 )  # fmt: skip
 
@@ -193,12 +197,16 @@ async def _run(
             "unknown_tool"
         )
     if not tools.allowed(tool, ctx.entity.chat_access):
+        who = (
+            "You, the owner, can"
+            if ctx.entity.owner_id == ctx.user.id
+            else "The Entity's owner can"
+        )
         return {
             "error": "summaries_only",
             "message": (
                 "Chat has Summaries access here, so it reads only figures Amicus "
-                "computes. The Entity's owner can turn on Full access for chat in "
-                "Settings."
+                f"computes. {who} turn on Full access for chat in Settings."
             ),
         }, "summaries_only"
     try:
@@ -279,6 +287,9 @@ async def answer(
         today=ledger.today().isoformat(),
         people=", ".join(entity.people) or "none yet",
         access=access,
+        asker="the Entity's owner"
+        if entity.owner_id == user.id
+        else "a member; only the Entity's owner can change chat access",
     )
     messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     messages += await _history(session, entity, history[-HISTORY:])
