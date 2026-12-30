@@ -1,5 +1,5 @@
 // Synthetic data only. Every person, provider, insurer, amount and ID here is invented.
-import type { AgentKey, EntitySummary, OAuthRequest } from "../../features/api";
+import type { AgentKey, AgentWrite, EntitySummary, OAuthRequest } from "../../features/api";
 import type { Conversation, Coverage, Plan, Provenance } from "../../features/chat/types";
 import type { Expense, Lifecycle, Member } from "../../features/domain";
 
@@ -534,3 +534,40 @@ export const oauthRequest: OAuthRequest = {
   loopback: false,
   email: "jordan@example.test",
 };
+
+/** Changes an outside agent asked for that wait in Ask first. */
+export const agentWrites: AgentWrite[] = [
+  {
+    id: "w1",
+    tool: "add_claim",
+    label: "Add a claim",
+    agent: "Claude",
+    arguments: {
+      request_id: "SYN-0001",
+      claim: {
+        date: "2026-12-18",
+        patient: "Robin",
+        provider: "Willowbrook Dermatology",
+        type: "Specialist",
+        billed_amount: 24000,
+        amount_paid: 4000,
+        payment_method: "card",
+      },
+    },
+    status: "open",
+    created_at: "2026-12-29T15:00:00Z",
+  },
+  {
+    id: "w2",
+    tool: "add_reimbursement",
+    label: "Add a reimbursement",
+    agent: "Amp on my laptop",
+    arguments: {
+      request_id: "SYN-0002",
+      claim_id: "v02",
+      reimbursement: { date: "2026-12-20", source: "hsa", amount: 18600 },
+    },
+    status: "open",
+    created_at: "2026-12-29T16:00:00Z",
+  },
+];

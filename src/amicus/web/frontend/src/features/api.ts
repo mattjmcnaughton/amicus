@@ -376,3 +376,24 @@ export const setReportStatus = (id: string, status: ReportStatus) =>
     method: "PATCH",
     body: JSON.stringify({ status }),
   });
+
+/** A change an outside agent asked for that waits for a person (Ask first). */
+export interface AgentWrite {
+  id: string;
+  tool: string;
+  /** What it does, such as "Add a claim". */
+  label: string;
+  /** The key or connected app that asked. */
+  agent: string;
+  arguments: Record<string, unknown>;
+  status: "open" | "applied" | "declined";
+  created_at: string;
+}
+
+export const getAgentWrites = (entityId: string) =>
+  call<AgentWrite[]>(`/api/entities/${entityId}/agent-writes`);
+
+export const answerAgentWrite = (entityId: string, writeId: string, answer: "apply" | "decline") =>
+  call<AgentWrite>(`/api/entities/${entityId}/agent-writes/${writeId}/${answer}`, {
+    method: "POST",
+  });

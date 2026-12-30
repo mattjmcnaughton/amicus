@@ -8,6 +8,7 @@ import {
   apiActions,
   apiChatActions,
   apiPlanActions,
+  getAgentWrites,
   getConversation,
   getConversations,
   getCoverage,
@@ -68,6 +69,14 @@ export function LiveApp() {
     enabled: !!entity && !!current,
   });
   const modelKey = useQuery({ queryKey: ["model-key"], queryFn: getModelKey });
+  // Changes outside agents asked for (Ask first); checked now and then.
+  const agentWrites = useQuery({
+    queryKey: ["agent-writes", id],
+    queryFn: () => getAgentWrites(id),
+    enabled: !!id,
+    refetchInterval: 30_000,
+  });
+  const agentWaiting = agentWrites.data?.length ?? 0;
 
   if (session.isError) {
     const signedOut = session.error instanceof ApiError && session.error.status === 401;
@@ -152,6 +161,15 @@ export function LiveApp() {
       )}
     >
       <Legacy>
+        {agentWaiting > 0 && screen !== "settings" && (
+          <p className="next-step">
+            <button type="button" className="linkish" onClick={() => setScreen("settings")}>
+              {agentWaiting === 1
+                ? "1 change from an agent waits for you in Settings"
+                : `${agentWaiting} changes from agents wait for you in Settings`}
+            </button>
+          </p>
+        )}
         {expenses.isError && <p className="err">The Log could not be loaded. Try again.</p>}
         {screen !== "settings" && expenses.data && (
           <Log

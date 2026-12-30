@@ -1,8 +1,11 @@
 """The MCP server at /mcp, reached the way outside agents reach it."""
 
-from amicus.config import settings
+import uuid
 
-from .conftest import CASEY, HOUSEHOLD, JORDAN
+from amicus.config import settings
+from amicus.seed import seed_id
+
+from .conftest import CASEY, HOUSEHOLD, JORDAN, OUTSIDER
 
 KEYS = f"/api/entities/{HOUSEHOLD}/agent-keys"
 SETTINGS = f"/api/entities/{HOUSEHOLD}/agent-settings"
@@ -104,3 +107,139 @@ def test_unknown_tools_and_bad_arguments_never_echo_input(client, monkeypatch, c
     printed = capsys.readouterr()
     assert canary not in printed.out and canary not in printed.err
     assert key not in printed.out and key not in printed.err
+
+
+# --- Writes -------------------------------------------------------------------
+
+DENTAL = str(seed_id("v02"))  # Casey's dental claim, paid $186.00 by card
+WRITES = f"/api/entities/{HOUSEHOLD}/agent-writes"
+
+
+def write(client, key: str, tool: str, request_id: str, **arguments):
+    reply = mcp(
+        client,
+        key,
+        "tools/call",
+        {"name": tool, "arguments": {"request_id": request_id, **arguments}},
+    ).json()["result"]
+    if reply.get("isError"):
+        return reply["content"][0]["text"]
+    return reply["structuredContent"]
+
+
+def reimbursed(client) -> int:
+    claim = next(
+        e
+        for e in client.get(f"/api/entities/{HOUSEHOLD}/expenses").json()
+        if e["id"] == DENTAL
+    )
+    return sum(r["amount"] for r in claim["reimbursements"])
+
+
+def hsa(amount: int) -> dict:
+    return {"date": "2026-12-01", "source": "hsa", "amount": amount}
+
+
+def test_ask_first_waits_for_the_person_and_a_retry_writes_once(client, monkeypatch):
+    allow(monkeypatch)
+    key = new_key(client)
+    rid = str(uuid.uuid4())
+    asked = write(
+        client, key, "add_reimbursement", rid, claim_id=DENTAL, reimbursement=hsa(5000)
+    )
+    assert asked["status"] == "open" and "result" not in asked
+    assert reimbursed(client) == 0  # nothing saved yet
+
+    again = write(
+        client, key, "add_reimbursement", rid, claim_id=DENTAL, reimbursement=hsa(5000)
+    )
+    assert again == asked
+    other = write(
+        client, key, "add_reimbursement", rid, claim_id=DENTAL, reimbursement=hsa(1)
+    )
+    assert other.startswith("conflict:")
+
+    waiting = client.get(WRITES).json()
+    assert [(w["label"], w["agent"]) for w in waiting] == [
+        ("Add a reimbursement", "Amp")
+    ]
+    applied = client.post(f"{WRITES}/{asked['write_id']}/apply")
+    assert applied.json()["status"] == "applied"
+    assert reimbursed(client) == 5000
+    assert client.post(f"{WRITES}/{asked['write_id']}/apply").status_code == 409
+    assert client.get(WRITES).json() == []
+
+    change = mcp(
+        client,
+        key,
+        "tools/call",
+        {"name": "read_change", "arguments": {"write_id": asked["write_id"]}},
+    )
+    seen = change.json()["result"]["structuredContent"]
+    assert seen["status"] == "applied" and "result" not in seen  # Summaries
+
+
+def test_a_change_the_rules_refuse_stays_open_until_declined(client, monkeypatch):
+    allow(monkeypatch)
+    key = new_key(client)
+    too_much = write(
+        client,
+        key,
+        "add_reimbursement",
+        str(uuid.uuid4()),
+        claim_id=DENTAL,
+        reimbursement=hsa(18601),
+    )
+    path = f"{WRITES}/{too_much['write_id']}"
+    refused = client.post(path + "/apply")
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "reimbursement_exceeds_paid"
+    assert [w["id"] for w in client.get(WRITES).json()] == [too_much["write_id"]]
+    client.act_as(OUTSIDER)  # can't reach the Entity
+    assert client.post(path + "/decline").status_code == 404
+    client.act_as(CASEY)  # a member may answer
+    assert client.post(path + "/decline").json()["status"] == "declined"
+    assert client.get(WRITES).json() == []
+    assert reimbursed(client) == 0
+
+
+def test_apply_directly_saves_at_once_and_read_only_refuses(client, monkeypatch):
+    allow(monkeypatch)
+    key = new_key(client)
+    client.put(
+        SETTINGS, json={"outside_access": "full", "outside_mode": "apply_directly"}
+    )
+    rid = str(uuid.uuid4())
+    over = write(
+        client, key, "add_reimbursement", rid, claim_id=DENTAL, reimbursement=hsa(18601)
+    )
+    assert over.startswith("reimbursement_exceeds_paid:")
+    # Nothing was written, so the corrected change may reuse the request ID.
+    done = write(
+        client, key, "add_reimbursement", rid, claim_id=DENTAL, reimbursement=hsa(18600)
+    )
+    assert done["status"] == "applied"
+    assert done["result"]["id"] == DENTAL  # Full access returns the record
+    assert reimbursed(client) == 18600
+
+    visit = write(
+        client,
+        key,
+        "add_visit",
+        str(uuid.uuid4()),
+        visit={"date": "2026-12-02", "patient": "Robin", "summary": "Annual checkup"},
+    )
+    assert visit["result"]["status"] and visit["result"]["patient"] == "Robin"
+
+    client.put(
+        SETTINGS, json={"outside_access": "summaries", "outside_mode": "read_only"}
+    )
+    refused = write(
+        client,
+        key,
+        "add_provider",
+        str(uuid.uuid4()),
+        provider={"name": "Example Parkway Clinic"},
+    )
+    assert refused.startswith("read_only:")
+    assert client.get(WRITES).json() == []

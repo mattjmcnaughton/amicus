@@ -1,9 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Chip } from "../../ui";
+import { money } from "../domain";
 import {
   type AgentKey,
   type AgentSettings,
+  type AgentWrite,
+  answerAgentWrite,
+  getAgentWrites,
   createAgentKey,
   getAgentKeys,
   getAgentSettings,
@@ -20,7 +24,7 @@ const ACCESS: [OutsideAccess, string, string][] = [
 
 const MODES: [OutsideMode, string, string][] = [
   ["read_only", "Read only", "Agents can't change anything"],
-  ["ask_first", "Ask first", "Changes wait in Chat for you to confirm"],
+  ["ask_first", "Ask first", "Changes wait here for you to apply or decline"],
   ["apply_directly", "Apply directly", "Changes save at once, as if you made them"],
 ];
 
@@ -29,12 +33,33 @@ interface Props {
   serverUrl: string;
   settings: AgentSettings;
   keys: AgentKey[];
+  /** Changes agents asked for that wait for an answer. */
+  writes: AgentWrite[];
+  onAnswer: (id: string, answer: "apply" | "decline") => Promise<void>;
   /** Only the Entity's owner changes what agents may do. */
   isOwner: boolean;
   onChangeSettings: (settings: AgentSettings) => Promise<void>;
   /** Returns the new key, shown here once. */
   onCreateKey: (name: string) => Promise<string>;
   onRevokeKey: (id: string) => Promise<void>;
+}
+
+const CENTS = /amount|paid|applied|copayment|coinsurance|responsibility/;
+
+/** A change's arguments in words: its fields, amounts in dollars, IDs left out. */
+export function describe(args: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const add = (key: string, value: unknown) => {
+    if (value === null || value === "" || key === "id" || key.endsWith("_id")) return;
+    if (Array.isArray(value)) parts.push(`${value.length} ${key.replace(/_/g, " ")}`);
+    else if (typeof value === "object")
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) add(k, v);
+    else if (typeof value === "number" && CENTS.test(key))
+      parts.push(`${key.replace(/_/g, " ")} ${money(value)}`);
+    else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
+  };
+  for (const [k, v] of Object.entries(args)) add(k, v);
+  return parts.join(" · ");
 }
 
 function Choice<T extends string>({
@@ -76,6 +101,8 @@ export function OutsideAgents({
   serverUrl,
   settings,
   keys,
+  writes,
+  onAnswer,
   isOwner,
   onChangeSettings,
   onCreateKey,
@@ -100,6 +127,42 @@ export function OutsideAgents({
         Connect an agent you already use, such as Amp or Claude, to this Entity. What it reads goes
         to that agent's own AI provider, which Amicus doesn't control.
       </p>
+      {writes.length > 0 && (
+        <>
+          <h2 style={{ marginTop: 12 }}>Waiting for you</h2>
+          <ul className="clean">
+            {writes.map((w) => (
+              <li key={w.id} style={{ alignItems: "flex-start" }}>
+                <span>
+                  {w.label} <span className="muted">· from {w.agent}</span>
+                  <br />
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    {describe(w.arguments)}
+                  </span>
+                </span>
+                <span className="toolbar">
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: "1px 10px", fontSize: 12 }}
+                    onClick={() => run(() => onAnswer(w.id, "apply"))}
+                  >
+                    Apply
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    style={{ padding: "1px 10px", fontSize: 12 }}
+                    onClick={() => run(() => onAnswer(w.id, "decline"))}
+                  >
+                    Decline
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <div className="kv" style={{ marginTop: 8 }}>
         <div>Server</div>
         <div>
@@ -216,6 +279,10 @@ export function LiveOutsideAgents({ entityId, isOwner }: { entityId: string; isO
     queryKey: ["agent-keys", entityId],
     queryFn: () => getAgentKeys(entityId),
   });
+  const writes = useQuery({
+    queryKey: ["agent-writes", entityId],
+    queryFn: () => getAgentWrites(entityId),
+  });
   if (!settings.data || !keys.data) return null;
   const refresh = (name: string) => queryClient.invalidateQueries({ queryKey: [name, entityId] });
   return (
@@ -223,6 +290,12 @@ export function LiveOutsideAgents({ entityId, isOwner }: { entityId: string; isO
       serverUrl={`${window.location.origin}/mcp`}
       settings={settings.data}
       keys={keys.data}
+      writes={writes.data ?? []}
+      onAnswer={async (id, answer) => {
+        await answerAgentWrite(entityId, id, answer);
+        // An applied change may touch any record of the Entity.
+        await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === entityId });
+      }}
       isOwner={isOwner}
       onChangeSettings={async (next) => {
         await saveAgentSettings(entityId, next);

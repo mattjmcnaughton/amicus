@@ -1,21 +1,33 @@
 """The tools outside agents get over MCP, under their Entity's settings.
 
-`read_profile` is theirs alone: it tells an agent what this Entity lets it do.
-The shared read and write catalog (`services/tools`) joins it here once it
-exists, with the outside agents' access setting and write mode applied.
+`read_profile` tells an agent what this Entity lets it do, and `read_change`
+whether a change it asked for was applied. The write tools come from
+`services/agent_writes`, under the Entity's `outside_mode`. The shared read
+catalog (`services/tools`) joins them here once it exists, under
+`outside_access`.
+
+A write's reply carries the saved record only with Full access; with Summaries
+it carries its status and IDs, so a write can't be used to read records.
 """
 
+import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 from amicus.mcp import Caller, Tools, ToolSpec
+from amicus.services import agent_writes
 from amicus.services.errors import RejectionError
 
 
 class NoArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class ReadChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    write_id: uuid.UUID
 
 
 async def read_profile(caller: Caller, _: NoArguments) -> dict[str, Any]:
@@ -31,7 +43,41 @@ async def read_profile(caller: Caller, _: NoArguments) -> dict[str, Any]:
     }
 
 
-SPECS = [
+def _reply(caller: Caller, answer: dict[str, Any]) -> dict[str, Any]:
+    result = answer["result"]
+    reply = {"status": answer["status"], "write_id": answer["write_id"]}
+    if caller.entity.outside_access == "full":
+        reply["result"] = result
+    elif isinstance(result, dict) and "id" in result:
+        reply["id"] = result["id"]
+    return reply
+
+
+async def read_change(caller: Caller, a: ReadChange) -> dict[str, Any]:
+    return _reply(
+        caller,
+        await agent_writes.read_write(caller.key_id, caller.entity.id, a.write_id),
+    )
+
+
+def _write(tool: agent_writes.WriteTool):
+    async def run(caller: Caller, args: Any) -> dict[str, Any]:
+        answer = await agent_writes.ask(
+            tool,
+            key_id=caller.key_id,
+            user=caller.user,
+            entity_id=caller.entity.id,
+            mode=caller.entity.outside_mode,
+            args=args,
+        )
+        return _reply(caller, answer)
+
+    return run
+
+
+Handler = Callable[[Caller, Any], Awaitable[Any]]
+
+SPECS: list[ToolSpec] = [
     ToolSpec(
         name="read_profile",
         description=(
@@ -42,17 +88,32 @@ SPECS = [
         input=NoArguments,
         writes=False,
     ),
+    ToolSpec(
+        name="read_change",
+        description=(
+            "Whether a change you asked for is still open (waiting for the person),"
+            " applied or declined."
+        ),
+        input=ReadChange,
+        writes=False,
+    ),
+    *(
+        ToolSpec(name=t.name, description=t.description, input=t.input, writes=True)
+        for t in agent_writes.WRITE_TOOLS
+    ),
 ]
-HANDLERS: dict[str, Callable[[Caller, Any], Awaitable[Any]]] = {
-    "read_profile": read_profile
+HANDLERS: dict[str, Handler] = {
+    "read_profile": read_profile,
+    "read_change": read_change,
+    **{t.name: _write(t) for t in agent_writes.WRITE_TOOLS},
 }
+INPUTS = {spec.name: spec.input for spec in SPECS}
 
 
 async def call(caller: Caller, name: str, arguments: dict[str, Any]) -> Any:
-    spec = next((s for s in SPECS if s.name == name), None)
-    if spec is None:
+    if name not in HANDLERS:
         raise RejectionError("unknown_tool", "There is no such tool. List the tools.")
-    return await HANDLERS[name](caller, spec.input.model_validate(arguments))
+    return await HANDLERS[name](caller, INPUTS[name].model_validate(arguments))
 
 
 def outside_tools() -> Tools:

@@ -50,10 +50,14 @@ and change one Amicus Entity for the person who connected you.
 totals, plan progress and cost estimates; other reads are refused with \
 summaries_only. The person can change it in Amicus's Settings.
 - Your write mode: in Read only every change is refused with read_only. In Ask \
-first, the default, a change becomes a proposal the person confirms in Amicus: \
-its reply says proposed: true, so say that it is waiting for them, never that \
-you recorded it. In Apply directly a change saves at once, as if the person made \
-it in Amicus.
+first, the default, a change waits for the person to apply it in Amicus: its \
+reply says status: open, so say that it is waiting for them, never that you \
+recorded it; read_change shows later whether they applied it. In Apply directly \
+a change saves at once (status: applied), as if the person made it in Amicus.
+- Every change takes a request_id: a new UUID you choose. To retry a change, \
+reuse its request_id with the same arguments, and Amicus returns the first answer.
+- Claims belong to visits: a visit is one patient's care on one occasion, and \
+each provider's charge for it is a claim. Payments are split across claims.
 - Make only the changes the person asked for, and say what you changed.
 - Use the figures Amicus returns for totals, deductibles and estimates instead \
 of working them out yourself.

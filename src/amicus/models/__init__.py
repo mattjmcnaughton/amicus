@@ -221,6 +221,44 @@ class AgentKey(Base):
     refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AgentWrite(Base):
+    """One change an outside agent asked for over MCP, under a request ID it chose.
+
+    In Apply directly it is applied at once; in Ask first it stays open until a
+    person applies or declines it in Amicus. A retry with the same request ID
+    returns this row instead of writing twice.
+    """
+
+    __tablename__ = "agent_writes"
+    __table_args__ = (
+        _one_of("status", ("open", "applied", "declined")),
+        UniqueConstraint("agent_key_id", "request_id", name="agent_writes_request"),
+        Index("ix_agent_writes_entity_status", "entity_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE")
+    )
+    agent_key_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_keys.id", ondelete="CASCADE")
+    )
+    request_id: Mapped[uuid.UUID] = mapped_column()
+    tool: Mapped[str] = mapped_column(String(40))
+    arguments: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(16), default="open")
+    # What the write returned once applied.
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The person who applied or declined it; none when applied directly.
+    answered_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
 class OAuthRequest(Base):
     """One app's request to connect, bound to the browser that started it.
 

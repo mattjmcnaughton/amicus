@@ -31,6 +31,7 @@ export interface ReportContext {
 // /people/{name}; tests/unit/test_report_paths.py fails when these drift.
 const COLLECTIONS = [
   "agent-keys",
+  "agent-writes",
   "bug-reports",
   "conversations",
   "documents",
@@ -49,6 +50,7 @@ const COLLECTIONS = [
 const WORDS = [
   "access-requests",
   "agent-settings",
+  "apply",
   "approve",
   "auth",
   "callback",
@@ -56,6 +58,7 @@ const WORDS = [
   "claim",
   "confirm",
   "coverage",
+  "decline",
   "deny",
   "discard",
   "file",

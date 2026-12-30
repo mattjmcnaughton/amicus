@@ -5,7 +5,7 @@ import type { AgentSettings } from "../../features/api";
 import { OutsideAgents } from "../../features/settings/OutsideAgents";
 import { Settings } from "../../features/settings/Settings";
 import { Frame } from "../../ui";
-import { agentKeys, entities, members, people } from "../mocks/fixtures";
+import { agentKeys, agentWrites, entities, members, people } from "../mocks/fixtures";
 
 function Stateful(args: Omit<ComponentProps<typeof Settings>, "actions">) {
   const [list, setList] = useState(args.members);
@@ -47,11 +47,14 @@ function Agents({ isOwner }: { isOwner: boolean }) {
     outside_mode: "ask_first",
   });
   const [keys, setKeys] = useState(agentKeys);
+  const [writes, setWrites] = useState(agentWrites);
   return (
     <OutsideAgents
       serverUrl="https://amicus.example.test/mcp"
       settings={settings}
       keys={keys}
+      writes={writes}
+      onAnswer={async (id) => setWrites((list) => list.filter((w) => w.id !== id))}
       isOwner={isOwner}
       onChangeSettings={async (next) => setSettings(next)}
       onCreateKey={async (name) => {

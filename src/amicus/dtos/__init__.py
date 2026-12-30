@@ -3,7 +3,7 @@
 import datetime as dt
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -346,11 +346,13 @@ ReportScreen = Literal["chat", "log", "settings"]
 # A collection's next segment is always a placeholder, so a person's name in
 # /people/{name} can never pass, even when it equals a route word.
 REPORT_COLLECTIONS = (
-    "agent-keys|bug-reports|conversations|documents|entities|expenses|members"
+    "agent-keys|agent-writes|bug-reports|conversations|documents|entities|expenses"
+    "|members"
     "|payments|people|plans|proposals|providers|reimbursements|requests|visits"
 )
 REPORT_WORDS = (
-    "access-requests|agent-settings|approve|auth|callback|checkin-schedule|claim"
+    "access-requests|agent-settings|apply|approve|auth|callback|checkin-schedule"
+    "|claim|decline"
     "|confirm|coverage|deny|discard|file|login|logout|messages|model-key|oauth"
     "|service-lines|session"
 )
@@ -410,3 +412,17 @@ class ReportOut(BaseModel):
     status: ReportStatus
     created_at: datetime
     resolved_at: datetime | None
+
+
+class AgentWriteOut(BaseModel):
+    """A change an outside agent asked for, as the person sees it to answer."""
+
+    id: uuid.UUID
+    tool: str
+    # What it does, in words, such as "Add a claim".
+    label: str
+    # The name of the key or connected app that asked.
+    agent: str
+    arguments: dict[str, Any]
+    status: Literal["open", "applied", "declined"]
+    created_at: datetime

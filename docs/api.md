@@ -45,6 +45,9 @@ refuses to start without the sign-in settings, or with `DEV_USER_EMAIL`.
 | GET, PUT | `/api/entities/{id}/agent-settings` | What outside agents (MCP) may do: `{outside_access: summaries\|full, outside_mode: read_only\|ask_first\|apply_directly}`. Defaults Summaries and Ask first; only the owner may PUT (403) |
 | GET, POST | `/api/entities/{id}/agent-keys` | The User's own agent keys and connected apps for this Entity. POST `{name}` returns the key (`amk_…`) once; later only its last four characters (`hint`). At most 10 keys (409 `too_many_keys`) |
 | DELETE | `/api/entities/{id}/agent-keys/{key_id}` | Revoke a key or connection; it stops working on the next request |
+| GET | `/api/entities/{id}/agent-writes` | Changes outside agents asked for that wait for a person (Ask first), oldest first |
+| POST | `/api/entities/{id}/agent-writes/{write_id}/apply` | Runs the change as the person who applies it. The rules' refusal (such as 422 `reimbursement_exceeds_paid`) leaves it open; 409 `already_decided` once answered |
+| POST | `/api/entities/{id}/agent-writes/{write_id}/decline` | Saves nothing |
 
 The model proposes; a person confirms. Every proposed value carries provenance:
 `{document_id, page, quote, confidence, status: proposed|confirmed|edited}`.
@@ -83,7 +86,15 @@ with an `Origin` header gets 403; a missing, revoked or expired token gets 401
 with `WWW-Authenticate` naming `/.well-known/oauth-protected-resource/mcp`.
 Refusals are a code plus fixed text. Logs carry the tool name, Entity and key
 IDs, the status and `ms`, never arguments or results. Today it offers
-`read_profile`; the shared read and write catalog joins it next.
+`read_profile`, `read_change` and the write tools: `add_provider`,
+`update_provider`, `add_visit`, `update_visit`, `add_claim`, `update_claim`,
+`set_claim_status`, `set_service_lines`, `record_payment` and
+`add_reimbursement`. Each calls the same service as its route and takes a
+`request_id` the agent chooses; a retry with the same ID and arguments returns
+the first answer, and other arguments get `conflict`. Read only refuses writes
+with `read_only`; Ask first stores them open (`status: open`) for a person to
+apply or decline; Apply directly saves them at once. A write's reply includes
+the saved record only with Full access. The shared read catalog joins next.
 
 An agent key works only for its User and Entity, and only while the User's email
 is on the sign-in allowlist and the User can still reach the Entity. Only the
