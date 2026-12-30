@@ -224,6 +224,7 @@ async def linkable_visit(
             "visit_patient_mismatch",
             "A visit is one person's care; pick a visit for the same patient.",
         )
+    visit.started_from_document = False  # a person picked it
     return visit
 
 
@@ -236,9 +237,10 @@ async def build_expense(
     """Adds a new expense for `data`, linked to `data.visit_id` when given.
 
     Otherwise "new" starts a visit for it, as when a person logs it. "match", for
-    a document, links the one visit with the same patient and date; when other
-    visits are close, it waits in Needs a visit with them suggested, and when
-    none is, it starts a visit.
+    a document, links the one visit with the same patient and date; when a visit
+    a person logged or chose is close, it waits in Needs a visit with it
+    suggested, and otherwise it starts a visit. A visit another document started
+    makes no claim wait, so the result does not depend on confirm order.
     """
     provider = await repo.provider_named(session, entity.id, data.provider)
     expense = Expense(
@@ -251,17 +253,20 @@ async def build_expense(
             session, entity.id, data.visit_id, data.patient
         )
     else:
-        visits = await all_visit_facts(session, entity.id) if link == "match" else {}
+        rows = await repo.visits(session, entity.id) if link == "match" else []
+        visits = {v.id: visit_facts(v) for v in rows}
+        chosen = {v.id: visits[v.id] for v in rows if not v.started_from_document}
         ref = lifecycle.ClaimRef(None, data.date, data.patient, provider.id)
         matched = lifecycle.confident_visit(ref, visits)
         if matched is not None:
             expense.visit = await repo.visit(session, entity.id, matched)
-        elif not lifecycle.suggest_visits(ref, visits):
+        elif not lifecycle.suggest_visits(ref, chosen):
             expense.visit = Visit(
                 entity_id=entity.id,
                 date=data.date,
                 patient=data.patient,
                 summary=f"{data.type} at {provider.name}"[:200],
+                started_from_document=link == "match",
             )
     session.add(expense)
     await session.flush()

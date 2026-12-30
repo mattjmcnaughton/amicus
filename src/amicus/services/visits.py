@@ -216,6 +216,7 @@ async def update_visit(
             )
     for key, value in data.model_dump().items():
         setattr(visit, key, value)
+    visit.started_from_document = False
     await session.commit()
     return await _visit_reply(session, visit)
 

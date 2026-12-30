@@ -146,3 +146,58 @@ def test_claim_number_search_ignores_case_spaces_and_dashes(client):
     found = client.get(f"{BASE}/expenses", params={"claim_number": "ex 202677ab"})
     assert [e["id"] for e in found.json()] == [DENTAL]
     assert client.get(f"{BASE}/expenses", params={"claim_number": "EX-9"}).json() == []
+
+
+def test_where_document_claims_land_does_not_depend_on_confirm_order(client):
+    """Two providers' claims five days apart, confirmed in either order, each
+    start their own visit; a visit a person logged nearby makes both wait."""
+    import asyncio
+
+    from amicus import dtos
+    from amicus.db import async_session
+    from amicus.repositories import ledger as repo
+
+    entity_id = seed_id("e-household")
+
+    def claim(day: int, provider: str) -> dtos.ExpenseIn:
+        return dtos.ExpenseIn.model_validate(
+            {
+                "date": f"2026-03-{day:02d}",
+                "patient": "Robin",
+                "provider": provider,
+                "type": "Lab work",
+                "billed_amount": 9000,
+                "plan_paid": None,
+                "amount_paid": 0,
+                "payment_method": "card",
+            }
+        )
+
+    async def confirm(order, logged_on=None) -> list[bool]:
+        async with async_session() as session:
+            user = await repo.user_by_email(session, "jordan@example.test")
+            assert user is not None
+            entity = await repo.reachable_entity(session, user.id, entity_id)
+            assert entity is not None
+            if logged_on:
+                await ledger.build_expense(
+                    session, entity, claim(logged_on, "Example Clinic"), "new"
+                )
+            made = {}
+            for day, provider in order:
+                made[day] = await ledger.build_expense(
+                    session, entity, claim(day, provider), "match"
+                )
+            waits = [made[d].visit is None for d in (2, 7)]
+            await session.rollback()
+            return waits
+
+    a, b = (2, "Example Lab"), (7, "Example Imaging")
+    assert (
+        asyncio.run(confirm([a, b])) == asyncio.run(confirm([b, a])) == [False, False]
+    )
+    assert (
+        asyncio.run(confirm([a, b], 4))
+        == asyncio.run(confirm([b, a], 4))
+        == [True, True]
+    )

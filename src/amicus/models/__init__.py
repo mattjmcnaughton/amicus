@@ -372,6 +372,13 @@ class Visit(Base):
     no_claim_expected: Mapped[bool] = mapped_column(
         default=False, server_default="false"
     )
+    # Started on its own when a document's claim matched no visit. Until a person
+    # edits it or links a claim to it, it makes no other claim wait (see
+    # ledger.build_expense), so where claims land does not depend on the order
+    # they are confirmed in.
+    started_from_document: Mapped[bool] = mapped_column(
+        default=False, server_default="false"
+    )
     # Its claims: one expense per provider that billed for this care.
     claims: Mapped[list["Expense"]] = relationship(
         lazy="selectin", order_by="Expense.date", back_populates="visit"

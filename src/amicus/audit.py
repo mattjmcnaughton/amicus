@@ -233,7 +233,8 @@ LOGGED: dict[type, Kind] = {
         target=lambda r: r.user_id,
     ),
     m.Provider: Kind("provider"),
-    m.Visit: Kind("visit"),
+    # Whether a person has chosen it yet is bookkeeping, not a change anyone made.
+    m.Visit: Kind("visit", skip=frozenset({"started_from_document"})),
     m.Expense: Kind("expense"),
     m.Payment: Kind("payment"),
     m.Reimbursement: Kind("reimbursement"),
