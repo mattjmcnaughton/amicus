@@ -25,7 +25,14 @@ import { PaymentSheet } from "./PaymentSheet";
 import { VisitDetail, share } from "./VisitDetail";
 import { VisitSheet } from "./VisitSheet";
 import { ClaimNumber, Failed, KitRoot, useSubmit } from "./parts";
-import { type Shown, type VisitRow, looksLikeClaimNumber, matchesSearch, rollUp } from "./rollup";
+import {
+  type Shown,
+  type VisitRow,
+  looksLikeClaimNumber,
+  matchesSearch,
+  moneyToMove,
+  rollUp,
+} from "./rollup";
 
 /** What is open, as in the address: /?visit=<id> or /?claim=<id> (a claim is an expense). */
 export interface Opened {
@@ -167,6 +174,7 @@ export function Log({
       byPerson(e.patient) &&
       (!q || e.provider.toLowerCase().includes(q.toLowerCase()) || found.has(e.id)),
   );
+  const moves = moneyToMove(expenses.filter((e) => byPerson(e.patient)));
   const count = (b: Shown) =>
     !visits
       ? 0
@@ -249,7 +257,29 @@ export function Log({
       ) : (
         <>
           {coverage.length > 0 && (
-            <CoverageMeters coverage={coverage} person={person} onPerson={setPerson} />
+            <CoverageMeters
+              coverage={coverage}
+              expenses={expenses}
+              person={person}
+              onPerson={setPerson}
+            />
+          )}
+
+          {(moves.toPay || moves.toReimburse) && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {moves.toPay && (
+                <span>
+                  <span className="text-muted">To pay </span>
+                  <span className="font-semibold">{moves.toPay}</span>
+                </span>
+              )}
+              {moves.toReimburse && (
+                <span>
+                  <span className="text-muted">Ready to reimburse </span>
+                  <span className="font-semibold">{moves.toReimburse}</span>
+                </span>
+              )}
+            </p>
           )}
 
           <div className="space-y-2">

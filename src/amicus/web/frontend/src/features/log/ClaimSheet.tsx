@@ -141,6 +141,13 @@ export function ClaimSheet({
           <span className="font-semibold">Next step: </span>
           {v.lifecycle.nextStep}
         </p>
+        {!selfPaid &&
+          remaining(v) > 0 &&
+          ["ready", "partly_received"].includes(v.lifecycle.reimbursement) && (
+            <Button icon="plus" onClick={() => setMode("reimburse")}>
+              Record reimbursement
+            </Button>
+          )}
       </div>
       <Failed error={del.error} />
 
@@ -501,9 +508,10 @@ function ReimburseForm({
 }: { expense: Expense; actions: Actions; onClose: () => void }) {
   const [date, setDate] = useState(today());
   const [source, setSource] = useState<ReimbursementSource>("HSA");
-  const [amount, setAmount] = useState("");
-  const save = useSubmit();
   const left = remaining(v);
+  // Most reimbursements are for all that remains; edit it for a partial one.
+  const [amount, setAmount] = useState(left > 0 ? (left / 100).toFixed(2) : "");
+  const save = useSubmit();
   const amountCents = parseMoney(amount);
   const error = !amount
     ? undefined

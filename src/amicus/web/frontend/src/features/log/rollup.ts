@@ -176,6 +176,18 @@ export function rollUp(visits: Visit[], expenses: Expense[]) {
   return { rows, unlinked: unlinked.reverse() };
 }
 
+/** What there is to pay and to reimburse now, each summed over its claims. */
+export function moneyToMove(expenses: Expense[]) {
+  const due = expenses.filter((c) => lc(c).payment === "balance_due");
+  const ready = expenses.filter((c) => ["ready", "partly_received"].includes(lc(c).reimbursement));
+  return {
+    toPay: due.length ? `${sumOf(due)} on ${claimsText(due.length)}` : null,
+    toReimburse: ready.length ? `${sumOf(ready)} on ${claimsText(ready.length)}` : null,
+  };
+}
+
+const claimsText = (n: number) => `${n} claim${n === 1 ? "" : "s"}`;
+
 /** A claim number is searched on the server once it has a digit in it. */
 export const looksLikeClaimNumber = (q: string) =>
   /\d/.test(q) && q.replace(/[\s-]/g, "").length >= 3;

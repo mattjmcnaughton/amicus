@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Coverage } from "../chat/types";
-import { money } from "../domain";
+import { type Expense, money } from "../domain";
 import { Term } from "../glossary/Term";
 import type { TermId } from "../glossary/terms";
 
@@ -45,10 +45,13 @@ function Meter({
  */
 export function CoverageMeters({
   coverage,
+  expenses,
   person,
   onPerson,
 }: {
   coverage: Coverage[];
+  /** The Log's claims, to say which ones the meters leave out and why. */
+  expenses: Expense[];
   person: string;
   onPerson: (person: string) => void;
 }) {
@@ -91,6 +94,24 @@ export function CoverageMeters({
           });
         const unknown = (who: string) =>
           oop?.people[who]?.unknown_visits ?? ded?.people[who]?.unknown_visits ?? 0;
+        // A covered claim counts toward a tier only once its network status is known.
+        const noNetwork = (who: string) =>
+          expenses.filter(
+            (e) =>
+              e.patient === who &&
+              e.coverage === "Covered" &&
+              e.networkStatus === null &&
+              (!c.coverage_period_start || e.date >= c.coverage_period_start) &&
+              (!c.coverage_period_end || e.date <= c.coverage_period_end),
+          ).length;
+        const note = (who: string) =>
+          [
+            unknown(who) && `${unknown(who)} claim${unknown(who) === 1 ? "" : "s"} not known yet`,
+            noNetwork(who) &&
+              `${noNetwork(who)} claim${noNetwork(who) === 1 ? "" : "s"} not counted: network not set`,
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined;
         const card = (
           key: string,
           title: string,
@@ -135,9 +156,7 @@ export function CoverageMeters({
                   person === who,
                   () => onPerson(person === who ? "all" : who),
                   meters(who),
-                  unknown(who)
-                    ? `${unknown(who)} claim${unknown(who) === 1 ? "" : "s"} not known yet`
-                    : undefined,
+                  note(who),
                 ),
               )}
               {card("family", "Family", person === "all", () => onPerson("all"), meters(null))}

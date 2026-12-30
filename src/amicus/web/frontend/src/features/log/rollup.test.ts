@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { expenses, visits } from "../../stories/mocks/fixtures";
-import { knownTotal, matchesSearch, rollUp } from "./rollup";
+import { knownTotal, matchesSearch, moneyToMove, rollUp } from "./rollup";
 
 it("says what a total doesn't know instead of showing a smaller number", () => {
   expect(knownTotal([4400, null])).toBe("$44.00 + not known yet");
@@ -34,6 +34,21 @@ it("rolls claims up into visits and keeps unlinked claims apart", () => {
   expect(dental?.nextStep).toBe(
     "A claim from Example Regional Anesthesia Group may belong to this visit. Link it if it does.",
   );
+});
+
+it("sums what there is to pay and to reimburse, over every claim", () => {
+  const stage = (e: (typeof expenses)[number], payment: string, reimbursement: string) => ({
+    ...e,
+    lifecycle: { ...e.lifecycle, payment, reimbursement, amount: 1200 },
+  });
+  const [a, b, c] = expenses;
+  const moved = moneyToMove([
+    stage(a, "balance_due", "eligible_once_paid"),
+    stage(b, "paid", "ready"),
+    stage(c, "paid", "partly_received"),
+  ] as typeof expenses);
+  expect(moved).toEqual({ toPay: "$12.00 on 1 claim", toReimburse: "$24.00 on 2 claims" });
+  expect(moneyToMove([])).toEqual({ toPay: null, toReimburse: null });
 });
 
 it("shows a claim whose visit hasn't loaded under a stand-in visit, not as unlinked", () => {
