@@ -213,7 +213,9 @@ def test_sbc_and_eoc_make_one_plan_that_answers_cost_questions(client, monkeypat
     assert "$1,920.00 left" in reply["text"]
 
 
-def test_an_sbc_proposes_the_entitys_own_names_and_a_repeat_changes_nothing(client):
+def test_an_sbc_proposes_the_entitys_own_names_and_a_repeat_changes_nothing(
+    client, monkeypatch
+):
     # People entered with full names, as a new account does; the SBC prints
     # "Jordan Example, Casey Example, Robin Example" and the model may answer
     # with first names only.
@@ -232,10 +234,18 @@ def test_an_sbc_proposes_the_entitys_own_names_and_a_repeat_changes_nothing(clie
     ]
     assert client.post(f"{ENTITY}/plans/{plan_id}/confirm").status_code == 200
 
-    # The same SBC again adds nothing: the plan stays confirmed, nothing waits.
+    # The same SBC file again is not read: the reply says so at once, links the
+    # plan, and nothing waits.
+    def no_model(*args, **kwargs):
+        raise AssertionError("the model was asked to read a known plan file")
+
+    monkeypatch.setattr(llm, "extract", no_model)
     again = send(client, c, pdf="sbc-example-mutual-ppo.pdf")
-    assert again["proposal"]["status"] == "confirmed"
-    assert "adds nothing new" in again["text"]
+    assert again["text"] == "This plan is already confirmed."
+    assert (again["proposal"]["status"], again["proposal"]["plan_id"]) == (
+        "confirmed",
+        plan_id,
+    )
     (plan,) = client.get(f"{ENTITY}/plans").json()
     assert plan["status"] == "confirmed"
     assert client.get(f"{ENTITY}/proposals").json() == []

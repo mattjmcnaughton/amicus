@@ -27,6 +27,7 @@ from amicus.models import (
     Message,
     Payment,
     PaymentAllocation,
+    Plan,
     Proposal,
     Reimbursement,
     ServiceLine,
@@ -330,6 +331,26 @@ async def _read_document(
     texts: list[str],
 ) -> str:
     assert document.content_type is not None
+    known = await _confirmed_plan_from_same_file(session, document)
+    if known is not None:
+        # The same plan document again: nothing to read, so no model call.
+        plan_id, kind = known
+        document.type = kind
+        document.label = f"{kind}-{document.label[4:]}"
+        reply.text = "This plan is already confirmed."
+        session.add(
+            Proposal(
+                entity_id=entity.id,
+                message_id=reply.id,
+                document_id=document.id,
+                kind="plan",
+                plan_id=plan_id,
+                payload={},
+                provenance={},
+                status="confirmed",
+            )
+        )
+        return "plan_already_confirmed"
     extraction = await llm.extract(
         key, data, document.content_type, original, texts or None
     )
@@ -458,6 +479,27 @@ def _found_provenance(found: ExtractedExpense, document_id: uuid.UUID) -> dict:
         for name, entry in plans._provenance(line.evidence, document_id).items():
             provenance[f"service_lines.{n}.{name}"] = entry
     return provenance
+
+
+async def _confirmed_plan_from_same_file(
+    session: AsyncSession, document: Document
+) -> tuple[uuid.UUID, str] | None:
+    """The confirmed plan an earlier upload of this same file made, and that
+    document's type (sbc or eoc). None when the file is new to the plans."""
+    found = await session.execute(
+        select(Plan.id, Document.type)
+        .join(Document, Document.id == Plan.document_id)
+        .where(
+            Plan.entity_id == document.entity_id,
+            Plan.status == "confirmed",
+            Document.sha256 == document.sha256,
+            Document.id != document.id,
+            Document.type.in_(("sbc", "eoc")),
+        )
+        .limit(1)
+    )
+    row = found.first()
+    return (row[0], row[1]) if row else None
 
 
 async def _same_file(session: AsyncSession, document: Document) -> dict | None:
