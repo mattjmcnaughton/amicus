@@ -58,6 +58,8 @@ testpaths = ["tests"]
 markers = [
     "external: tests that hit external services",
 ]
+# External tests run only when asked for (`just test-external`, `-m external`).
+addopts = "-m 'not external'"
 
 [tool.ty.src]
 # It runs with its own inline dependencies (pandas): uv run scripts/meps_benchmarks.py
