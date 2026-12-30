@@ -122,9 +122,10 @@ export function CoverageMeters({
         ) => (
           <div
             key={key}
-            className={`relative space-y-2 rounded-3xl bg-card p-3 shadow-soft transition-colors duration-150 has-[>button:hover]:bg-ground-deep ${
+            // In the phone's row the family's card leads: it is the one chosen at first.
+            className={`relative w-[17rem] shrink-0 snap-start space-y-2 rounded-3xl bg-card p-3 shadow-soft transition-colors duration-150 sm:w-auto has-[>button:hover]:bg-ground-deep ${
               chosen ? "ring-2 ring-pine" : ""
-            }`}
+            } ${key === "family" ? "max-sm:order-first" : ""}`}
           >
             {/* The name is the control; its hit area stretches over the whole card. */}
             <button
@@ -148,7 +149,8 @@ export function CoverageMeters({
             <p className="text-xs text-muted">
               {c.payer} {c.name} · in-network, from confirmed claims in the Log
             </p>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
+            {/* On a phone the cards are one row to swipe, so the visits stay on the first screen. */}
+            <div className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pt-1 pb-2 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:overflow-visible sm:p-0">
               {c.covered_members.map((who) =>
                 card(
                   who,

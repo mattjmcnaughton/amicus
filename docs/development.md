@@ -52,6 +52,10 @@ just dev-fe   # Frontend dev server
 
 The API will be available at `http://localhost:8000`. Interactive docs at `http://localhost:8000/docs`.
 
+The TanStack Router and Query devtools are off by default, because their buttons
+sit over the phone's tabs and the chat's Send. Turn them on for a session with
+`VITE_DEVTOOLS=1 just dev-fe`. They never reach a production build.
+
 ## Common Tasks
 
 ```sh

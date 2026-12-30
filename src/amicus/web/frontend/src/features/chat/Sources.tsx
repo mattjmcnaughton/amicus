@@ -1,4 +1,4 @@
-import { Button, Pill, rowClass, rowsClass } from "../../kit";
+import { Icon, Pill, rowClass, rowsClass } from "../../kit";
 import { shortDate } from "../domain";
 import type { ChatAction, Citation, SourceTarget } from "./types";
 
@@ -36,32 +36,41 @@ export function Sources({
   return (
     <div className="space-y-3">
       {actions.length > 0 && (
-        <ul className="space-y-1" aria-label="Next steps">
-          {actions.map((a) => (
-            <li key={a.label} className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="ghost"
-                icon="right"
-                className="-ml-2.5 h-auto min-h-10 py-2 text-left"
-                disabled={!onOpen}
-                onClick={() =>
-                  onOpen?.(
-                    a.kind === "chat_access"
-                      ? { kind: "settings", id: "chat-access" }
-                      : { kind: a.record.kind, id: a.record.id },
-                  )
-                }
-              >
-                {a.label}
-              </Button>
-              {a.kind === "next_step" && a.due && (
-                <Pill tone={dueTone(a.due)} icon="clock">
-                  Due {shortDate(a.due)}
-                </Pill>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div>
+          <h3 className="mb-1 text-2xs font-semibold text-muted">Next steps</h3>
+          <ul className={rowsClass} aria-label="Next steps">
+            {actions.map((a) => (
+              <li key={a.label}>
+                {/* The step, then the record it is for: steps for three claims can read alike. */}
+                <button
+                  type="button"
+                  disabled={!onOpen}
+                  className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-xl px-2 py-2 text-left text-sm transition-colors duration-150 enabled:hover:bg-ground-deep"
+                  onClick={() =>
+                    onOpen?.(
+                      a.kind === "chat_access"
+                        ? { kind: "settings", id: "chat-access" }
+                        : { kind: a.record.kind, id: a.record.id },
+                    )
+                  }
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 font-semibold text-pine-strong">{a.label}</span>
+                    {a.kind === "next_step" && (
+                      <span className="block truncate text-muted">{a.record.label}</span>
+                    )}
+                  </span>
+                  {a.kind === "next_step" && a.due && (
+                    <Pill tone={dueTone(a.due)} icon="clock">
+                      Due {shortDate(a.due)}
+                    </Pill>
+                  )}
+                  <Icon name="right" className="size-4 shrink-0 text-faint" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {citations.length > 0 && (
         <div>

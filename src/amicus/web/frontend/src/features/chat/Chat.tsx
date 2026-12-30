@@ -56,6 +56,8 @@ interface Props {
   onReviewPlan?: (planId: string) => void;
   /** Questions for an empty conversation, from the household's records. */
   suggestions?: string[];
+  /** The chosen conversation is on its way. Without one chosen, Chat is empty and ready. */
+  loading?: boolean;
   /** Opens a record an answer cites, or the setting a next step names. */
   onOpen?: (target: SourceTarget) => void;
   place?: ChatPlace;
@@ -564,6 +566,7 @@ export function Chat({
   onReviewPlan,
   onOpen,
   suggestions,
+  loading,
   place,
 }: Props) {
   const [draft, setDraft] = useState("");
@@ -584,7 +587,6 @@ export function Chat({
   const compact = place?.compact ?? false;
   const messages = conversation?.messages ?? [];
   // There are conversations and the open one has not arrived: it is on its way.
-  const loading = !conversation && conversations.length > 0;
 
   // The box grows with what is typed, up to about six lines.
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured again whenever the text changes
@@ -628,6 +630,7 @@ export function Chat({
     }
   };
 
+  const newestAnswer = [...messages].reverse().find((m) => m.role === "assistant")?.id;
   // Expenses read in this conversation and not yet decided. A plan is reviewed on
   // its own screen, and a value marked "Check this" is left for a person to look at.
   const undecided = messages
@@ -797,7 +800,12 @@ export function Chat({
                   <Mark />
                   <div className="min-w-0 flex-1 space-y-3 pt-0.5">
                     {m.text && <Markdown text={m.text} />}
-                    <Sources citations={m.citations} actions={m.actions} onOpen={onOpen} />
+                    <Sources
+                      citations={m.citations}
+                      // Next steps are each record's status now, so only the newest answer lists them.
+                      actions={m.id === newestAnswer ? m.actions : undefined}
+                      onOpen={onOpen}
+                    />
                     {m.document && <Attached label={m.document.label} pages={m.document.pages} />}
                     {proposalsOf(m).map((p) => (
                       <div key={p.id} data-proposal={p.status}>
@@ -945,7 +953,7 @@ export function Chat({
                 </button>
               </div>
             </div>
-            <p className="pt-1.5 text-center text-2xs text-faint [@media(pointer:coarse)]:hidden">
+            <p className="pt-1.5 text-center text-2xs text-faint max-md:hidden [@media(pointer:coarse)]:hidden">
               Enter to send · Shift+Enter for a new line · Paste or drop screenshots
             </p>
           </div>

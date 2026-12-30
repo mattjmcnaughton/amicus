@@ -86,12 +86,13 @@ export const ImportedBefore: Story = {
   },
 };
 export const Empty: Story = { args: { conversations: [] } };
-/** The conversations have arrived and the open one has not yet. */
+/** The conversations have arrived and the chosen one has not yet. */
 export const Loading: Story = {
   render: (args) => (
     <Chat
       {...args}
       conversation={undefined}
+      loading
       onSelect={() => {}}
       actions={localChatActions(() => {})}
     />

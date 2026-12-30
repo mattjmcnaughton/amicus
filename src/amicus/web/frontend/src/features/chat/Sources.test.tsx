@@ -57,7 +57,8 @@ it("sends a next step to its record and the access step to Settings", () => {
       onOpen={onOpen}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Pay the $30.00 balance." }));
+  // A step is named with the record it is for.
+  fireEvent.click(screen.getByRole("button", { name: `Pay the $30.00 balance. ${CLAIM.label}` }));
   fireEvent.click(screen.getByRole("button", { name: "Turn on Full access for chat" }));
   expect(onOpen.mock.calls).toEqual([
     [{ kind: "claim", id: "claim-1" }],

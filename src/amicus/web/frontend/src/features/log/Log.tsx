@@ -233,11 +233,6 @@ export function Log({
               Add from a document
             </Button>
           )}
-          {exportUrl && (
-            <a href={exportUrl} download className={buttonClass("ghost")}>
-              Download everything
-            </a>
-          )}
         </div>
       </header>
 
@@ -304,7 +299,7 @@ export function Log({
                 <input
                   type="search"
                   aria-label="Search by claim number or provider"
-                  placeholder="Claim number or provider"
+                  placeholder="Claim or provider"
                   className={`${inputClass} pl-10`}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -388,6 +383,12 @@ export function Log({
                 )
               )}
             </>
+          )}
+          {exportUrl && (
+            // Rarely wanted, so it sits under the visits and the header stays one row on a phone.
+            <a href={exportUrl} download className={`${buttonClass("ghost")} -ml-2.5`}>
+              Download everything
+            </a>
           )}
         </>
       )}

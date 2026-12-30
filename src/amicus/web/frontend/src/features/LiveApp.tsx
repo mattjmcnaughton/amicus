@@ -101,11 +101,13 @@ export function LiveApp() {
     enabled: !!id,
   });
   const waiting = useEntityQuery("proposals", id, () => getWaitingProposals(id));
-  const current = conversationId ?? conversations.data?.[0]?.id;
+  // Chat opens empty, so a batch of documents gets its own conversation and not the
+  // last one's (the plan read during setup, say). Earlier ones are in the history, and
+  // "N to confirm" leads to any that wait.
   const conversation = useQuery({
-    queryKey: ["conversation", id, current],
-    queryFn: () => getConversation(id, current ?? ""),
-    enabled: !!entity && !!current,
+    queryKey: ["conversation", id, conversationId],
+    queryFn: () => getConversation(id, conversationId ?? ""),
+    enabled: !!entity && !!conversationId,
   });
   const modelKey = useQuery({ queryKey: ["model-key"], queryFn: getModelKey });
   // Changes outside agents asked for (Ask first); checked now and then.
@@ -184,6 +186,7 @@ export function LiveApp() {
         <Chat
           conversations={conversations.data ?? []}
           conversation={conversation.data}
+          loading={conversation.isLoading}
           waiting={waiting.data}
           onSelect={setConversationId}
           actions={chatActions}
@@ -268,7 +271,10 @@ export function LiveApp() {
               people={entity.people}
               actions={actions}
               coverage={coverage.data}
-              onAddFromDocument={() => setScreen("chat")}
+              onAddFromDocument={() => {
+                setConversationId(undefined);
+                setScreen("chat");
+              }}
               exportUrl={`/api/entities/${id}/export`}
               visitId={search.visit}
               claimId={search.claim}

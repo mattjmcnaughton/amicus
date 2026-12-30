@@ -1,4 +1,5 @@
 import { Button, Card } from "../../kit";
+import { weekRange } from "./CheckinSheet";
 import type { CheckinWeek } from "./api";
 
 /**
@@ -13,7 +14,8 @@ export function CheckinCard({ week, onOpen }: { week?: CheckinWeek; onOpen: () =
         <h2 className="font-semibold">Weekly check-in</h2>
         <p className="text-sm text-muted">
           {week.state === "overdue"
-            ? "Last week's check-in is still open."
+            ? // Said as a question about a week, never as a debt: a new Entity sees it on day one.
+              `Any appointments or visits in the week of ${weekRange(week.week_start, week.week_end)}?`
             : "Did anyone have an appointment or visit this week?"}
         </p>
       </div>

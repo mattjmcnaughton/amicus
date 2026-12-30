@@ -189,7 +189,18 @@ function Members({
         ))}
       </ul>
       {isOwner && (
-        <div className="flex items-end gap-2">
+        // A form, so Enter in the box does what the button does.
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (valid)
+              run(
+                () => actions.addMember(email),
+                () => setEmail(""),
+              );
+          }}
+        >
           <div className="min-w-0 flex-1">
             <Field label="Invite by email">
               {(control) => (
@@ -204,19 +215,10 @@ function Members({
               )}
             </Field>
           </div>
-          <Button
-            className="min-h-11"
-            disabled={!valid}
-            onClick={() =>
-              run(
-                () => actions.addMember(email),
-                () => setEmail(""),
-              )
-            }
-          >
+          <Button type="submit" className="min-h-11" disabled={!valid}>
             Add member
           </Button>
-        </div>
+        </form>
       )}
       {error && <Notice>{error}</Notice>}
     </Section>
@@ -242,28 +244,35 @@ export function People({ people, actions }: { people: string[]; actions: Actions
       <ul className={people.length > 0 ? rowsClass : ""}>
         {people.map((p) =>
           editing === p ? (
-            <li key={p} className={rowClass}>
-              <input
-                aria-label="Name"
-                className={`${inputClass} min-w-0 flex-1 basis-40`}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <Button variant="ghost" onClick={() => setEditing(undefined)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!name.trim() || (name.trim() !== p && taken(name))}
-                onClick={() =>
-                  run(
-                    () => actions.renamePerson(p, name.trim()),
-                    () => setEditing(undefined),
-                  )
-                }
+            <li key={p}>
+              <form
+                className={rowClass}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (name.trim() && (name.trim() === p || !taken(name)))
+                    run(
+                      () => actions.renamePerson(p, name.trim()),
+                      () => setEditing(undefined),
+                    );
+                }}
               >
-                Save
-              </Button>
+                <input
+                  aria-label="Name"
+                  className={`${inputClass} min-w-0 flex-1 basis-40`}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                <Button variant="ghost" onClick={() => setEditing(undefined)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!name.trim() || (name.trim() !== p && taken(name))}
+                >
+                  Save
+                </Button>
+              </form>
             </li>
           ) : (
             <li key={p} className={rowClass}>
@@ -284,7 +293,17 @@ export function People({ people, actions }: { people: string[]; actions: Actions
           ),
         )}
       </ul>
-      <div className="flex items-end gap-2">
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (adding.trim() && !taken(adding))
+            run(
+              () => actions.addPerson(adding.trim()),
+              () => setAdding(""),
+            );
+        }}
+      >
         <div className="min-w-0 flex-1">
           <Field label="New patient">
             {(control) => (
@@ -297,19 +316,10 @@ export function People({ people, actions }: { people: string[]; actions: Actions
             )}
           </Field>
         </div>
-        <Button
-          className="min-h-11"
-          disabled={!adding.trim() || taken(adding)}
-          onClick={() =>
-            run(
-              () => actions.addPerson(adding.trim()),
-              () => setAdding(""),
-            )
-          }
-        >
+        <Button type="submit" className="min-h-11" disabled={!adding.trim() || taken(adding)}>
           Add patient
         </Button>
-      </div>
+      </form>
       {error && <Notice>{error}</Notice>}
     </Section>
   );

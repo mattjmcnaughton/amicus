@@ -108,25 +108,27 @@ it("saves a proposal only on Confirm, as it was read, and Dismiss saves nothing"
   );
 });
 
-it("holds the screen's shape while the open conversation loads, and invites only when there is none", () => {
+it("holds the screen's shape while the chosen conversation loads, and invites when none is chosen", () => {
   const actions: ChatActions = {
     newConversation: async () => "c1",
     send: async () => {},
     confirm: async () => {},
     discard: async () => {},
   };
-  const chat = (conversations: { id: string; title: string }[]) => (
+  const chat = (loading: boolean) => (
     <Chat
-      conversations={conversations}
+      conversations={[{ id: "c1", title: "Bills" }]}
+      loading={loading}
       onSelect={() => {}}
       actions={actions}
       modelLabel="a synthetic model"
     />
   );
-  const { rerender } = render(chat([{ id: "c1", title: "Bills" }]));
+  const { rerender } = render(chat(true));
   expect(screen.getByText("Loading")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Attach a document" })).toBeNull();
-  rerender(chat([]));
+  // Earlier conversations do not keep Chat waiting: with none chosen it is ready for a new one.
+  rerender(chat(false));
   expect(screen.queryByText("Loading")).toBeNull();
   expect(screen.getByRole("button", { name: "Attach a document" })).toBeTruthy();
 });
