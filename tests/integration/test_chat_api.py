@@ -234,6 +234,8 @@ def test_model_calls_use_the_users_key_on_zero_retention_endpoints(client, openr
     call = openrouter[-1]
     body = json.loads(call.content)
     assert body["provider"] == {"zdr": True, "data_collection": "deny"}
+    # OpenAI refuses this schema in strict mode, its default.
+    assert body["response_format"]["json_schema"]["strict"] is False
     assert body["model"] == "example/model"
     assert call.headers["Authorization"] == f"Bearer {key}"
 

@@ -211,6 +211,10 @@ async def _read(key: SecretStr, parts: list[dict]) -> Extraction:
             "type": "json_schema",
             "json_schema": {
                 "name": "extraction",
+                # OpenAI treats a schema as strict unless told otherwise, and
+                # strict mode refuses this one (evidence is a free-form map);
+                # pydantic validates the reply instead.
+                "strict": False,
                 "schema": Extraction.model_json_schema(),
             },
         },
