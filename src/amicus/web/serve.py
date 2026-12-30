@@ -23,6 +23,12 @@ def mount_frontend(app: FastAPI) -> None:
                 FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-store"}
             )
 
+        @app.get("/glossary", include_in_schema=False)
+        async def glossary_page() -> FileResponse:
+            return FileResponse(
+                FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-store"}
+            )
+
         app.mount(
             "/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend"
         )

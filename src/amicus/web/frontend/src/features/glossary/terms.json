@@ -1,0 +1,334 @@
+{
+  "sources": {
+    "cms": {
+      "label": "CMS uniform glossary",
+      "url": "https://www.cms.gov/files/document/uniform-glossary-english-060723.pdf"
+    },
+    "x12": {
+      "label": "CMS remittance codes (X12)",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf"
+    },
+    "irs969": {
+      "label": "IRS Publication 969",
+      "url": "https://www.irs.gov/publications/p969"
+    },
+    "irs502": {
+      "label": "IRS Publication 502",
+      "url": "https://www.irs.gov/publications/p502"
+    },
+    "amicus": {
+      "label": "Amicus, from EOB wording",
+      "url": ""
+    }
+  },
+  "groups": {
+    "plan": "Your plan",
+    "eob": "Bills and EOBs",
+    "money": "Paying and paying back"
+  },
+  "terms": {
+    "plan": {
+      "name": "Plan",
+      "group": "plan",
+      "aka": ["health plan", "policy"],
+      "short": "The coverage you buy or get through work: which care it pays for and how you share the cost.",
+      "more": "Its Summary of Benefits and Coverage (SBC) lists the deductible, copayments, coinsurance and out-of-pocket limit for each kind of care.",
+      "source": "cms",
+      "related": ["premium", "deductible", "network"]
+    },
+    "premium": {
+      "name": "Premium",
+      "group": "plan",
+      "short": "What you pay each month to have the plan, whether or not you get care.",
+      "more": "Premiums don't count toward the deductible or the out-of-pocket limit.",
+      "source": "cms",
+      "related": ["deductible", "out_of_pocket_limit"]
+    },
+    "coverage_period": {
+      "name": "Coverage period",
+      "group": "plan",
+      "aka": ["plan year"],
+      "short": "The stretch of time, usually a year, that the deductible and out-of-pocket limit count over.",
+      "more": "When a new coverage period starts, what you've put toward both starts again at $0.",
+      "source": "cms",
+      "related": ["deductible", "out_of_pocket_limit"]
+    },
+    "deductible": {
+      "name": "Deductible",
+      "group": "plan",
+      "short": "What you pay for covered care each year before the plan starts to pay its share.",
+      "more": "Example: with a $2,000 deductible, you pay the allowed amount of covered visits until you've paid $2,000; then coinsurance or copayments apply. A family plan's deductible can be embedded (each person also has their own, smaller one) or aggregate (only the family total counts). Some care, such as preventive care, often skips the deductible.",
+      "source": "cms",
+      "related": ["coinsurance", "copayment", "out_of_pocket_limit", "allowed_amount"]
+    },
+    "copayment": {
+      "name": "Copayment",
+      "group": "plan",
+      "aka": ["copay"],
+      "short": "A fixed amount you pay for a covered service, such as $30 for an office visit.",
+      "more": "The plan sets it per kind of care. Depending on the plan, it may apply before or after the deductible.",
+      "source": "cms",
+      "related": ["coinsurance", "deductible"]
+    },
+    "coinsurance": {
+      "name": "Coinsurance",
+      "group": "plan",
+      "short": "Your share of a covered service as a percentage of the allowed amount, such as 20%, usually after the deductible.",
+      "more": "Example: the allowed amount is $150 and your coinsurance is 20%, so you pay $30 and the plan pays $120.",
+      "source": "cms",
+      "related": ["copayment", "deductible", "allowed_amount"]
+    },
+    "out_of_pocket_limit": {
+      "name": "Out-of-pocket limit",
+      "group": "plan",
+      "aka": ["out-of-pocket maximum", "OOP max"],
+      "short": "The most you pay in a year for covered care. After you reach it, the plan pays 100% of the allowed amount.",
+      "more": "Deductibles, copayments and coinsurance count toward it. Premiums, balance billing and care the plan doesn't cover don't.",
+      "source": "cms",
+      "related": ["deductible", "coinsurance", "copayment", "balance_billing"]
+    },
+    "network": {
+      "name": "In-network",
+      "group": "plan",
+      "aka": ["network", "preferred provider"],
+      "short": "Providers who have a contract with your plan. They accept the plan's rate as payment in full, so you usually pay less.",
+      "source": "cms",
+      "related": ["out_of_network", "allowed_amount"]
+    },
+    "out_of_network": {
+      "name": "Out-of-network",
+      "group": "plan",
+      "aka": ["non-preferred provider"],
+      "short": "A provider with no contract with your plan. The plan pays less or nothing, and the provider may bill you above the allowed amount.",
+      "more": "You often have to file the claim yourself, and out-of-network care usually has its own, higher deductible and out-of-pocket limit.",
+      "source": "cms",
+      "related": ["network", "balance_billing", "ucr"]
+    },
+    "ucr": {
+      "name": "Usual, customary and reasonable (UCR)",
+      "group": "plan",
+      "aka": ["UCR", "out-of-network allowed amount"],
+      "short": "What the plan decides a service normally costs in your area. Plans often use it to set the allowed amount out of network.",
+      "source": "cms",
+      "related": ["allowed_amount", "out_of_network"]
+    },
+    "hdhp": {
+      "name": "High deductible health plan (HDHP)",
+      "group": "plan",
+      "aka": ["HDHP", "HSA-qualified plan"],
+      "short": "A plan with a higher deductible that meets IRS limits. Having one is what lets you put money in an HSA.",
+      "source": "irs969",
+      "related": ["hsa", "deductible"]
+    },
+    "preauthorization": {
+      "name": "Preauthorization",
+      "group": "plan",
+      "aka": ["prior authorization", "precertification"],
+      "short": "The plan's approval, before you get some services, that they're medically necessary.",
+      "more": "It isn't a promise to pay. Skipping a required preauthorization can mean the plan pays less or denies the claim.",
+      "source": "cms",
+      "related": ["claim", "denial"]
+    },
+    "excluded_services": {
+      "name": "Excluded services",
+      "group": "plan",
+      "short": "Care your plan doesn't pay for at all. What you pay for it doesn't count toward the deductible.",
+      "source": "cms",
+      "related": ["deductible", "out_of_pocket_limit"]
+    },
+    "preventive_care": {
+      "name": "Preventive care",
+      "group": "plan",
+      "aka": ["preventive services"],
+      "short": "Routine care to prevent illness or catch it early, such as check-ups, screenings and vaccines. In network, it's usually $0.",
+      "more": "A charge for in-network preventive care is worth checking with the provider or plan before paying: it is often a coding mistake.",
+      "source": "cms",
+      "related": ["network", "deductible"]
+    },
+    "claim": {
+      "name": "Claim",
+      "group": "eob",
+      "short": "A request to your plan to pay for care you got. The provider usually sends it; out of network, you may have to.",
+      "more": "When the plan has decided it, the claim is processed (adjudicated) and the plan sends an EOB.",
+      "source": "cms",
+      "related": ["eob", "denial", "claim_filing_limit"]
+    },
+    "eob": {
+      "name": "Explanation of benefits (EOB)",
+      "group": "eob",
+      "aka": ["EOB"],
+      "short": "The plan's statement of how it handled a claim: what was billed, what it allows, what it paid and what you owe. It isn't a bill.",
+      "more": "Wait for the EOB before paying a provider's bill, then check that the bill matches what the EOB says you owe.",
+      "source": "cms",
+      "related": ["claim", "billed_amount", "allowed_amount", "plan_paid", "patient_responsibility"]
+    },
+    "billed_amount": {
+      "name": "Billed amount",
+      "group": "eob",
+      "aka": ["charges", "amount billed"],
+      "short": "What the provider charged before any plan discount. It's often much higher than what anyone pays.",
+      "source": "cms",
+      "related": ["allowed_amount", "balance_billing"]
+    },
+    "allowed_amount": {
+      "name": "Allowed amount",
+      "group": "eob",
+      "aka": ["eligible expense", "negotiated rate", "payment allowance"],
+      "short": "The most the plan counts for a covered service. Your deductible, copayment and coinsurance are worked out from it.",
+      "more": "In network, the provider writes off anything billed above it. Out of network, the provider may bill you the difference (balance billing).",
+      "source": "cms",
+      "related": ["billed_amount", "balance_billing", "coinsurance"]
+    },
+    "deductible_applied": {
+      "name": "Applied to deductible",
+      "group": "eob",
+      "aka": ["deductible amount"],
+      "short": "The part of the allowed amount you pay yourself because your deductible isn't met yet.",
+      "source": "cms",
+      "related": ["deductible", "patient_responsibility"]
+    },
+    "plan_paid": {
+      "name": "Plan paid",
+      "group": "eob",
+      "aka": ["amount paid by plan", "plan payment"],
+      "short": "What your plan paid for the service, to the provider or to you.",
+      "source": "amicus",
+      "related": ["allowed_amount", "patient_responsibility"]
+    },
+    "patient_responsibility": {
+      "name": "Patient responsibility",
+      "group": "eob",
+      "aka": ["you owe", "your share", "member responsibility"],
+      "short": "What the plan says you owe the provider: deductible, copayment and coinsurance, plus any balance billing out of network.",
+      "more": "It's what you owe, not what you've paid. Amicus compares it with the amount paid to tell you whether there's a balance due.",
+      "source": "x12",
+      "related": ["amount_paid", "deductible_applied", "coinsurance", "balance_billing"]
+    },
+    "balance_billing": {
+      "name": "Balance billing",
+      "group": "eob",
+      "short": "When an out-of-network provider bills you the difference between what they charged and the allowed amount.",
+      "more": "In-network providers may not balance bill. The No Surprises Act also bars it for most emergency care and for some care at in-network hospitals.",
+      "source": "cms",
+      "related": ["billed_amount", "allowed_amount", "out_of_network"]
+    },
+    "denial": {
+      "name": "Denied claim",
+      "group": "eob",
+      "aka": ["denial"],
+      "short": "A claim the plan refused to pay. The EOB gives a reason, and you can appeal.",
+      "source": "cms",
+      "related": ["appeal", "claim"]
+    },
+    "appeal": {
+      "name": "Appeal",
+      "group": "eob",
+      "aka": ["internal appeal", "grievance"],
+      "short": "Asking your plan to look again at a decision, such as a denied claim. The plan sets a deadline for it.",
+      "more": "If the plan still says no, you can usually ask for an external review by an independent reviewer.",
+      "source": "cms",
+      "related": ["denial", "external_review"]
+    },
+    "external_review": {
+      "name": "External review",
+      "group": "eob",
+      "short": "A review of a denied claim by an independent organization, after the plan's own appeal says no.",
+      "source": "cms",
+      "related": ["appeal", "denial"]
+    },
+    "claim_filing_limit": {
+      "name": "Timely filing limit",
+      "group": "eob",
+      "aka": ["claim filing deadline"],
+      "short": "The plan's deadline for receiving a claim after the date of service. A late claim can be denied for that alone.",
+      "source": "x12",
+      "related": ["claim", "denial"]
+    },
+    "provider": {
+      "name": "Provider",
+      "group": "eob",
+      "short": "Whoever gave the care: a doctor, clinic, hospital, lab or pharmacy. One visit can bring claims from several.",
+      "source": "cms",
+      "related": ["network", "npi"]
+    },
+    "npi": {
+      "name": "National Provider Identifier (NPI)",
+      "group": "eob",
+      "aka": ["NPI"],
+      "short": "A 10-digit number that identifies a provider on claims and EOBs.",
+      "source": "cms",
+      "related": ["provider"]
+    },
+    "service_code": {
+      "name": "Procedure code",
+      "group": "eob",
+      "aka": ["CPT code", "HCPCS code", "service line"],
+      "short": "The code for each billed service on a claim, such as a 5-digit CPT code for an office visit. One claim can list several.",
+      "source": "cms",
+      "related": ["claim", "billed_amount"]
+    },
+    "amount_paid": {
+      "name": "Amount paid",
+      "group": "money",
+      "short": "What actually left your pocket for this expense, by card, cash, HSA or FSA.",
+      "more": "It can differ from the patient responsibility: you may have paid before the EOB came, or not paid yet.",
+      "source": "irs502",
+      "related": ["patient_responsibility", "reimbursement"]
+    },
+    "reimbursement": {
+      "name": "Reimbursement",
+      "group": "money",
+      "short": "Money paid back to you for an expense: from your HSA, your FSA or your plan.",
+      "source": "irs502",
+      "related": ["hsa_distribution", "fsa", "amount_paid"]
+    },
+    "qualified_medical_expense": {
+      "name": "Qualified medical expense",
+      "group": "money",
+      "short": "Care the IRS counts as medical, so an HSA or FSA may pay for it or pay you back.",
+      "more": "Doctor and dental visits, prescriptions and glasses qualify. Cosmetic care and general wellness usually don't.",
+      "source": "irs502",
+      "related": ["hsa", "fsa"]
+    },
+    "hsa": {
+      "name": "Health savings account (HSA)",
+      "group": "money",
+      "aka": ["HSA"],
+      "short": "A savings account you own, for medical costs, that comes with a high deductible health plan. Money goes in and comes out tax-free.",
+      "more": "Unused money stays yours year after year. You can pay yourself back for a qualified expense years later, as long as the HSA existed when you had the care, so keep the receipts.",
+      "source": "irs969",
+      "related": ["hdhp", "hsa_distribution", "qualified_medical_expense"]
+    },
+    "hsa_distribution": {
+      "name": "HSA distribution",
+      "group": "money",
+      "short": "Money taken out of your HSA: to pay a provider directly or to pay yourself back.",
+      "more": "It's tax-free for qualified medical expenses. Keep the receipt or EOB in case the IRS asks.",
+      "source": "irs969",
+      "related": ["hsa", "reimbursement"]
+    },
+    "fsa": {
+      "name": "Flexible spending arrangement (FSA)",
+      "group": "money",
+      "aka": ["FSA", "flexible spending account"],
+      "short": "An account through work for medical costs, funded from your pay before tax. Most money you don't use by the deadline is lost.",
+      "more": "Your employer may allow a grace period of up to 2½ months to use last year's money, or a run-out period to send in last year's claims.",
+      "source": "irs969",
+      "related": ["fsa_grace_period", "fsa_run_out", "reimbursement"]
+    },
+    "fsa_grace_period": {
+      "name": "FSA grace period",
+      "group": "money",
+      "short": "Up to 2½ months after the FSA plan year in which new expenses can still use last year's money, if your employer allows it.",
+      "source": "irs969",
+      "related": ["fsa", "fsa_run_out"]
+    },
+    "fsa_run_out": {
+      "name": "FSA run-out period",
+      "group": "money",
+      "short": "Extra time after the plan year to send in claims for expenses you had during it. Your employer sets the date.",
+      "source": "irs969",
+      "related": ["fsa", "fsa_grace_period"]
+    }
+  }
+}
