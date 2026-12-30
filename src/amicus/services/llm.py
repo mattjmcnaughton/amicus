@@ -221,22 +221,38 @@ def _chunk_parts(
 
 
 async def _read(key: SecretStr, parts: list[dict]) -> Extraction:
+    schema = Extraction.model_json_schema()
+    prompt = EXTRACT_PROMPT
+    response_format: dict[str, Any] = {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "extraction",
+            # OpenAI treats a schema as strict unless told otherwise, and
+            # strict mode refuses this one (evidence is a free-form map);
+            # pydantic validates the reply instead.
+            "strict": False,
+            "schema": schema,
+        },
+    }
+    if settings.model.startswith("anthropic/"):
+        # Claude's enforced schemas (Vertex and Bedrock, its zero-retention
+        # endpoints) stop most replies mid-JSON with schema_enforcement_failed
+        # on those evidence maps. Measured on claude-sonnet-5.6 with the 3-claim
+        # EOB: 12 of 12 replies were valid with the schema in the prompt instead.
+        prompt += "\n\nReturn only the JSON object, matching this JSON Schema:\n"
+        prompt += json.dumps(schema)
+        response_format = {"type": "json_object"}
     body: dict[str, Any] = {
         "messages": [
-            {"role": "system", "content": EXTRACT_PROMPT},
+            {"role": "system", "content": prompt},
             {"role": "user", "content": parts},
         ],
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {
-                "name": "extraction",
-                # OpenAI treats a schema as strict unless told otherwise, and
-                # strict mode refuses this one (evidence is a free-form map);
-                # pydantic validates the reply instead.
-                "strict": False,
-                "schema": Extraction.model_json_schema(),
-            },
-        },
+        "response_format": response_format,
+        # OpenRouter holds credit for the longest reply a request allows. Left
+        # unset, that is $1.28 per request on claude-sonnet-5.6, and the 8
+        # chunks of a long PDF were refused as no credit on a key with $4
+        # left. Replies measured up to 10k tokens.
+        "max_tokens": 16_000,
     }
     if any(part["type"] == "file" for part in parts):
         body["plugins"] = [{"id": "file-parser", "pdf": {"engine": "native"}}]

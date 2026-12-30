@@ -465,6 +465,17 @@ def test_model_calls_use_the_users_key_on_zero_retention_endpoints(client, openr
     assert "OpenRouter key" in reply["text"]
 
 
+def test_claude_reads_with_the_schema_in_its_prompt(client, openrouter, monkeypatch):
+    # Claude's enforced schemas cut replies off mid-JSON on the evidence maps.
+    monkeypatch.setattr(llm.settings, "model", "anthropic/example-model")
+    key = "sk-or-v1-" + "0" * 40 + "abcd"  # privacy-scan: allow
+    client.put("/api/model-key", json={"key": key})
+    send(client, conversation(client), pdf="receipt-cedar-hollow-pharmacy.pdf")
+    body = json.loads(openrouter[-1].content)
+    assert body["response_format"] == {"type": "json_object"}
+    assert '"service_lines"' in body["messages"][0]["content"]
+
+
 def test_editing_a_visit_in_the_log_keeps_what_an_eob_filled_in(client):
     proposal = send(client, conversation(client), pdf="eob-harborline-counseling.pdf")
     client.post(f"{ENTITY}/proposals/{proposal['proposal']['id']}/confirm", json={})
