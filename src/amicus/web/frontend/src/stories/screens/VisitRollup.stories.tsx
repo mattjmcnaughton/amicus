@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { money } from "../../features/domain";
 import { Chip, Frame } from "../../ui";
 
@@ -46,6 +46,14 @@ interface Visit {
 }
 
 const visits: Visit[] = [
+  {
+    id: "visit-checkup",
+    date: "Dec 18",
+    patient: "Casey",
+    summary: "Annual check-up, Willowbrook Family Medicine",
+    next: "No claim or EOB yet. Usually the provider files it; check again after Jan 17, or mark it self-pay.",
+    claims: [],
+  },
   {
     id: "visit-er",
     date: "Nov 14",
@@ -179,6 +187,42 @@ const visits: Visit[] = [
   },
 ];
 
+/** From an uploaded EOB, but no visit matched with confidence. */
+interface Unmatched {
+  claim: Claim;
+  patient: string;
+  date: string;
+  reason: string;
+  suggestions: string[];
+}
+const unmatched: Unmatched[] = [
+  {
+    patient: "Robin",
+    date: "Nov 14",
+    reason: "Same patient and date as the ER visit, but a provider not seen before.",
+    suggestions: ["Nov 14 · Emergency room visit"],
+    claim: {
+      provider: "Northgate Radiology Group",
+      kind: "Professional",
+      network: "Out-of-network",
+      claimNumber: "SYN-CLM-71044",
+      status: ["Processed", "ok"],
+      payment: ["Balance due $210.00", "miss"],
+      paid: 0,
+      lines: [
+        {
+          code: "71046",
+          service: "Chest X-ray, 2 views",
+          billed: 38000,
+          allowed: 0,
+          planPaid: 17000,
+          you: 21000,
+        },
+      ],
+    },
+  },
+];
+
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const claimTotal = (c: Claim, k: keyof Omit<Line, "code" | "service">) =>
   sum(c.lines.map((l) => l[k]));
@@ -283,6 +327,38 @@ function Rollup({ items, terms }: { items: Visit[]; terms: Terms }) {
             </tr>
           </thead>
           <tbody>
+            {!q && person === "all" && (
+              <tr>
+                <td colSpan={9} className="lbl" style={{ fontWeight: 600 }}>
+                  Needs a {terms.visit.toLowerCase()} · from an EOB, not linked yet
+                </td>
+              </tr>
+            )}
+            {!q &&
+              person === "all" &&
+              unmatched.map((u) => (
+                <Fragment key={u.claim.claimNumber}>
+                  <tr>
+                    <td>{u.date}</td>
+                    <td>{u.patient}</td>
+                    <td className="wrap">
+                      {u.reason}
+                      <div className="toolbar" style={{ marginTop: 4 }}>
+                        {u.suggestions.map((sug) => (
+                          <button key={sug} type="button" className="btn ghost">
+                            Link to {sug}
+                          </button>
+                        ))}
+                        <button type="button" className="btn ghost">
+                          New {terms.visit.toLowerCase()}
+                        </button>
+                      </div>
+                    </td>
+                    <td colSpan={6} />
+                  </tr>
+                  <ClaimRows c={u.claim} terms={terms} />
+                </Fragment>
+              ))}
             {shown.map((v) => (
               <VisitRows
                 key={v.id}
@@ -349,9 +425,13 @@ function VisitRows({
         <td className="num">{money(visitTotal(v, "you"))}</td>
         <td className="num">{money(sum(v.claims.map((c) => c.paid)))}</td>
         <td>
-          <Chip tone={processed === v.claims.length ? "ok" : "wait"}>
-            {processed} of {v.claims.length} processed
-          </Chip>
+          {v.claims.length ? (
+            <Chip tone={processed === v.claims.length ? "ok" : "wait"}>
+              {processed} of {v.claims.length} processed
+            </Chip>
+          ) : (
+            <Chip tone="wait">No EOB yet</Chip>
+          )}
         </td>
       </tr>
       {open && v.claims.map((c) => <ClaimRows key={c.provider} c={c} terms={terms} />)}
