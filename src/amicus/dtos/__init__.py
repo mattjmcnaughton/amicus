@@ -254,6 +254,18 @@ class SessionOut(BaseModel):
     admin: bool = False
 
 
+class OnboardingOut(BaseModel):
+    """Which setup steps an Entity has done, in the order onboarding asks."""
+
+    # A confirmed plan, usually from an uploaded benefits summary (SBC).
+    plan: bool
+    # People named beyond the starting "Me".
+    people: bool
+    providers: bool
+    # The signed-in User's own OpenRouter key; the stub model needs none.
+    model_key: bool
+
+
 class PersonIn(BaseModel):
     """A patient on the Entity: a name, not a login."""
 

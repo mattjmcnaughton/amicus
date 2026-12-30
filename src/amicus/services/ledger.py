@@ -17,6 +17,7 @@ from amicus.models import (
     Entity,
     EntityMember,
     Expense,
+    ModelKey,
     Payment,
     Plan,
     Reimbursement,
@@ -381,6 +382,20 @@ async def clear_claim(
     expense.claim = None
     await session.commit()
     return await expense_reply(session, expense)
+
+
+async def onboarding(
+    session: AsyncSession, user: User, entity_id: uuid.UUID
+) -> dtos.OnboardingOut:
+    entity = await entity_for(session, user, entity_id)
+    return dtos.OnboardingOut(
+        plan=any(
+            p.status == "confirmed" for p in await plans.plans_of(session, entity.id)
+        ),
+        people=entity.people != ["Me"],
+        providers=bool(await repo.providers(session, entity.id)),
+        model_key=await session.get(ModelKey, user.id) is not None,
+    )
 
 
 def _person_taken(entity: Entity, name: str) -> None:

@@ -103,6 +103,14 @@ async def clear_claim(
     return await ledger.clear_claim(session, user, entity_id, expense_id)
 
 
+@router.get(ENTITY + "/onboarding")
+async def onboarding(
+    entity_id: uuid.UUID, session: Session, user: CurrentUser
+) -> dtos.OnboardingOut:
+    """Setup steps done: plan (SBC upload) first, then people, providers, model key."""
+    return await ledger.onboarding(session, user, entity_id)
+
+
 @router.post(ENTITY + "/people", status_code=201)
 async def add_person(
     entity_id: uuid.UUID, body: dtos.PersonIn, session: Session, user: CurrentUser

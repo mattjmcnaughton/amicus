@@ -196,3 +196,16 @@ def test_owner_sets_the_checkin_schedule_and_members_read_it(client):
     assert client.put(url, json={**sunday_evening, "hour": 7}).status_code == 403
     client.act_as(OUTSIDER)
     assert client.put(url, json=sunday_evening).status_code == 404
+
+
+def test_onboarding_reports_which_setup_steps_are_done(client):
+    steps = client.get(f"/api/entities/{HOUSEHOLD}/onboarding").json()
+    # The seed has people and providers, but no plan and no model key.
+    assert steps == {
+        "plan": False,
+        "people": True,
+        "providers": True,
+        "model_key": False,
+    }
+    client.act_as(OUTSIDER)
+    assert client.get(f"/api/entities/{HOUSEHOLD}/onboarding").status_code == 404
