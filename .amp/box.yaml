@@ -17,15 +17,15 @@ services:
     env:
       PYTHONPATH: src:pydeps
       PYTHONDONTWRITEBYTECODE: "1"
-    # Migrations run before each start, as in the orb.
     command: >-
-      sh -c 'python3 -m alembic upgrade head &&
-      exec python3 -m uvicorn amicus.app:app --host 0.0.0.0 --port "$PORT" --no-access-log'
-  # The tick (python -m amicus.jobs.tick) pushes the weekly check-in
-  # notifications: one run a minute after start, then an hour's sleep.
-  # It needs the web service's DATABASE_URL, VAPID_PRIVATE_KEY and BROWSER_ORIGIN.
-  jobs:
+      sh -c 'exec python3 -m uvicorn amicus.app:app --host 0.0.0.0 --port "$PORT" --no-access-log'
+  # Migrations run in their own service so the web port opens at once: a slow
+  # migration can't fail the deploy, and a rolled-back release still serves
+  # against a newer schema. It stays up after migrating so systemd doesn't
+  # restart it; a failed migration shows in this unit's journal.
+  migrate:
     env:
       PYTHONPATH: src:pydeps
       PYTHONDONTWRITEBYTECODE: "1"
-    command: sh -c 'sleep 60; python3 -m amicus.jobs.tick; exec sleep 3600'
+    command: >-
+      sh -c 'python3 -m alembic upgrade head; exec sleep infinity'
