@@ -443,29 +443,46 @@ def _money(c: int | None) -> str:
     return "an unknown amount" if c is None else f"${c / 100:,.2f}"
 
 
+def _who(v: ExtractedExpense) -> str:
+    return f"{v.patient}'s" if v.patient else "the patient's"
+
+
+def _where(v: ExtractedExpense) -> str:
+    return v.provider or "an unnamed provider"
+
+
 def _visit_summary(kind: str, v: ExtractedExpense) -> str:
     when = v.date.strftime("%b %d") if v.date else "an unknown date"
     if kind == "eob":
+        figures = [
+            f"{label} {_money(amount)}"
+            for label, amount in (
+                ("billed", v.billed_amount),
+                ("allowed amount", v.allowed_amount),
+                ("plan paid", v.plan_paid),
+                ("your patient responsibility", v.patient_responsibility),
+            )
+            if amount is not None
+        ]
         text = (
-            f"This is an Explanation of Benefits, not a bill. For {v.patient}'s "
-            f"visit to {v.provider} on {when}, the allowed amount was "
-            f"{_money(v.allowed_amount)} of the {_money(v.billed_amount)} billed and "
-            f"the plan paid {_money(v.plan_paid)}. Your patient responsibility "
-            f"is {_money(v.patient_responsibility)}."
+            f"This is an Explanation of Benefits, not a bill, for {_who(v)} "
+            f"visit to {_where(v)} on {when}: "
+            + ("; ".join(figures) or "it shows no amounts")
+            + "."
         )
         if v.reimbursement:
             text += f" The plan sent {_money(v.reimbursement.amount)} to the member."
         return text
     return (
-        f"This is a {'receipt' if kind == 'receipt' else 'bill'} from {v.provider} for "
-        f"{v.patient}'s expense on {when}. Amount paid: {_money(v.amount_paid)}"
+        f"This is a {'receipt' if kind == 'receipt' else 'bill'} from {_where(v)} for "
+        f"{_who(v)} expense on {when}. Amount paid: {_money(v.amount_paid)}"
         + (f" by {v.payment_method}." if v.payment_method else ".")
     )
 
 
 def _claims_summary(claims: list[ExtractedExpense]) -> str:
     listed = "; ".join(
-        f"{v.patient} at {v.provider} on "
+        f"{v.patient or 'Unnamed patient'} at {_where(v)} on "
         f"{v.date.strftime('%b %d') if v.date else 'an unknown date'}, patient "
         f"responsibility {_money(v.patient_responsibility)}"
         for v in claims
@@ -483,7 +500,8 @@ def _plan_summary(kind: str, p: ExtractedPlan) -> str:
             "out-of-network payment basis and the claim and appeal deadlines."
         )
     return (
-        f"This is the Summary of Benefits and Coverage for {p.payer} {p.name}. "
+        "This is the Summary of Benefits and Coverage for "
+        f"{' '.join(filter(None, (p.payer, p.name))) or 'a plan'}. "
         f"It lists {len(p.accumulators)} deductibles and out-of-pocket limits "
         f"and cost sharing for {len({c.category for c in p.cost_shares})} "
         "kinds of care."

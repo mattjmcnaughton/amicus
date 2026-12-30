@@ -59,6 +59,16 @@ EXPENSE_FIELDS = (
     "billed_amount", "allowed_amount", "plan_paid", "deductible_applied",
     "patient_responsibility", "amount_paid", "payment_method",
 )  # fmt: skip
+# How a reply names a document whose summary came back empty.
+DOCUMENT_NAMES = {
+    "eob": "Explanation of Benefits",
+    "bill": "bill",
+    "receipt": "receipt",
+    "sbc": "Summary of Benefits and Coverage",
+    "eoc": "Evidence of Coverage",
+}
+
+
 # --- Conversations ----------------------------------------------------------
 
 
@@ -356,7 +366,10 @@ async def _read_document(
     )
     document.type = extraction.document_type
     document.label = f"{extraction.document_type}-{document.label[4:]}"
-    reply.text = extraction.summary
+    # A model may leave the summary empty; the reply still says what it read.
+    reply.text = extraction.summary.strip() or (
+        f"I read this {DOCUMENT_NAMES.get(extraction.document_type, 'document')}."
+    )
     # Documents name people as they print them ("Robin", "ROBIN EXAMPLE"); the
     # proposal uses the Entity's own names so it can be confirmed as read.
     if extraction.plan is not None:
@@ -387,7 +400,15 @@ async def _read_document(
             return "plan_unchanged"
         reply.text += " Review the proposed plan, then confirm it."
         return "plan_proposed"
+    # An entry with no date, person, provider or amount gives nothing to check
+    # or confirm, only an empty card; a model may return one for a page it
+    # could not read.
+    extraction.expenses = [e for e in extraction.expenses if _has_facts(e)]
     if not extraction.expenses:
+        if extraction.document_type not in ("sbc", "eoc", "other"):
+            reply.text += (
+                " I couldn't read any claim details from it, so nothing is proposed."
+            )
         return "nothing_extracted"
     matched = []
     same_file = await _same_file(session, document)
@@ -445,6 +466,22 @@ async def _read_document(
     if len(updates) < len(matched):
         reply.text += " Check each proposed expense before saving it."
     return "visits_proposed"
+
+
+def _has_facts(found: ExtractedExpense) -> bool:
+    return any(
+        value is not None
+        for value in (
+            found.date,
+            found.patient,
+            found.provider,
+            found.billed_amount,
+            found.allowed_amount,
+            found.plan_paid,
+            found.patient_responsibility,
+            found.amount_paid,
+        )
+    )
 
 
 def _person(people: list[str], name: str) -> str | None:
@@ -672,35 +709,8 @@ async def confirm(
             # document has one expense, so the next claim gets its own copy.
             document = await _copy_document(session, document)
         document.expense_id = expense.id
-    paid = values.get("amount_paid") or 0
-    if (
-        proposal.kind == "expense_update"
-        and document is not None
-        and document.type == "receipt"
-        and paid > expense.amount_paid
-    ):
-        # A receipt for a logged expense is a payment, with itself as proof, as
-        # the Log's Record payment would save it.
-        method = values.get("payment_method") or expense.payment_method
-        # The day the receipt says it was paid; the date of service is not it.
-        printed = values.get("paid_on")
-        paid_on = dt.date.fromisoformat(printed) if printed else ledger.today()
-        await session.refresh(expense, ["allocations"])
-        expense.allocations.append(
-            PaymentAllocation(
-                amount=paid - expense.amount_paid,
-                payment=Payment(
-                    entity_id=entity.id,
-                    date=paid_on,
-                    amount=paid - expense.amount_paid,
-                    payment_method=method,
-                    proof_document_id=document.id,
-                ),
-            )
-        )
-        if expense.amount_paid == 0:
-            expense.payment_method = method
-        expense.amount_paid = paid
+    if document is not None and document.type == "receipt":
+        await _record_receipt_payment(session, entity, expense, document, values)
     if claim or (document is not None and document.type == "eob"):
         # An EOB means the plan processed (adjudicated) the claim.
         await session.refresh(expense, ["claim"])
@@ -727,6 +737,43 @@ async def confirm(
     proposal.expense_id = expense.id
     await session.commit()
     return proposal_out(proposal)
+
+
+async def _record_receipt_payment(
+    session: AsyncSession,
+    entity: Entity,
+    expense: Expense,
+    document: Document,
+    values: dict[str, Any],
+) -> None:
+    """A confirmed receipt is a payment, with itself as proof, as the Log's
+    Record payment would save it: for a new expense, for a logged one it pays
+    more of, or for one whose amount paid was entered with no payment yet."""
+    paid = values.get("amount_paid") or 0
+    method = values.get("payment_method") or expense.payment_method
+    if paid > expense.amount_paid:
+        if expense.amount_paid == 0:
+            expense.payment_method = method
+        expense.amount_paid = paid
+    await session.refresh(expense, ["allocations"])
+    unrecorded = expense.amount_paid - sum(a.amount for a in expense.allocations)
+    if unrecorded <= 0:
+        return
+    # The day the receipt says it was paid; the date of service is not it.
+    printed = values.get("paid_on")
+    paid_on = dt.date.fromisoformat(printed) if printed else ledger.today()
+    expense.allocations.append(
+        PaymentAllocation(
+            amount=unrecorded,
+            payment=Payment(
+                entity_id=entity.id,
+                date=paid_on,
+                amount=unrecorded,
+                payment_method=method,
+                proof_document_id=document.id,
+            ),
+        )
+    )
 
 
 async def _copy_document(session: AsyncSession, document: Document) -> Document:

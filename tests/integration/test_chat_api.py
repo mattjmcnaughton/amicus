@@ -116,6 +116,12 @@ def test_a_confirmed_receipt_with_an_edit_becomes_a_visit(client):
     assert created["payment_method"] == "fsa"
     assert created["provider"] == proposal["payload"]["provider"]
     assert len(client.get(f"{ENTITY}/expenses").json()) == 13
+    # What the receipt paid is a payment, proven by the receipt, so the claim
+    # sheet's Payments section agrees with "Paid, confirmed".
+    assert created["lifecycle"]["proof"] == "confirmed"
+    assert [
+        (p["amount"], p["payment_method"], p["proven"]) for p in created["payments"]
+    ] == [(created["amount_paid"], "fsa", True)]
 
 
 def test_a_receipt_for_a_logged_expense_records_the_payment_with_proof(
@@ -356,6 +362,43 @@ def test_a_kept_upload_without_a_claim_number_repeats_by_file_until_dismissed(
     for p in (first, second):
         client.post(f"{ENTITY}/proposals/{p['id']}/discard")
     assert send(client, conversation(client), pdf=pdf)["proposal"]["duplicate"] is None
+
+
+def test_a_document_read_with_missing_fields_never_says_none(client, monkeypatch):
+    from amicus.services.extraction_schema import Extraction
+
+    def upload(name: str) -> dict:
+        response = client.post(
+            f"{ENTITY}/conversations/{conversation(client)}/messages",
+            data={"text": ""},
+            files={"file": (name, (FIXTURES / name).read_bytes())},
+        )
+        assert response.status_code == 200, response.json()
+        return response.json()
+
+    # The stub cannot read a portal claims list: no empty card, and no None.
+    portal = upload("portal-claims-list-example-mutual.png")
+    assert portal["proposals"] == []
+    assert "None" not in portal["messages"][-1]["text"]
+    assert "nothing is proposed" in portal["messages"][-1]["text"]
+
+    # A real model may leave the summary and some of a claim's fields empty.
+    async def partly_read(*args, **kwargs):
+        return Extraction.model_validate(
+            {
+                "document_type": "eob",
+                "summary": "",
+                "expenses": [{"patient_responsibility": 4200}, {}],
+            }
+        )
+
+    monkeypatch.setattr(llm, "extract", partly_read)
+    reply = upload("eob-harborline-counseling.pdf")
+    text = reply["messages"][-1]["text"]
+    assert text.startswith("I read this Explanation of Benefits.")
+    assert "None" not in text
+    (proposal,) = reply["proposals"]  # the empty entry makes no card
+    assert proposal["payload"] == {"patient_responsibility": 4200}
 
 
 def test_files_that_are_not_documents_are_refused(client):
