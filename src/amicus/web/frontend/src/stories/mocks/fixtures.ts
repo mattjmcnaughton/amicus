@@ -1,5 +1,6 @@
 // Synthetic data only. Every person, provider, insurer, amount and ID here is invented.
 import type {
+  ActivityEntry,
   AgentKey,
   AgentWrite,
   BugReport,
@@ -691,4 +692,142 @@ export const bugReports: BugReport[] = [
     created_at: "2026-12-20T18:30:00Z",
     resolved_at: "2026-12-21T10:00:00Z",
   },
+];
+
+const byPerson = (email: string) => ({
+  type: "user" as const,
+  name: email,
+  on_behalf_of: null,
+  connection_host: null,
+});
+const logEntry = (
+  id: number,
+  group: string,
+  at: string,
+  action: string,
+  actor: ActivityEntry["actor"],
+  target: [string, string | null, string | null],
+  fields: string[] = [],
+): ActivityEntry => ({
+  id,
+  occurred_at: at,
+  action,
+  actor,
+  target: { type: target[0], id: target[1], label: target[2] },
+  fields,
+  group_id: group,
+});
+const BY_JORDAN = byPerson("jordan@example.test");
+const BY_CASEY = byPerson("casey@example.test");
+const BY_CLAUDE = {
+  type: "agent_key" as const,
+  name: "Claude",
+  on_behalf_of: null,
+  connection_host: "claude.example.test",
+};
+const BY_AMP = {
+  type: "agent_key" as const,
+  name: "Amp on my laptop",
+  on_behalf_of: null,
+  connection_host: null,
+};
+const BY_CHAT = {
+  type: "chat" as const,
+  name: "Chat",
+  on_behalf_of: "jordan@example.test",
+  connection_host: null,
+};
+
+/** The audit log, newest first, as GET /activity lists it. */
+export const activity: ActivityEntry[] = [
+  logEntry(14, "g9", "2026-12-29T19:40:00Z", "agent_write.requested", BY_CLAUDE, [
+    "agent_write",
+    "w1",
+    "Add a reimbursement",
+  ]),
+  logEntry(
+    13,
+    "g8",
+    "2026-12-29T18:05:00Z",
+    "provider.updated",
+    BY_CASEY,
+    ["provider", "p1", "Willowbrook Skin Clinic"],
+    ["name"],
+  ),
+  logEntry(
+    12,
+    "g7",
+    "2026-12-29T17:30:00Z",
+    "expense.updated",
+    BY_JORDAN,
+    ["expense", "v06", "Harborline Counseling · Casey · Sep 3, 2026"],
+    ["allowed_amount", "claim.status", "patient_responsibility", "plan_paid"],
+  ),
+  logEntry(
+    11,
+    "g7",
+    "2026-12-29T17:30:00Z",
+    "proposal.confirmed",
+    BY_JORDAN,
+    ["proposal", "pr1", "A claim update"],
+    ["status"],
+  ),
+  logEntry(10, "g6", "2026-12-29T17:28:00Z", "proposal.proposed", BY_CHAT, [
+    "proposal",
+    "pr1",
+    "A claim update",
+  ]),
+  logEntry(
+    9,
+    "g6",
+    "2026-12-29T17:28:00Z",
+    "document.updated",
+    BY_CHAT,
+    ["document", "d1", "eob-7Q2C"],
+    ["label", "type"],
+  ),
+  logEntry(8, "g6", "2026-12-29T17:28:00Z", "document.created", BY_JORDAN, [
+    "document",
+    "d1",
+    "eob-7Q2C",
+  ]),
+  logEntry(
+    7,
+    "g5",
+    "2026-12-28T15:12:00Z",
+    "agent_write.applied",
+    BY_AMP,
+    ["agent_write", "w0", "Add a visit"],
+    ["status"],
+  ),
+  logEntry(6, "g5b", "2026-12-28T15:12:00Z", "visit.created", BY_AMP, [
+    "visit",
+    "vx",
+    "Annual checkup · Robin · Dec 2, 2026",
+  ]),
+  logEntry(5, "g5a", "2026-12-28T15:12:00Z", "agent_write.requested", BY_AMP, [
+    "agent_write",
+    "w0",
+    "Add a visit",
+  ]),
+  logEntry(4, "g4", "2026-12-20T15:00:00Z", "agent_key.created", BY_JORDAN, [
+    "agent_key",
+    "k1",
+    "Amp on my laptop",
+  ]),
+  logEntry(
+    3,
+    "g3",
+    "2026-12-20T14:58:00Z",
+    "entity.updated",
+    BY_JORDAN,
+    ["entity", "e1", "Example Household"],
+    ["outside_mode"],
+  ),
+  logEntry(2, "g2", "2026-12-19T21:10:00Z", "visit.deleted", BY_CASEY, ["visit", "vy", null]),
+  logEntry(1, "g1", "2026-12-19T21:00:00Z", "user.signed_in", BY_CASEY, [
+    "user",
+    "u2",
+    "casey@example.test",
+  ]),
 ];

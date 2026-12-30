@@ -10,9 +10,11 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import text
 
 from amicus.app import create_app
 from amicus.config import settings
+from amicus.db import async_session
 from amicus.routers import auth as auth_router
 
 from .conftest import HOUSEHOLD, _reseed
@@ -131,6 +133,18 @@ def test_logout_ends_the_session(sign_in):
     assert out.status_code == 200
     client.cookies.clear()
     assert client.get("/api/session").status_code == 401
+    assert asyncio.run(_audit_log()) == [
+        ("user.signed_in", "user"),
+        ("user.signed_out", "user"),
+    ]
+
+
+async def _audit_log() -> list[tuple[str, str]]:
+    async with async_session() as session:
+        rows = await session.execute(
+            text("SELECT action, actor_type FROM audit_events ORDER BY id")
+        )
+        return [tuple(r) for r in rows]
 
 
 def test_a_session_ends_when_its_email_leaves_the_allowlist(sign_in, monkeypatch):

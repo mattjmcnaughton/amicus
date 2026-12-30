@@ -9,7 +9,7 @@ other. Statuses come from services/lifecycle.py.
 import uuid
 from typing import cast
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from amicus import dtos
@@ -246,13 +246,12 @@ async def set_service_lines(
     expense = await repo.expense(session, entity.id, expense_id, lock=True)
     if expense is None:
         raise NotFoundError()
-    await session.execute(
-        delete(ServiceLine).where(ServiceLine.expense_id == expense.id)
-    )
-    for position, line in enumerate(lines):
-        session.add(
-            ServiceLine(expense_id=expense.id, position=position, **line.model_dump())
-        )
+    # Through the relationship, so the old lines are deleted as orphans and the
+    # audit log sees the change.
+    expense.service_lines = [
+        ServiceLine(position=position, **line.model_dump())
+        for position, line in enumerate(lines)
+    ]
     await session.commit()
     return await ledger.expense_reply(session, expense)
 

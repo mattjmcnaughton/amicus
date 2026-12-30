@@ -37,6 +37,7 @@ from urllib.parse import urlencode
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from amicus import audit
 from amicus.config import Settings
 from amicus.models import AgentKey, OAuthRequest, User
 from amicus.repositories import ledger as repo
@@ -259,6 +260,9 @@ async def approve(
         code_digest=digest(code),
         code_expires_at=func.now() + CODE_LIFETIME,
     )
+    audit.record(
+        session, "connection.approved", "oauth_request", row.id, entity_id=entity_id
+    )
     await session.commit()
     return _back(row, config, code=code)
 
@@ -273,16 +277,29 @@ async def deny(
     """Deny; return the app's redirect with `error=access_denied`."""
     _check_open(await _bound(session, user, request_id, binding))
     row = await _answer(session, user, request_id, status="denied")
+    audit.record(session, "connection.denied", "oauth_request", row.id, user_id=user.id)
     await session.commit()
     return _back(row, config, error="access_denied")
 
 
 async def _revoke(session: AsyncSession, *where) -> None:
-    await session.execute(
+    """Revoke a replayed connection; the log names Amicus as who did it."""
+    revoked = await session.execute(
         update(AgentKey)
         .where(AgentKey.revoked_at.is_(None), *where)
         .values(revoked_at=func.now())
+        .returning(AgentKey.id, AgentKey.entity_id)
+        .execution_options(audit="recorded")
     )
+    for key_id, entity_id in revoked.all():
+        audit.record(
+            session,
+            "agent_key.revoked",
+            "agent_key",
+            key_id,
+            entity_id=entity_id,
+            fields=["revoked_at"],
+        )
 
 
 async def _admitted(
@@ -338,6 +355,8 @@ async def redeem_code(
         and grant.entity_id is not None
         and await _admitted(session, grant.user_id, grant.entity_id, config)
     ):
+        # The person who approved it made this connection.
+        audit.act_as(session, audit.person(grant.user_id))
         key = AgentKey(
             user_id=grant.user_id,
             entity_id=grant.entity_id,
@@ -403,6 +422,7 @@ async def refresh(
                 refresh_expires_at=func.now() + REFRESH_TOKEN_LIFETIME,
             )
             .returning(AgentKey.id)
+            .execution_options(audit="not_logged")  # token rotation is bookkeeping
         )
     await session.commit()
     if rotated is None:

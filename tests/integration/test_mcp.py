@@ -135,6 +135,12 @@ def write(client, key: str, tool: str, request_id: str, **arguments):
     return reply["structuredContent"]
 
 
+def logged(client) -> list[tuple[str, str, str]]:
+    """The audit log, newest first: (action, who, what it is called)."""
+    entries = client.get(f"/api/entities/{HOUSEHOLD}/activity").json()["entries"]
+    return [(e["action"], e["actor"]["name"], e["target"]["label"]) for e in entries]
+
+
 def reimbursed(client) -> int:
     claim = next(
         e
@@ -185,6 +191,12 @@ def test_ask_first_waits_for_the_person_and_a_retry_writes_once(client, monkeypa
     )
     seen = change.json()["result"]["structuredContent"]
     assert seen["status"] == "applied" and "result" not in seen  # Summaries
+    # The agent asked; the person applied it and made the record.
+    assert logged(client)[:3] == [
+        ("reimbursement.created", JORDAN, "HSA · Dec 1, 2026"),
+        ("agent_write.applied", JORDAN, "Add a reimbursement"),
+        ("agent_write.requested", "Amp", "Add a reimbursement"),
+    ]
 
 
 def test_a_change_the_rules_refuse_stays_open_until_declined(client, monkeypatch):
@@ -238,6 +250,11 @@ def test_apply_directly_saves_at_once_and_read_only_refuses(client, monkeypatch)
         visit={"date": "2026-12-02", "patient": "Robin", "summary": "Annual checkup"},
     )
     assert visit["result"]["status"] and visit["result"]["patient"] == "Robin"
+    assert logged(client)[:3] == [
+        ("agent_write.applied", "Amp", "Add a visit"),
+        ("visit.created", "Amp", "Annual checkup · Robin · Dec 2, 2026"),
+        ("agent_write.requested", "Amp", "Add a visit"),
+    ]
 
     client.put(
         SETTINGS, json={"outside_access": "summaries", "outside_mode": "read_only"}

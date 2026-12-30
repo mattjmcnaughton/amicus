@@ -10,7 +10,7 @@ import pytest
 
 from amicus.services import weekly_checkin
 
-from .conftest import CASEY, HOUSEHOLD, OUTSIDER
+from .conftest import CASEY, HOUSEHOLD, JORDAN, OUTSIDER
 
 URL = f"/api/entities/{HOUSEHOLD}/checkin"
 
@@ -63,6 +63,13 @@ def test_everyone_answering_finishes_the_week_and_clearing_reopens_it(client, sa
     reopened = client.delete(f"{URL}/2026-12-12/people/Casey").json()
     assert reopened["state"] == "due"
     assert statuses(reopened)["Casey"] == "not_answered"
+    # A repeated answer writes nothing, so it logs nothing.
+    log = client.get(f"/api/entities/{HOUSEHOLD}/activity").json()["entries"]
+    assert [(e["action"], e["actor"]["name"]) for e in log[:3]] == [
+        ("checkin_answer.cleared", CASEY),
+        ("checkin_answer.answered", JORDAN),
+        ("checkin_answer.answered", JORDAN),
+    ]
 
 
 def test_a_missed_week_can_be_answered_late(client, saturday):

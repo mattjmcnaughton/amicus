@@ -29,9 +29,9 @@ import subprocess  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from amicus import seed  # noqa: E402
+from amicus import audit, seed  # noqa: E402
 from amicus.app import create_app  # noqa: E402
-from amicus.auth import current_user  # noqa: E402
+from amicus.auth import Session, current_user  # noqa: E402
 from amicus.db import async_session  # noqa: E402
 from amicus.repositories.ledger import user_by_email  # noqa: E402
 
@@ -60,13 +60,13 @@ def client():
     app = create_app()
     who = {"email": JORDAN}
 
-    async def as_user():
-        async with async_session() as session:
-            user = await user_by_email(session, who["email"])
+    async def as_user(session: Session):
+        user = await user_by_email(session, who["email"])
         if user is None:
             from fastapi import HTTPException
 
             raise HTTPException(status_code=401, detail="Not signed in.")
+        audit.act_as(session, audit.person(user.id))
         return user
 
     app.dependency_overrides[current_user] = as_user

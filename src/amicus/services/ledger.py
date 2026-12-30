@@ -433,6 +433,8 @@ async def rename_person(
             update(model)
             .where(model.entity_id == entity.id, model.patient == old)
             .values(patient=new)
+            # The Entity's entry for `people` says it: a person was renamed.
+            .execution_options(audit="covered")
         )
     for plan in await session.scalars(select(Plan).where(Plan.entity_id == entity.id)):
         if old in plan.covered_members:
@@ -466,9 +468,10 @@ async def remove_person(
         )
     entity.people = [p for p in entity.people if p != name]
     await session.execute(
-        delete(CheckinAnswer).where(
-            CheckinAnswer.entity_id == entity.id, CheckinAnswer.patient == name
-        )
+        delete(CheckinAnswer)
+        .where(CheckinAnswer.entity_id == entity.id, CheckinAnswer.patient == name)
+        # The Entity's entry for `people` says it: a person was removed.
+        .execution_options(audit="covered")
     )
     await session.commit()
     return entity.people

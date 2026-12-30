@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+import amicus.audit  # noqa: F401  (registers the audit log's session listeners)
 from amicus.config import settings
 
 # hide_parameters keeps bound values (amounts, names) out of database errors.

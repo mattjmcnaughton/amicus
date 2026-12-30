@@ -3,6 +3,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Button, Empty, Kit, Logo, Notice } from "../kit";
 import { AppShell, Legacy, type Screen } from "./Shell";
+import { LiveActivity } from "./activity/Activity";
 import { CheckinCard } from "./checkin/CheckinCard";
 import { CheckinSettings } from "./checkin/CheckinSettings";
 import { CheckinSheet } from "./checkin/CheckinSheet";
@@ -254,6 +255,7 @@ export function LiveApp() {
                 onSave={checkin.saveSchedule}
               />
               <LiveNotificationSettings user={session.data.email} />
+              <LiveActivity entityId={id} />
             </>
           }
         />

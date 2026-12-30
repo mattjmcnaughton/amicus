@@ -424,3 +424,30 @@ export const requestAccess = (body: { email: string; note: string; website: stri
     method: "POST",
     body: JSON.stringify(body),
   });
+
+/** One audit log entry: IDs and field names only; names are today's. */
+export interface ActivityEntry {
+  id: number;
+  occurred_at: string;
+  /** "<record>.<verb>", such as visit.created or proposal.confirmed. */
+  action: string;
+  actor: {
+    type: "user" | "chat" | "agent_key" | "system";
+    name: string;
+    on_behalf_of: string | null;
+    connection_host: string | null;
+  };
+  /** label is null once the record is deleted. */
+  target: { type: string; id: string | null; label: string | null };
+  fields: string[];
+  /** Shared by everything one request or tool call did. */
+  group_id: string;
+}
+
+export interface ActivityPage {
+  entries: ActivityEntry[];
+  next_before: number | null;
+}
+
+export const getActivity = (entityId: string, before?: number | null) =>
+  call<ActivityPage>(`/api/entities/${entityId}/activity${before ? `?before=${before}` : ""}`);

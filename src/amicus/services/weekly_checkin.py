@@ -13,7 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from amicus import dtos
+from amicus import audit, dtos
 from amicus.models import CheckinAnswer, Entity, User, Visit
 from amicus.services import checkin, ledger
 from amicus.services.errors import NotFoundError, RejectionError
@@ -134,11 +134,21 @@ async def answer_no_visits(
     session: AsyncSession, user: User, entity_id: uuid.UUID, on: dt.date, name: str
 ) -> dtos.CheckinWeekOut:
     entity = await _writable(session, user, entity_id, on, name)
-    await session.execute(
+    made = await session.scalar(
         insert(CheckinAnswer)
         .values(entity_id=entity.id, checkin_on=on, patient=name, answered_by=user.id)
         .on_conflict_do_nothing()
+        .returning(CheckinAnswer.entity_id)
+        .execution_options(audit="recorded")
     )
+    if made is not None:
+        audit.record(
+            session,
+            "checkin_answer.answered",
+            "checkin_answer",
+            None,
+            entity_id=entity.id,
+        )
     await session.commit()
     return await _week(session, entity, on)
 
@@ -147,12 +157,23 @@ async def clear_answer(
     session: AsyncSession, user: User, entity_id: uuid.UUID, on: dt.date, name: str
 ) -> dtos.CheckinWeekOut:
     entity = await _writable(session, user, entity_id, on, name)
-    await session.execute(
-        delete(CheckinAnswer).where(
+    cleared = await session.scalar(
+        delete(CheckinAnswer)
+        .where(
             CheckinAnswer.entity_id == entity.id,
             CheckinAnswer.checkin_on == on,
             CheckinAnswer.patient == name,
         )
+        .returning(CheckinAnswer.entity_id)
+        .execution_options(audit="recorded")
     )
+    if cleared is not None:
+        audit.record(
+            session,
+            "checkin_answer.cleared",
+            "checkin_answer",
+            None,
+            entity_id=entity.id,
+        )
     await session.commit()
     return await _week(session, entity, on)

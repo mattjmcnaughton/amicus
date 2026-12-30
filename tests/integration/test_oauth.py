@@ -263,6 +263,17 @@ def test_a_replayed_refresh_token_ends_the_connection(app_client, tokens):
     assert refresh(app_client, tokens["refresh_token"]).status_code == 400
     assert authenticate(fresh["access_token"]) is None
     assert refresh(app_client, fresh["refresh_token"]).status_code == 400
+    log = [(e["action"], e["actor"]["type"]) for e in activity(app_client)]
+    # Amicus revoked it; the person approved and made the connection.
+    assert log[:3] == [
+        ("agent_key.revoked", "system"),
+        ("agent_key.created", "user"),
+        ("connection.approved", "user"),
+    ]
+
+
+def activity(client) -> list[dict]:
+    return client.get(f"/api/entities/{HOUSEHOLD}/activity").json()["entries"]
 
 
 def test_a_replayed_code_ends_the_connection(app_client):

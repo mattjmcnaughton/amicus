@@ -19,7 +19,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from amicus import dtos
+from amicus import audit, dtos
 from amicus.config import Settings, settings
 from amicus.models import (
     Entity,
@@ -80,11 +80,26 @@ async def write_preferences(
     session: AsyncSession, user: User, body: dtos.NotificationPreferences
 ) -> dtos.NotificationPreferences:
     values = body.model_dump()
+    table = NotificationPreference.__table__
+    stored = (
+        await session.execute(select(table).where(table.c.user_id == user.id))
+    ).first()
+    before = stored._asdict() if stored else dict(rules.DEFAULTS)
     await session.execute(
         insert(NotificationPreference)
         .values(user_id=user.id, **values)
         .on_conflict_do_update(index_elements=["user_id"], set_=values)
+        .execution_options(audit="recorded")
     )
+    if changed := sorted(k for k, v in values.items() if before.get(k) != v):
+        audit.record(
+            session,
+            "notification_preferences.updated",
+            "notification_preferences",
+            user.id,
+            user_id=user.id,
+            fields=changed,
+        )
     await session.commit()
     return await read_preferences(session, user)
 

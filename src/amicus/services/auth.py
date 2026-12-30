@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from amicus import audit
 from amicus.config import Settings
 from amicus.models import BrowserSession, Entity, LoginTransaction, User
 from amicus.repositories import ledger as repo
@@ -118,6 +119,7 @@ async def admit_identity(session: AsyncSession, claims: dict, config: Settings) 
     """Find or create the User, give a new User their own Entity, issue a session."""
     user = await _user_for(session, claims, config)
     await session.flush()
+    audit.act_as(session, audit.person(user.id))
     if not await repo.reachable_entities(session, user.id):
         session.add(Entity(name="My health expenses", owner_id=user.id, people=["Me"]))
     token = secrets.token_urlsafe(32)
@@ -151,7 +153,13 @@ async def resolve_session(
 
 
 async def revoke_session(session: AsyncSession, token: str) -> None:
-    await session.execute(
-        delete(BrowserSession).where(BrowserSession.token_digest == digest(token))
+    user_id = await session.scalar(
+        delete(BrowserSession)
+        .where(BrowserSession.token_digest == digest(token))
+        .returning(BrowserSession.user_id)
+        .execution_options(audit="recorded")
     )
+    if user_id is not None:
+        audit.act_as(session, audit.person(user_id))
+        audit.record(session, "user.signed_out", "user", user_id, user_id=user_id)
     await session.commit()

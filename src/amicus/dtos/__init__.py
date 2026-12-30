@@ -519,3 +519,40 @@ PushOutcome = Literal["delivered", "gone", "error", "disabled"]
 
 class PushTestOut(BaseModel):
     outcome: PushOutcome
+
+
+class ActivityActor(BaseModel):
+    type: Literal["user", "chat", "agent_key", "system"]
+    # A person's email, a key's or connection's name, "Chat" or "Amicus".
+    name: str
+    # Chat: whose chat it was.
+    on_behalf_of: str | None = None
+    # An OAuth connection: the app's host, such as claude.ai.
+    connection_host: str | None = None
+
+
+class ActivityTarget(BaseModel):
+    type: str
+    id: uuid.UUID | None
+    # What the record is called now; None once it is deleted.
+    label: str | None
+
+
+class ActivityEntry(BaseModel):
+    id: int
+    occurred_at: datetime
+    # "<record>.<verb>": visit.created, expense.updated, proposal.confirmed,
+    # agent_key.revoked, user.signed_in, entity.updated ...
+    action: str
+    actor: ActivityActor
+    target: ActivityTarget
+    # Names of the fields that changed, never their values.
+    fields: list[str]
+    # Shared by everything one request or tool call did.
+    group_id: uuid.UUID
+
+
+class ActivityPage(BaseModel):
+    entries: list[ActivityEntry]
+    # Pass as `before` for older entries; None at the start of the log.
+    next_before: int | None

@@ -15,6 +15,7 @@ from amicus.logging import configure_logging
 from amicus.mcp import LazyMCP, MountMCP
 from amicus.routers import (
     access_requests,
+    activity,
     agents,
     auth,
     bug_reports,
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(agents.router)
     app.include_router(bug_reports.router)
+    app.include_router(activity.router)
     app.include_router(oauth.protocol)
     app.include_router(oauth.consent)
 

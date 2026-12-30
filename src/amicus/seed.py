@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from amicus import audit
 from amicus.config import settings
 from amicus.models import (
     Document,
@@ -44,6 +45,7 @@ async def load(session: AsyncSession, path: Path = SEED) -> None:
     if settings.environment not in ("development", "test"):
         raise RuntimeError("The synthetic seed loads only in development or test")
     data = json.loads(path.read_text())
+    audit.off(session)  # fixtures are not anyone's activity
     for model in (
         OAuthRequest,
         Reimbursement,

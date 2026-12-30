@@ -65,6 +65,10 @@ The approved privacy plan applies (no OpenTelemetry or Logfire; logs to stdout).
 - Keep uvicorn access logs off; query strings can carry OIDC codes.
 - Per-user keys (OpenRouter, Exa) are stored encrypted, shown only by their last
   four characters, and never returned, logged or put in an error.
+- The audit log (`src/amicus/audit.py`, `docs/audit-log.md`) records every write
+  through the session: IDs, actions, actors, times and changed field names, never
+  values. A new model goes in `LOGGED`, `FOLDED` or `NOT_LOGGED`, and a bulk
+  `insert()`/`update()`/`delete()` on a logged table needs `execution_options(audit=...)`.
 
 ## AI and web search
 

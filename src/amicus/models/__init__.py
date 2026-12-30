@@ -7,11 +7,13 @@ from typing import Any
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     LargeBinary,
@@ -974,3 +976,43 @@ class BugReport(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditEvent(Base):
+    """One entry in the audit log (``amicus/audit.py``): IDs, never values.
+
+    An entry belongs to an Entity, or to one person for their own sign-ins and
+    AI key, and goes when that Entity or person does. Records it names may be
+    gone; ``target_id`` then points at nothing. Triggers refuse UPDATE, and
+    DELETE while its Entity or person still exists.
+    """
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(entity_id, user_id) = 1", name="audit_events_one_scope"
+        ),
+        Index("ix_audit_events_entity", "entity_id", "id"),
+        Index("ix_audit_events_user", "user_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    entity_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    # user, chat (id: whose chat), agent_key (an MCP key or OAuth connection), system
+    actor_type: Mapped[str] = mapped_column(String(16))
+    actor_id: Mapped[uuid.UUID | None] = mapped_column()
+    action: Mapped[str] = mapped_column(String(48))
+    target_type: Mapped[str] = mapped_column(String(32))
+    target_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Names of the columns that changed; never their values.
+    fields: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
+    # Shared by everything one request or tool call did.
+    group_id: Mapped[uuid.UUID] = mapped_column()

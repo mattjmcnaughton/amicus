@@ -102,6 +102,11 @@ def test_preferences_default_on_and_are_per_user(client):
     off = {"checkin_due": True, "checkin_reminder": False, "deadlines": True}
     assert client.put(PREFERENCES, json=off).json() == off
     assert client.get(PREFERENCES).json() == off
+    assert client.put(PREFERENCES, json=off).json() == off  # unchanged: no entry
+    log = client.get(f"/api/entities/{HOUSEHOLD}/activity").json()["entries"]
+    assert [(e["action"], e["fields"]) for e in log] == [
+        ("notification_preferences.updated", ["checkin_reminder"])
+    ]
     assert client.put(PREFERENCES, json={"checkin_due": True}).status_code == 422
     client.act_as(CASEY)
     assert client.get(PREFERENCES).json()["checkin_reminder"] is True

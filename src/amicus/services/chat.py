@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from amicus import dtos
+from amicus import audit, dtos
 from amicus.models import (
     Claim,
     Conversation,
@@ -227,9 +227,11 @@ async def post(
     try:
         key = await keys.key_for(session, user)
         if document is not None and upload is not None:
-            outcome = await _read_document(
-                session, entity, document, upload, key, reply
-            )
+            # What the model reads from the document is chat's doing.
+            async with audit.acting(session, audit.chat(user.id)):
+                outcome = await _read_document(
+                    session, entity, document, upload, key, reply
+                )
         else:
             answered = await assistant.answer(
                 session,

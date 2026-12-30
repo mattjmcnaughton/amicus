@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from amicus import audit
 from amicus.config import Settings, settings
 from amicus.db import get_session
 from amicus.models import User
@@ -67,10 +68,12 @@ async def current_user(
                 raise HTTPException(403, "Refresh the page before trying again.")
         user = await auth.resolve_session(session, token, settings)
         if user is not None:
+            audit.act_as(session, audit.person(user.id))
             return user
     if settings.environment == "development" and settings.dev_user_email:
         user = await user_by_email(session, settings.dev_user_email)
         if user is not None:
+            audit.act_as(session, audit.person(user.id))
             return user
     raise HTTPException(status_code=401, detail="Not signed in.")
 

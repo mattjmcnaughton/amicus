@@ -20,7 +20,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from amicus import db, dtos
+from amicus import audit, db, dtos
 from amicus.models import AgentKey, AgentWrite, User
 from amicus.services import ledger, visits
 from amicus.services.errors import NotFoundError, RejectionError
@@ -203,6 +203,7 @@ async def _run(
     entity_id: uuid.UUID,
     arguments: dict,
     key_id: uuid.UUID | None,
+    group: uuid.UUID,
 ):
     """Run the write in its own session; return its result as JSON.
 
@@ -211,6 +212,8 @@ async def _run(
     """
     args = tool.input.model_validate(arguments)
     async with db.async_session() as session:
+        actor = audit.agent_key(key_id) if key_id else audit.person(user.id)
+        audit.act_as(session, actor, group)
         result = await tool.run(session, user, entity_id, args)
     return result.model_dump(mode="json")
 
@@ -240,7 +243,9 @@ async def ask(
             " in Amicus's Settings.",
         )
     arguments = _arguments(args)
+    group = uuid.uuid4()  # one tool call, over several sessions
     async with db.async_session() as session:
+        audit.act_as(session, audit.agent_key(key_id), group)
         row = AgentWrite(
             entity_id=entity_id,
             agent_key_id=key_id,
@@ -258,19 +263,23 @@ async def ask(
     if mode == "ask_first":
         return {"status": "open", "write_id": str(write_id), "result": None}
     try:
-        result = await _run(tool, user, entity_id, arguments, key_id)
+        result = await _run(tool, user, entity_id, arguments, key_id, group)
     except Exception:
         # Not written: forget it, so a corrected retry can use the same ID.
         async with db.async_session() as session:
+            audit.act_as(session, audit.agent_key(key_id), group)
             await session.delete(await session.get(AgentWrite, write_id))
             await session.commit()
         raise
     async with db.async_session() as session:
+        audit.act_as(session, audit.agent_key(key_id), group)
         await session.execute(
             update(AgentWrite)
             .where(AgentWrite.id == write_id)
             .values(status="applied", result=result, answered_at=datetime.now(UTC))
+            .execution_options(audit="recorded")
         )
+        _status(session, "applied", write_id, entity_id)
         await session.commit()
     return {"status": "applied", "write_id": str(write_id), "result": result}
 
@@ -344,6 +353,19 @@ async def list_open(
     return [_out(row, name) for row, name in rows.all()]
 
 
+def _status(
+    session: AsyncSession, verb: str, write_id: uuid.UUID, entity_id: uuid.UUID
+) -> None:
+    audit.record(
+        session,
+        f"agent_write.{verb}",
+        "agent_write",
+        write_id,
+        entity_id=entity_id,
+        fields=["status"],
+    )
+
+
 async def _claim(
     session: AsyncSession,
     user: User,
@@ -362,6 +384,7 @@ async def _claim(
         )
         .values(status=to, answered_at=datetime.now(UTC), answered_by=user.id)
         .returning(AgentWrite)
+        .execution_options(audit="recorded")
     )
     if row is None:
         exists = await session.scalar(
@@ -375,6 +398,7 @@ async def _claim(
         raise RejectionError(
             "already_decided", "This change was already answered.", 409
         )
+    _status(session, to, row.id, entity.id)
     await session.commit()
     return row
 
@@ -386,14 +410,18 @@ async def apply(
     row = await _claim(session, user, entity_id, write_id, "applied")
     tool = BY_NAME[row.tool]
     try:
-        result = await _run(tool, user, entity_id, row.arguments, None)
+        result = await _run(
+            tool, user, entity_id, row.arguments, None, audit.group_of(session)
+        )
     except Exception:
         # The rules refused it: it stays open, so the person can decline it.
         await session.execute(
             update(AgentWrite)
             .where(AgentWrite.id == row.id)
             .values(status="open", answered_at=None, answered_by=None)
+            .execution_options(audit="recorded")
         )
+        _status(session, "reopened", row.id, entity_id)
         await session.commit()
         raise
     row.result = result

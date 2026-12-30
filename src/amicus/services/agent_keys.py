@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from amicus import dtos
+from amicus import audit, dtos
 from amicus.config import Settings
 from amicus.models import AgentKey, Entity, User
 from amicus.repositories import ledger as repo
@@ -111,9 +111,19 @@ async def revoke(
             AgentKey.revoked_at.is_(None),
         )
         .values(revoked_at=func.now())
+        .returning(AgentKey.id)
+        .execution_options(audit="recorded")
     )
-    if not getattr(done, "rowcount", 0):
+    if done.scalar() is None:
         raise NotFoundError()
+    audit.record(
+        session,
+        "agent_key.revoked",
+        "agent_key",
+        key_id,
+        entity_id=entity_id,
+        fields=["revoked_at"],
+    )
     await session.commit()
 
 
