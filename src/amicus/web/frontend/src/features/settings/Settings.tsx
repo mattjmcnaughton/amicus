@@ -133,6 +133,15 @@ export function Settings({
           Open the glossary
         </a>
       </Section>
+      <Section
+        title="Preventive care"
+        note="The checkups, screenings and vaccines most plans cover at no cost, and what to do if one is billed."
+      >
+        <a href="/preventive" className={buttonClass("secondary")}>
+          <Icon name="shield" />
+          See what is covered
+        </a>
+      </Section>
       <Section title="Coming soon">
         <ul className="space-y-2 text-sm text-muted">
           <li>
