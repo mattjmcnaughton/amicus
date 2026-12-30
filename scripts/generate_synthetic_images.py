@@ -7,6 +7,9 @@ Every person, provider, insurer, amount and ID is invented. It writes:
 
 - eob-screenshot-example-coast-oral-surgery.png: an insurer member-portal EOB
   screenshot with two service lines;
+- portal-claims-list-example-mutual.png: an insurer member-portal list of four
+  processed claims for the seeded household, three of them already in the
+  seed's Log and one new;
 - receipt-photo-cedar-hollow-pharmacy.jpg: a phone photo of a pharmacy
   receipt, stored sideways with an EXIF orientation, a fake camera and a GPS
   position of 0, 0, like a real phone photo;
@@ -97,6 +100,42 @@ def eob_screenshot() -> None:
     )
 
 
+def claims_list_screenshot() -> None:
+    c = Canvas((1000, 520), "#f4f6f8")
+    d = c.draw
+    d.rectangle((0, 0, 1000, 56), fill="#1d3557")
+    c.text((24, 16), "Example Mutual Health", 22, fill="white", bold=True)
+    c.text((640, 20), "Member portal - Claims - Recent claims", 13, fill="#d8e2ee")
+    c.text((24, 76), "Document type: Explanation of benefits", 13, fill="#52606d")
+    c.text((24, 100), "Subscriber: Jordan Example - Plan: Example Choice PPO 2000")
+    d.rectangle((24, 130, 976, 440), fill="white", outline="#d5dbe1")
+    xs = [44, 150, 230, 470, 560, 650, 740, 830]
+    header = ["Date", "Patient", "Provider", "Billed", "Allowed", "Plan paid"]
+    for x, cell in zip(xs, [*header, "You owe", "Status"], strict=True):
+        c.text((x, 144), cell, 13, fill="#52606d", bold=True)
+    d.line((44, 170, 956, 170), fill="#d5dbe1")
+    rows = [
+        ["2026-12-01", "Jordan", "Example Imaging Center", "$900.00", "$600.00",
+         "$0.00", "$600.00", "Processed"],
+        ["2026-11-24", "Robin", "Willowbrook Dermatology", "$375.00", "$227.00",
+         "$122.00", "$105.00", "Processed"],
+        ["2026-10-12", "Robin", "Northgate Diagnostic Lab", "$180.00", "$150.00",
+         "$120.00", "$30.00", "Processed"],
+        ["2026-09-03", "Casey", "Harborline Counseling", "$180.00", "$150.00",
+         "$90.00", "$90.00", "Processed"],
+    ]  # fmt: skip
+    for n, row in enumerate(rows):
+        for x, cell in zip(xs, row, strict=True):
+            c.text((x, 186 + n * 40), cell, 14)
+    c.text((44, 360), "Claim numbers: EX-CLM-90211, EX-CLM-90187, EX-CLM-90102,", 12)
+    c.text((44, 380), "EX-CLM-90044 (in the order shown)", 12)
+    c.text((24, 460), "These are not bills. Amounts owed go to the provider.")
+    c.text((24, 492), SAMPLE, 11, fill="#7b8794")
+    c.image.save(
+        OUT / "portal-claims-list-example-mutual.png", format="PNG", exif=c.exif()
+    )
+
+
 def receipt_photo() -> None:
     c = Canvas((480, 720), "#8a8f96")
     c.draw.rectangle((60, 40, 420, 690), fill="#fbfaf6")
@@ -146,6 +185,7 @@ def receipt_photo() -> None:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     eob_screenshot()
+    claims_list_screenshot()
     receipt_photo()
 
 

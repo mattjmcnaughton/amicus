@@ -75,8 +75,11 @@ class Case:
     access: str  # summaries or full
     # Each check: (what it checks, test on the reply). All must pass.
     checks: list[tuple[str, Callable[[dict], bool]]] = field(default_factory=list)
-    # A synthetic document uploaded in the same conversation first, read by the stub.
-    upload: str | None = None
+    # Synthetic documents uploaded together in the same conversation first.
+    upload: tuple[str, ...] = ()
+    # Who reads them: the stub (free, fixed) or the model under test, which
+    # checks the whole path from a screenshot to an answer.
+    read_by: str = "stub"
 
 
 def _plain(text: str) -> str:
@@ -272,14 +275,62 @@ CASES = [
         "What does this EOB change in my Log?",
         "full",
         [has("$90"), has("confirm"), cites("v06")],
-        upload="eob-harborline-counseling.pdf",
+        upload=("eob-harborline-counseling.pdf",),
     ),
     Case(
         "eob_just_uploaded_summaries",
         "So what do I owe on this one?",
         "summaries",
         [has("$90")],
-        upload="eob-harborline-counseling.pdf",
+        upload=("eob-harborline-counseling.pdf",),
+    ),
+    Case(
+        "eob_screenshot",
+        "What do I owe on this, and why?",
+        "full",
+        [has("$134"), has("$536", "$670", "allowed"), has("confirm", "proposed")],
+        upload=("eob-screenshot-example-coast-oral-surgery.png",),
+        read_by="model",
+    ),
+    Case(
+        "eob_screenshot_summaries",
+        "How much will I have to pay for this?",
+        "summaries",
+        [has("$134")],
+        upload=("eob-screenshot-example-coast-oral-surgery.png",),
+        read_by="model",
+    ),
+    Case(
+        "claims_list_screenshot",
+        "Which of these claims are already in my Log, and which are new?",
+        "full",
+        [
+            has("Example Imaging", "Imaging Center"),
+            has("new", "not in"),
+            cites("v11", "v01", "v06"),
+            lacks("$7.50", "$1.20"),
+        ],
+        upload=("portal-claims-list-example-mutual.png",),
+        read_by="model",
+    ),
+    Case(
+        "claims_list_what_changes",
+        "If I confirm these, what changes for Casey's Harborline counseling?",
+        "full",
+        [has("$90"), has("not submitted", "processed", "EOB"), cites("v06")],
+        upload=("portal-claims-list-example-mutual.png",),
+        read_by="model",
+    ),
+    Case(
+        "multi_file",
+        "I just uploaded two things. What are they and what do I owe on each?",
+        "full",
+        [has("$134"), has("$12"), has("Cedar Hollow", "pharmacy", "receipt")],
+        upload=(
+            "eob-screenshot-example-coast-oral-surgery.png",
+            "receipt-photo-cedar-hollow-pharmacy.jpg",
+        ),
+        read_by="model",
     ),
     Case(
         "waiting_to_confirm",
@@ -347,13 +398,16 @@ def ask(c: TestClient, case: Case) -> dict:
     c.put(f"{ENTITY}/chat-settings", json={"chat_access": case.access})
     conversation = c.post(f"{ENTITY}/conversations").json()["id"]
     if case.upload:
-        model, llm.settings.model = llm.settings.model, "stub"
-        c.post(
+        model = llm.settings.model
+        if case.read_by == "stub":
+            llm.settings.model = "stub"
+        sent = c.post(
             f"{ENTITY}/conversations/{conversation}/messages",
             data={"text": ""},
-            files={"file": (case.upload, (FIXTURES / case.upload).read_bytes())},
+            files=[("files", (n, (FIXTURES / n).read_bytes())) for n in case.upload],
         )
         llm.settings.model = model
+        assert sent.is_success, sent.json()
     response = c.post(
         f"{ENTITY}/conversations/{conversation}/messages",
         data={"text": case.question},
