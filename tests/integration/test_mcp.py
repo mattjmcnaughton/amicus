@@ -1,6 +1,9 @@
 """The MCP server at /mcp, reached the way outside agents reach it."""
 
+import base64
+import json
 import uuid
+from pathlib import Path
 
 from amicus.config import settings
 from amicus.seed import seed_id
@@ -9,6 +12,7 @@ from .conftest import CASEY, HOUSEHOLD, JORDAN, OUTSIDER
 
 KEYS = f"/api/entities/{HOUSEHOLD}/agent-keys"
 SETTINGS = f"/api/entities/{HOUSEHOLD}/agent-settings"
+FIXTURES = Path(__file__).parents[2] / "fixtures" / "synthetic"
 MCP_HEADERS = {"accept": "application/json, text/event-stream"}
 
 
@@ -272,3 +276,30 @@ def test_summaries_reads_figures_only_and_full_access_reads_records(
     claim = read(client, key, "read_claim", id=DENTAL)["claim"]
     assert (claim["kind"], claim["id"]) == ("claim", DENTAL)
     assert "Lakeview Pediatric Dental" in claim["label"]
+
+
+def test_a_document_comes_back_with_its_file_as_a_resource(client, monkeypatch):
+    allow(monkeypatch)
+    key = new_key(client)
+    pdf = (FIXTURES / "eob-harborline-counseling.pdf").read_bytes()
+    chat = client.post(f"/api/entities/{HOUSEHOLD}/conversations").json()["id"]
+    sent = client.post(
+        f"/api/entities/{HOUSEHOLD}/conversations/{chat}/messages",
+        data={"text": ""},
+        files={"file": ("eob.pdf", pdf, "application/pdf")},
+    )
+    document = sent.json()["messages"][-1]["proposal"]["document_id"]
+    args = {"id": document, "include_file": True}
+    assert read(client, key, "read_document", **args).startswith("summaries_only:")
+
+    client.put(SETTINGS, json={"outside_access": "full", "outside_mode": "ask_first"})
+    reply = mcp(
+        client, key, "tools/call", {"name": "read_document", "arguments": args}
+    ).json()["result"]
+    assert reply["structuredContent"]["document"]["id"] == document
+    assert "file" not in reply["structuredContent"]["document"]
+    text_block, file_block = reply["content"]
+    assert json.loads(text_block["text"]) == reply["structuredContent"]
+    resource = file_block["resource"]
+    assert (file_block["type"], resource["mimeType"]) == ("resource", "application/pdf")
+    assert base64.b64decode(resource["blob"]) == pdf

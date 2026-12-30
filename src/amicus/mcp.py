@@ -21,6 +21,7 @@ port, so `LazyMCP` builds the server on the first /mcp request.
 
 import asyncio
 import contextvars
+import json
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
@@ -108,7 +109,13 @@ def create_mcp_app(settings: Settings, tools: Tools) -> Any:
     from fastmcp.server.dependencies import get_access_token
     from fastmcp.server.middleware import Middleware
     from fastmcp.tools import Tool, ToolResult
-    from mcp.types import ToolAnnotations
+    from mcp.types import (
+        BlobResourceContents,
+        EmbeddedResource,
+        ImageContent,
+        TextContent,
+        ToolAnnotations,
+    )
 
     from amicus import db
     from amicus.repositories import ledger as repo
@@ -200,11 +207,38 @@ def create_mcp_app(settings: Settings, tools: Tools) -> Any:
                     for r in result
                 ]
             # MCP's structured content is an object.
+            structured = result if isinstance(result, dict) else {"items": result}
+            file = _take_file(structured)
+            if file is None:
+                return ToolResult(structured_content=structured)
             return ToolResult(
-                structured_content=result
-                if isinstance(result, dict)
-                else {"items": result}
+                content=[
+                    TextContent(type="text", text=json.dumps(structured, default=str)),
+                    file,
+                ],
+                structured_content=structured,
             )
+
+    def _take_file(
+        structured: dict[str, Any],
+    ) -> ImageContent | EmbeddedResource | None:
+        """Move `read_document`'s file out of the structured result into its own
+        block, so a client shows it as an image or document instead of text."""
+        document = structured.get("document")
+        if not isinstance(document, dict) or "file" not in document:
+            return None
+        file = document.pop("file")
+        mime, data = file["content_type"], file["base64"]
+        if mime.startswith("image/"):
+            return ImageContent(type="image", data=data, mime_type=mime)
+        return EmbeddedResource(
+            type="resource",
+            resource=BlobResourceContents(
+                uri=f"amicus://documents/{document['id']}",
+                mime_type=mime,
+                blob=data,
+            ),
+        )
 
     server = FastMCP(
         "Amicus",
